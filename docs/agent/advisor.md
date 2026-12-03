@@ -369,7 +369,7 @@ uv run python scripts/ask_portfolio.py buffer
 uv run bean-check "${LEDGER_FILE:-demo/ledger/main.beancount}"
 
 # Four-lens snapshot:
-uv run python scripts/four_lens.py
+uv run python scripts/lens_check.py
 ```
 
 For single factual questions (how much do I hold in sovereign credit? what is the gap in the

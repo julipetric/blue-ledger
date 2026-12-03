@@ -21,7 +21,7 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan of record.
 | `scripts/portfolio.py` | The engine: allocation, drift, holdings, ladder, milestones, totals. |
 | `scripts/record.py` | The validation gate, the only code path that appends to a journal. |
 | `scripts/fetch_prices.py`, `scripts/pricebook.py` | Daily price pipeline and the lens price model. |
-| `scripts/check.py`, `scripts/four_lens.py` | Ledger health gate and four-lens consistency check. |
+| `scripts/check.py`, `scripts/lens_check.py` | Ledger health gate and lens consistency check. |
 | `scripts/generate_demo.py` | Writes the synthetic dataset in `demo/`. |
 | `scripts/export_static.py` | Writes every API endpoint as JSON for the static site. |
 | `backend/main.py` | FastAPI app over the engine. |
@@ -56,7 +56,7 @@ uv run python scripts/privacy_guard.py    # denylisted terms in tracked files (w
 uv run pytest -q                          # test suite, against demo/
 uv run bean-check demo/ledger/main.beancount
 sh scripts/check.sh                       # ledger health gate
-uv run python scripts/four_lens.py        # four-lens consistency
+uv run python scripts/lens_check.py       # lens consistency
 uv run python scripts/generate_demo.py --seed 42   # then: git diff --exit-code demo
 uv run python scripts/export_static.py             # then: git diff --exit-code frontend/static/data
 cd frontend && npm ci && npm run build

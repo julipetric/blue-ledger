@@ -51,38 +51,24 @@ def test_allocation_numbers_equal_the_engine(answers, allocation):
     buckets = answers["allocation"]["buckets"]
     assert set(buckets) == set(allocation) - {"_meta"}
     for name, bucket in buckets.items():
-        assert bucket["usd"] == allocation[name]["usd"]
+        assert bucket["value"] == allocation[name]["value"]
         assert bucket["pct"] == round(allocation[name]["pct"], 2)
     assert answers["allocation"]["_meta"] == allocation["_meta"]
+    assert "USD" in answers["allocation"]["description"]
 
 
-def test_drift_equals_the_engine(answers, allocation, plan):
-    assert answers["drift"]["rules"] == portfolio.compute_drift(allocation, plan)
+def test_drift_and_goals_equal_the_engine(answers, entries, options, allocation, plan, cfg):
+    assert answers["drift"]["rules"] == portfolio.compute_drift(allocation, plan, cfg)
+    assert answers["goals"]["goals"] == portfolio.compute_goals(entries, options, plan, cfg)["goals"]
+    assert "estimates" in answers["goals"]["note"]
 
 
-def test_ladder_and_milestones_equal_the_engine(answers, ladder, plan):
-    assert answers["ladder"]["tiers"] == ladder
-    assert answers["milestones"]["milestones"] == portfolio.compute_milestones(ladder, plan)
-    assert "estimates" in answers["milestones"]["note"]
-
-
-def test_buffer_equals_the_engine(answers, allocation, plan):
-    expected = portfolio.compute_buffer_status(allocation, plan)
-    assert {k: v for k, v in answers["buffer"].items() if k not in ("topic", "description")} == expected
-
-
-def test_assess_bundles_the_engine_views(answers, allocation, ladder, plan):
+def test_assess_bundles_the_engine_views(answers, entries, options, allocation, plan, cfg):
     body = answers["assess"]
     assert body["allocation"] == {k: v for k, v in allocation.items() if k != "_meta"}
     assert body["allocation_meta"] == allocation["_meta"]
-    assert body["drift_rules"] == portfolio.compute_drift(allocation, plan)
-    assert body["ladder"] == ladder
-    assert body["milestones"] == portfolio.compute_milestones(ladder, plan)
-
-
-def test_assess_keeps_the_sovereign_rule_soft(answers):
-    states = {r["rule"]: r["state"] for r in answers["assess"]["drift_rules"]}
-    assert states["sovereign_range"] == "soft"
+    assert body["drift_rules"] == portfolio.compute_drift(allocation, plan, cfg)
+    assert body["goals"] == portfolio.compute_goals(entries, options, plan, cfg)
 
 
 def test_answers_do_not_write_any_file():
@@ -102,7 +88,7 @@ def test_assess_payload_carries_no_directive_tokens(answers):
 def test_directive_pattern_catches_english_and_spanish_forms():
     for text in ["Buy more", "SELL now", "you should rebalance", "Comprá GLBX", "vendé todo", "Deberías reducir", "compre ya"]:
         assert DIRECTIVE_RE.search(text), text
-    for text in ["Buying power", "bonds sold last year", "selling dollars", "compressed", "Local equity: 8.5% (cap 6%)"]:
+    for text in ["Buying power", "bonds sold last year", "selling dollars", "compressed", "European equity: 8.5% (cap 6%)"]:
         assert not DIRECTIVE_RE.search(text), text
 
 

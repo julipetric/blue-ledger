@@ -49,3 +49,4 @@ benchmarks:
     label: Blue dollars
     currency: USD
     column: blue_sell
+    history: {source: argentinadatos, casa: blue}

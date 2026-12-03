@@ -24,8 +24,8 @@ jobs:
         run: uv run bean-check demo/ledger/main.beancount
       - name: Ledger health gate
         run: sh scripts/check.sh
-      - name: Four-lens consistency
-        run: uv run python scripts/four_lens.py
+      - name: Lens consistency
+        run: uv run python scripts/lens_check.py
       # Generated files are committed; regenerating them must change nothing.
       - name: Demo and static export are fresh
         run: |

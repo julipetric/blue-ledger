@@ -92,6 +92,19 @@ BUCKETS = {"buckets": {
 }}
 
 
+# Baselines at the valuation date, in MEP dollars: cost is the pesos and dollars paid, value
+# the hand computation above.
+CHECK = {
+    "baseline": {"date": VALUATION, "cost": 1697.27, "value": 1716.36,
+                 "contributions": {"ARS": 1_240_000, "USD": 570}},
+    "band_pct": 5,
+    "plug_max": 100,
+    "required_accounts": ["Assets:Broker:Alpha:STOCK", "Assets:Broker:Beta:LEVAR"],
+    "min_contribution_years": 1,
+    "max_price_age_business_days": 2,
+}
+
+
 def price_text() -> str:
     cfg = lenses.load(PRESET)
     lines = []
@@ -112,6 +125,7 @@ def build(root: Path) -> dict[str, str]:
     shutil.copy(PRESET, root / "lenses.yaml")
     (root / "plan.yaml").write_text(yaml.safe_dump(PLAN, sort_keys=False), encoding="utf-8")
     (root / "buckets.yaml").write_text(yaml.safe_dump(BUCKETS, sort_keys=False), encoding="utf-8")
+    (root / "check.yaml").write_text(yaml.safe_dump(CHECK, sort_keys=False), encoding="utf-8")
     (root / "fx_history.csv").write_text("date,blue_sell\n2026-11-02,1000\n2026-11-20,1000\n", encoding="utf-8")
     (root / "contributions.csv").write_text("date,cumulative,source\n", encoding="utf-8")
     totals = {lens: 1.0 for lens in ("ARS", "ARS_REAL", "USDMEP", "USDCCL")}
@@ -122,6 +136,7 @@ def build(root: Path) -> dict[str, str]:
         "LENSES_FILE": str(root / "lenses.yaml"),
         "PLAN_FILE": str(root / "plan.yaml"),
         "BUCKETS_FILE": str(root / "buckets.yaml"),
+        "CHECK_FILE": str(root / "check.yaml"),
         "FX_HISTORY_CSV": str(root / "fx_history.csv"),
         "CONTRIBUTIONS_CSV": str(root / "contributions.csv"),
         "SNAPSHOT_LOG": str(root / "log.jsonl"),

@@ -1,21 +1,14 @@
 #!/usr/bin/env python3
-"""Rebuild the ledger-derived rows of the contributions CSV.
+"""Rebuild the ledger rows of the contributions CSV from the ledger.
 
-The CSV (CONTRIBUTIONS_CSV) has columns ``date,cumulative_ars,source`` and two kinds of rows:
+CONTRIBUTIONS_CSV (columns date,cumulative,source) holds the running total of money put in,
+in the base currency; the benchmark reads it. Rows whose source is not "ledger" (history
+imported from before the ledger) are kept as they are, and the last of them anchors the
+rebuild: only postings dated after it count.
 
-- ``import`` rows: history from before the ledger existed. They are kept as they are.
-- ``ledger`` rows: one per Income:Contributions posting, written by this script.
-
-The anchor is the last import row: its cumulative ARS already includes every contribution
-up to its date. Every ledger row is rebuilt from the postings dated after the anchor, so a
-contribution recorded with a past date lands in its place and the totals after it are
-recomputed. The file is rewritten only when the rebuilt rows differ.
-
-Postings follow the income sign convention (a contribution is negative), so the sign is
-flipped: contributions add, withdrawals subtract. USD postings convert to ARS at the blue
-sell rate of their date (FX_HISTORY_CSV), because the benchmark this CSV feeds measures
-pesos in informal dollars. A posting with no blue rate within 3 days is left out with a
-warning and enters on the first run after the rate is available.
+A contribution in another currency converts to base on its date: at the history rate of a
+cash benchmark that names that currency, else at the ledger's price. One with no rate is
+skipped with a warning and enters the next time its rate exists.
 
 Usage:
     uv run python scripts/sync_contributions.py
@@ -27,20 +20,24 @@ import csv
 import io
 import os
 import sys
+from datetime import date
 from pathlib import Path
+from typing import Callable
 
 from beancount import loader
 from beancount.core import data as bdata
+from beancount.core import prices as bprices
 
-from scripts import config
-from scripts.portfolio import blue_rate_on, load_blue_rates
+from scripts import config, lenses
+from scripts.lenses import LensConfig
+from scripts.portfolio import load_rate_history, rate_on
 
-FIELDS = ["date", "cumulative_ars", "source"]
+FIELDS = ["date", "cumulative", "source"]
 CONTRIBUTIONS_ACCOUNT = "Income:Contributions"
 
 
-def read_contributions_from_ledger(ledger_file: Path | None = None) -> list[tuple[str, float, str]]:
-    """(date, amount, currency) of every contribution posting in ARS or USD, by date.
+def read_contributions_from_ledger(ledger_file: Path | None = None) -> tuple[list[tuple[str, float, str]], list]:
+    """([(date, amount, currency)] of every contribution posting, by date; the ledger entries).
 
     Raises RuntimeError when the ledger loads with errors: the CSV is rebuilt from this
     list, so a partial ledger must never stand in for the real one.
@@ -54,10 +51,30 @@ def read_contributions_from_ledger(ledger_file: Path | None = None) -> list[tupl
         if not isinstance(entry, bdata.Transaction):
             continue
         for posting in entry.postings:
-            if posting.account == CONTRIBUTIONS_ACCOUNT and posting.units.currency in ("ARS", "USD"):
+            if posting.account == CONTRIBUTIONS_ACCOUNT:
                 rows.append((entry.date.isoformat(), -float(posting.units.number), posting.units.currency))
     rows.sort(key=lambda r: r[0])
-    return rows
+    return rows, entries
+
+
+def base_converter(cfg: LensConfig, entries, history_path: Path | None = None) -> Callable:
+    """to_base(date, amount, currency) -> amount in base, or None when there is no rate."""
+    price_map = bprices.build_price_map(entries)
+    histories = {
+        b.currency: load_rate_history(b.column, history_path)
+        for b in cfg.benchmarks if b.kind == "cash" and b.column and b.currency
+    }
+
+    def to_base(date_iso: str, amount: float, currency: str) -> float | None:
+        if currency == cfg.base:
+            return amount
+        if currency in histories:
+            rate = rate_on(date_iso, histories[currency])
+        else:
+            _, rate = bprices.get_price(price_map, (currency, cfg.base), date.fromisoformat(date_iso))
+        return amount * float(rate) if rate else None
+
+    return to_base
 
 
 def read_csv(path: Path) -> tuple[list[dict], list[dict]]:
@@ -73,7 +90,7 @@ def read_csv(path: Path) -> tuple[list[dict], list[dict]]:
 
 def build_ledger_rows(
     contributions: list[tuple[str, float, str]],
-    rates: dict[str, float],
+    to_base: Callable,
     anchor_date: str | None,
     anchor_value: float,
 ) -> list[dict]:
@@ -82,12 +99,12 @@ def build_ledger_rows(
     for date_iso, amount, currency in contributions:
         if anchor_date is not None and date_iso <= anchor_date:
             continue
-        rate = blue_rate_on(date_iso, rates)
-        if not rate:
-            print(f"[WARN] no blue rate within 3 days of {date_iso}; skipping {amount:.2f} {currency}")
+        converted = to_base(date_iso, amount, currency)
+        if converted is None:
+            print(f"[WARN] no rate for {date_iso}; skipping {amount:.2f} {currency}")
             continue
-        cumulative += amount * rate if currency == "USD" else amount
-        rows.append({"date": date_iso, "cumulative_ars": f"{cumulative:.2f}", "source": "ledger"})
+        cumulative += converted
+        rows.append({"date": date_iso, "cumulative": f"{cumulative:.2f}", "source": "ledger"})
     return rows
 
 
@@ -101,22 +118,20 @@ def render(rows: list[dict]) -> str:
 
 def sync_contributions(
     csv_path: Path | None = None,
-    fx_history_path: Path | None = None,
+    history_path: Path | None = None,
     ledger_file: Path | None = None,
+    cfg: LensConfig | None = None,
 ) -> int:
     """Rebuild the ledger rows. Returns how many rows were added, removed or changed."""
     csv_path = csv_path or config.contributions_csv()
+    cfg = cfg or lenses.load()
     imported, current = read_csv(csv_path)
     anchor_date = imported[-1]["date"] if imported else None
-    anchor_value = float(imported[-1]["cumulative_ars"]) if imported else 0.0
+    anchor_value = float(imported[-1]["cumulative"]) if imported else 0.0
 
-    rebuilt = build_ledger_rows(
-        read_contributions_from_ledger(ledger_file),
-        load_blue_rates(fx_history_path),
-        anchor_date,
-        anchor_value,
-    )
-    key = lambda r: (r["date"], r["cumulative_ars"])  # noqa: E731
+    contributions, entries = read_contributions_from_ledger(ledger_file)
+    rebuilt = build_ledger_rows(contributions, base_converter(cfg, entries, history_path), anchor_date, anchor_value)
+    key = lambda r: (r["date"], r["cumulative"])  # noqa: E731
     old_keys = [key(r) for r in current]
     new_keys = [key(r) for r in rebuilt]
     changed = sum(1 for i in range(max(len(old_keys), len(new_keys)))

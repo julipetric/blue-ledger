@@ -1,205 +1,206 @@
-{"date": "2023-01-06", "total_usd_mep": 344.35, "total_ars": 118190.34, "source": "pipeline"}
-{"date": "2023-01-13", "total_usd_mep": 349.36, "total_ars": 121185.24, "source": "pipeline"}
-{"date": "2023-01-20", "total_usd_mep": 347.61, "total_ars": 124537.52, "source": "pipeline"}
-{"date": "2023-01-27", "total_usd_mep": 350.62, "total_ars": 126690.45, "source": "pipeline"}
-{"date": "2023-02-03", "total_usd_mep": 361.63, "total_ars": 132996.44, "source": "pipeline"}
-{"date": "2023-02-10", "total_usd_mep": 3145.19, "total_ars": 1161549.51, "source": "pipeline"}
-{"date": "2023-02-17", "total_usd_mep": 3166.35, "total_ars": 1164360.17, "source": "pipeline"}
-{"date": "2023-02-24", "total_usd_mep": 3130.18, "total_ars": 1171629.38, "source": "pipeline"}
-{"date": "2023-03-03", "total_usd_mep": 3106.7, "total_ars": 1177503.61, "source": "pipeline"}
-{"date": "2023-03-10", "total_usd_mep": 3395.56, "total_ars": 1299956.77, "source": "pipeline"}
-{"date": "2023-03-17", "total_usd_mep": 3291.54, "total_ars": 1312861.27, "source": "pipeline"}
-{"date": "2023-03-24", "total_usd_mep": 3246.11, "total_ars": 1321201.27, "source": "pipeline"}
-{"date": "2023-03-31", "total_usd_mep": 3340.31, "total_ars": 1387965.33, "source": "pipeline"}
-{"date": "2023-04-07", "total_usd_mep": 3652.11, "total_ars": 1543856.12, "source": "pipeline"}
-{"date": "2023-04-14", "total_usd_mep": 3684.93, "total_ars": 1541920.52, "source": "pipeline"}
-{"date": "2023-04-21", "total_usd_mep": 3685.62, "total_ars": 1550428.7, "source": "pipeline"}
-{"date": "2023-04-28", "total_usd_mep": 3817.36, "total_ars": 1608866.63, "source": "pipeline"}
-{"date": "2023-05-05", "total_usd_mep": 4036.57, "total_ars": 1778147.81, "source": "pipeline"}
-{"date": "2023-05-12", "total_usd_mep": 4042.99, "total_ars": 1777295.46, "source": "pipeline"}
-{"date": "2023-05-19", "total_usd_mep": 3898.6, "total_ars": 1803803.06, "source": "pipeline"}
-{"date": "2023-05-26", "total_usd_mep": 3914.81, "total_ars": 1822419.81, "source": "pipeline"}
-{"date": "2023-06-02", "total_usd_mep": 3996.88, "total_ars": 1884487.8, "source": "pipeline"}
-{"date": "2023-06-09", "total_usd_mep": 4268.63, "total_ars": 2009285.98, "source": "pipeline"}
-{"date": "2023-06-16", "total_usd_mep": 4221.08, "total_ars": 2006828.9, "source": "pipeline"}
-{"date": "2023-06-23", "total_usd_mep": 4206.05, "total_ars": 2029253.0, "source": "pipeline"}
-{"date": "2023-06-30", "total_usd_mep": 4319.68, "total_ars": 2119364.03, "source": "pipeline"}
-{"date": "2023-07-07", "total_usd_mep": 4597.4, "total_ars": 2310193.22, "source": "pipeline"}
-{"date": "2023-07-14", "total_usd_mep": 4520.79, "total_ars": 2344297.36, "source": "pipeline"}
-{"date": "2023-07-21", "total_usd_mep": 4535.97, "total_ars": 2350947.37, "source": "pipeline"}
-{"date": "2023-07-28", "total_usd_mep": 4548.35, "total_ars": 2332346.19, "source": "pipeline"}
-{"date": "2023-08-04", "total_usd_mep": 4782.91, "total_ars": 2466879.82, "source": "pipeline"}
-{"date": "2023-08-11", "total_usd_mep": 5033.28, "total_ars": 2660186.5, "source": "pipeline"}
-{"date": "2023-08-18", "total_usd_mep": 4976.43, "total_ars": 2700059.11, "source": "pipeline"}
-{"date": "2023-08-25", "total_usd_mep": 4907.25, "total_ars": 2718760.87, "source": "pipeline"}
-{"date": "2023-09-01", "total_usd_mep": 5287.05, "total_ars": 2880018.5, "source": "pipeline"}
-{"date": "2023-09-08", "total_usd_mep": 5572.43, "total_ars": 3079490.67, "source": "pipeline"}
-{"date": "2023-09-15", "total_usd_mep": 5499.84, "total_ars": 3132764.11, "source": "pipeline"}
-{"date": "2023-09-22", "total_usd_mep": 5420.26, "total_ars": 3192424.23, "source": "pipeline"}
-{"date": "2023-09-29", "total_usd_mep": 5675.1, "total_ars": 3369029.45, "source": "pipeline"}
-{"date": "2023-10-06", "total_usd_mep": 6008.76, "total_ars": 3636143.56, "source": "pipeline"}
-{"date": "2023-10-13", "total_usd_mep": 6038.29, "total_ars": 3655700.64, "source": "pipeline"}
-{"date": "2023-10-20", "total_usd_mep": 5987.83, "total_ars": 3661020.92, "source": "pipeline"}
-{"date": "2023-10-27", "total_usd_mep": 6001.96, "total_ars": 3750450.38, "source": "pipeline"}
-{"date": "2023-11-03", "total_usd_mep": 6481.18, "total_ars": 4056185.5, "source": "pipeline"}
-{"date": "2023-11-10", "total_usd_mep": 6993.33, "total_ars": 4344188.83, "source": "pipeline"}
-{"date": "2023-11-17", "total_usd_mep": 6844.49, "total_ars": 4452544.65, "source": "pipeline"}
-{"date": "2023-11-24", "total_usd_mep": 6870.2, "total_ars": 4504448.72, "source": "pipeline"}
-{"date": "2023-12-01", "total_usd_mep": 7455.64, "total_ars": 5002811.9, "source": "pipeline"}
-{"date": "2023-12-08", "total_usd_mep": 7764.51, "total_ars": 5257811.82, "source": "pipeline"}
-{"date": "2023-12-15", "total_usd_mep": 6846.49, "total_ars": 5974396.36, "source": "pipeline"}
-{"date": "2023-12-22", "total_usd_mep": 6829.99, "total_ars": 6120554.47, "source": "pipeline"}
-{"date": "2023-12-29", "total_usd_mep": 7390.8, "total_ars": 6537593.99, "source": "pipeline"}
-{"date": "2024-01-05", "total_usd_mep": 7862.09, "total_ars": 7071700.16, "source": "pipeline"}
-{"date": "2024-01-12", "total_usd_mep": 7841.88, "total_ars": 7023263.91, "source": "pipeline"}
-{"date": "2024-01-19", "total_usd_mep": 7816.22, "total_ars": 7033515.18, "source": "pipeline"}
-{"date": "2024-01-26", "total_usd_mep": 7823.83, "total_ars": 7082753.9, "source": "pipeline"}
-{"date": "2024-02-02", "total_usd_mep": 8090.75, "total_ars": 7452864.92, "source": "pipeline"}
-{"date": "2024-02-09", "total_usd_mep": 8533.3, "total_ars": 7852076.12, "source": "pipeline"}
-{"date": "2024-02-16", "total_usd_mep": 8566.83, "total_ars": 7984453.41, "source": "pipeline"}
-{"date": "2024-02-23", "total_usd_mep": 8602.21, "total_ars": 8079981.66, "source": "pipeline"}
-{"date": "2024-03-01", "total_usd_mep": 9055.56, "total_ars": 8544196.21, "source": "pipeline"}
-{"date": "2024-03-08", "total_usd_mep": 9354.13, "total_ars": 8737865.85, "source": "pipeline"}
-{"date": "2024-03-15", "total_usd_mep": 9281.75, "total_ars": 8743977.82, "source": "pipeline"}
-{"date": "2024-03-22", "total_usd_mep": 9375.34, "total_ars": 8784145.66, "source": "pipeline"}
-{"date": "2024-03-29", "total_usd_mep": 9769.93, "total_ars": 9270694.42, "source": "pipeline"}
-{"date": "2024-04-05", "total_usd_mep": 10140.26, "total_ars": 9752204.83, "source": "pipeline"}
-{"date": "2024-04-12", "total_usd_mep": 10167.78, "total_ars": 9639550.9, "source": "pipeline"}
-{"date": "2024-04-19", "total_usd_mep": 10230.95, "total_ars": 9709993.45, "source": "pipeline"}
-{"date": "2024-04-26", "total_usd_mep": 10180.03, "total_ars": 9733446.03, "source": "pipeline"}
-{"date": "2024-05-03", "total_usd_mep": 10233.71, "total_ars": 9727958.31, "source": "pipeline"}
-{"date": "2024-05-10", "total_usd_mep": 10651.24, "total_ars": 10185666.23, "source": "pipeline"}
-{"date": "2024-05-17", "total_usd_mep": 10537.97, "total_ars": 10177983.34, "source": "pipeline"}
-{"date": "2024-05-24", "total_usd_mep": 10611.72, "total_ars": 10114668.99, "source": "pipeline"}
-{"date": "2024-05-31", "total_usd_mep": 10472.3, "total_ars": 10348525.11, "source": "pipeline"}
-{"date": "2024-06-07", "total_usd_mep": 10042.26, "total_ars": 9622181.54, "source": "pipeline"}
-{"date": "2024-06-14", "total_usd_mep": 10006.05, "total_ars": 9827951.38, "source": "pipeline"}
-{"date": "2024-06-21", "total_usd_mep": 10048.8, "total_ars": 9801005.0, "source": "pipeline"}
-{"date": "2024-06-28", "total_usd_mep": 10222.58, "total_ars": 10131599.54, "source": "pipeline"}
-{"date": "2024-07-05", "total_usd_mep": 10882.96, "total_ars": 10807314.91, "source": "pipeline"}
-{"date": "2024-07-12", "total_usd_mep": 10811.81, "total_ars": 10865229.57, "source": "pipeline"}
-{"date": "2024-07-19", "total_usd_mep": 10860.92, "total_ars": 10879286.67, "source": "pipeline"}
-{"date": "2024-07-26", "total_usd_mep": 10935.2, "total_ars": 11002660.62, "source": "pipeline"}
-{"date": "2024-08-02", "total_usd_mep": 10903.94, "total_ars": 11139016.66, "source": "pipeline"}
-{"date": "2024-08-09", "total_usd_mep": 11260.64, "total_ars": 11669062.04, "source": "pipeline"}
-{"date": "2024-08-16", "total_usd_mep": 11335.99, "total_ars": 11792949.94, "source": "pipeline"}
-{"date": "2024-08-23", "total_usd_mep": 11551.86, "total_ars": 11678234.0, "source": "pipeline"}
-{"date": "2024-08-30", "total_usd_mep": 11710.85, "total_ars": 12083019.62, "source": "pipeline"}
-{"date": "2024-09-06", "total_usd_mep": 12095.96, "total_ars": 12301357.36, "source": "pipeline"}
-{"date": "2024-09-13", "total_usd_mep": 12059.18, "total_ars": 12436627.85, "source": "pipeline"}
-{"date": "2024-09-20", "total_usd_mep": 12055.98, "total_ars": 12608372.3, "source": "pipeline"}
-{"date": "2024-09-27", "total_usd_mep": 12017.52, "total_ars": 12599761.02, "source": "pipeline"}
-{"date": "2024-10-04", "total_usd_mep": 12001.5, "total_ars": 12536777.88, "source": "pipeline"}
-{"date": "2024-10-11", "total_usd_mep": 12541.46, "total_ars": 13048644.2, "source": "pipeline"}
-{"date": "2024-10-18", "total_usd_mep": 12444.46, "total_ars": 13030329.52, "source": "pipeline"}
-{"date": "2024-10-25", "total_usd_mep": 12679.14, "total_ars": 13064321.38, "source": "pipeline"}
-{"date": "2024-11-01", "total_usd_mep": 12608.64, "total_ars": 12966357.65, "source": "pipeline"}
-{"date": "2024-11-08", "total_usd_mep": 13082.45, "total_ars": 13806303.65, "source": "pipeline"}
-{"date": "2024-11-15", "total_usd_mep": 13132.05, "total_ars": 14065876.61, "source": "pipeline"}
-{"date": "2024-11-22", "total_usd_mep": 12964.17, "total_ars": 14021257.1, "source": "pipeline"}
-{"date": "2024-11-29", "total_usd_mep": 13199.81, "total_ars": 14053576.0, "source": "pipeline"}
-{"date": "2024-12-06", "total_usd_mep": 13359.56, "total_ars": 14444349.45, "source": "pipeline"}
-{"date": "2024-12-13", "total_usd_mep": 13233.72, "total_ars": 14202164.34, "source": "pipeline"}
-{"date": "2024-12-20", "total_usd_mep": 13051.05, "total_ars": 14162856.91, "source": "pipeline"}
-{"date": "2024-12-27", "total_usd_mep": 12864.3, "total_ars": 14074300.8, "source": "pipeline"}
-{"date": "2025-01-03", "total_usd_mep": 13058.64, "total_ars": 14074486.95, "source": "pipeline"}
-{"date": "2025-01-10", "total_usd_mep": 13701.23, "total_ars": 14498501.99, "source": "pipeline"}
-{"date": "2025-01-17", "total_usd_mep": 13624.72, "total_ars": 14430076.46, "source": "pipeline"}
-{"date": "2025-01-24", "total_usd_mep": 13808.38, "total_ars": 14403524.83, "source": "pipeline"}
-{"date": "2025-01-31", "total_usd_mep": 14089.36, "total_ars": 14842727.43, "source": "pipeline"}
-{"date": "2025-02-07", "total_usd_mep": 14476.36, "total_ars": 15517219.27, "source": "pipeline"}
-{"date": "2025-02-14", "total_usd_mep": 14413.34, "total_ars": 15590055.92, "source": "pipeline"}
-{"date": "2025-02-21", "total_usd_mep": 14267.81, "total_ars": 15798886.84, "source": "pipeline"}
-{"date": "2025-02-28", "total_usd_mep": 14292.37, "total_ars": 15735623.48, "source": "pipeline"}
-{"date": "2025-03-07", "total_usd_mep": 14532.08, "total_ars": 16371561.24, "source": "pipeline"}
-{"date": "2025-03-14", "total_usd_mep": 14931.09, "total_ars": 16426899.49, "source": "pipeline"}
-{"date": "2025-03-21", "total_usd_mep": 14937.29, "total_ars": 16502255.62, "source": "pipeline"}
-{"date": "2025-03-28", "total_usd_mep": 14709.8, "total_ars": 16437910.26, "source": "pipeline"}
-{"date": "2025-04-04", "total_usd_mep": 14781.03, "total_ars": 16738626.43, "source": "pipeline"}
-{"date": "2025-04-11", "total_usd_mep": 14906.16, "total_ars": 16592325.27, "source": "pipeline"}
-{"date": "2025-04-18", "total_usd_mep": 14992.36, "total_ars": 16805525.52, "source": "pipeline"}
-{"date": "2025-04-25", "total_usd_mep": 14919.71, "total_ars": 16748433.82, "source": "pipeline"}
-{"date": "2025-05-02", "total_usd_mep": 15407.21, "total_ars": 17346692.19, "source": "pipeline"}
-{"date": "2025-05-09", "total_usd_mep": 15891.52, "total_ars": 17684099.69, "source": "pipeline"}
-{"date": "2025-05-16", "total_usd_mep": 16020.27, "total_ars": 18079174.32, "source": "pipeline"}
-{"date": "2025-05-23", "total_usd_mep": 16309.63, "total_ars": 18708439.83, "source": "pipeline"}
-{"date": "2025-05-30", "total_usd_mep": 16497.61, "total_ars": 19229952.04, "source": "pipeline"}
-{"date": "2025-06-06", "total_usd_mep": 17421.01, "total_ars": 19844808.21, "source": "pipeline"}
-{"date": "2025-06-13", "total_usd_mep": 17099.77, "total_ars": 19168483.47, "source": "pipeline"}
-{"date": "2025-06-20", "total_usd_mep": 17166.53, "total_ars": 19262414.88, "source": "pipeline"}
-{"date": "2025-06-27", "total_usd_mep": 17312.93, "total_ars": 19519819.9, "source": "pipeline"}
-{"date": "2025-07-04", "total_usd_mep": 17485.26, "total_ars": 19915167.69, "source": "pipeline"}
-{"date": "2025-07-11", "total_usd_mep": 18116.81, "total_ars": 20465841.44, "source": "pipeline"}
-{"date": "2025-07-18", "total_usd_mep": 18138.51, "total_ars": 21112676.95, "source": "pipeline"}
-{"date": "2025-07-25", "total_usd_mep": 18278.03, "total_ars": 21103089.2, "source": "pipeline"}
-{"date": "2025-08-01", "total_usd_mep": 18351.5, "total_ars": 21598815.66, "source": "pipeline"}
-{"date": "2025-08-08", "total_usd_mep": 19076.69, "total_ars": 22177594.77, "source": "pipeline"}
-{"date": "2025-08-15", "total_usd_mep": 19309.98, "total_ars": 22023023.04, "source": "pipeline"}
-{"date": "2025-08-22", "total_usd_mep": 19161.45, "total_ars": 21955355.43, "source": "pipeline"}
-{"date": "2025-08-29", "total_usd_mep": 18708.6, "total_ars": 21504600.95, "source": "pipeline"}
-{"date": "2025-09-05", "total_usd_mep": 18346.93, "total_ars": 21571952.69, "source": "pipeline"}
-{"date": "2025-09-12", "total_usd_mep": 18165.67, "total_ars": 21943760.74, "source": "pipeline"}
-{"date": "2025-09-19", "total_usd_mep": 18439.57, "total_ars": 21807006.77, "source": "pipeline"}
-{"date": "2025-09-26", "total_usd_mep": 18220.92, "total_ars": 22082475.01, "source": "pipeline"}
-{"date": "2025-10-03", "total_usd_mep": 18330.72, "total_ars": 21953586.51, "source": "pipeline"}
-{"date": "2025-10-10", "total_usd_mep": 18801.22, "total_ars": 22027675.15, "source": "pipeline"}
-{"date": "2025-10-17", "total_usd_mep": 18649.21, "total_ars": 22265096.54, "source": "pipeline"}
-{"date": "2025-10-24", "total_usd_mep": 18576.42, "total_ars": 22308216.24, "source": "pipeline"}
-{"date": "2025-10-31", "total_usd_mep": 18450.02, "total_ars": 22123417.39, "source": "pipeline"}
-{"date": "2025-11-07", "total_usd_mep": 18835.59, "total_ars": 22697830.41, "source": "pipeline"}
-{"date": "2025-11-14", "total_usd_mep": 18710.14, "total_ars": 22812519.96, "source": "pipeline"}
-{"date": "2025-11-21", "total_usd_mep": 18695.1, "total_ars": 23481392.52, "source": "pipeline"}
-{"date": "2025-11-28", "total_usd_mep": 19046.47, "total_ars": 23656462.76, "source": "pipeline"}
-{"date": "2025-12-05", "total_usd_mep": 19537.87, "total_ars": 24276760.23, "source": "pipeline"}
-{"date": "2025-12-12", "total_usd_mep": 19424.9, "total_ars": 23703045.05, "source": "pipeline"}
-{"date": "2025-12-19", "total_usd_mep": 19274.91, "total_ars": 23749790.06, "source": "pipeline"}
-{"date": "2025-12-26", "total_usd_mep": 19408.42, "total_ars": 23961254.45, "source": "pipeline"}
-{"date": "2026-01-02", "total_usd_mep": 19429.41, "total_ars": 23685428.96, "source": "pipeline"}
-{"date": "2026-01-09", "total_usd_mep": 20269.25, "total_ars": 25146038.02, "source": "pipeline"}
-{"date": "2026-01-16", "total_usd_mep": 20389.37, "total_ars": 25037548.42, "source": "pipeline"}
-{"date": "2026-01-23", "total_usd_mep": 20421.47, "total_ars": 25018737.61, "source": "pipeline"}
-{"date": "2026-01-30", "total_usd_mep": 20450.09, "total_ars": 25617811.37, "source": "pipeline"}
-{"date": "2026-02-06", "total_usd_mep": 20265.09, "total_ars": 25158091.71, "source": "pipeline"}
-{"date": "2026-02-13", "total_usd_mep": 19731.28, "total_ars": 24617555.64, "source": "pipeline"}
-{"date": "2026-02-20", "total_usd_mep": 19506.87, "total_ars": 24661577.34, "source": "pipeline"}
-{"date": "2026-02-27", "total_usd_mep": 19659.95, "total_ars": 25170020.77, "source": "pipeline"}
-{"date": "2026-03-06", "total_usd_mep": 20303.86, "total_ars": 25914232.88, "source": "pipeline"}
-{"date": "2026-03-13", "total_usd_mep": 20216.76, "total_ars": 25848121.16, "source": "pipeline"}
-{"date": "2026-03-20", "total_usd_mep": 19838.04, "total_ars": 25544440.86, "source": "pipeline"}
-{"date": "2026-03-27", "total_usd_mep": 19453.19, "total_ars": 25790068.0, "source": "pipeline"}
-{"date": "2026-04-03", "total_usd_mep": 19608.64, "total_ars": 25679097.89, "source": "pipeline"}
-{"date": "2026-04-10", "total_usd_mep": 20667.83, "total_ars": 26828318.06, "source": "pipeline"}
-{"date": "2026-04-17", "total_usd_mep": 20844.13, "total_ars": 27019646.9, "source": "pipeline"}
-{"date": "2026-04-24", "total_usd_mep": 20667.74, "total_ars": 26374494.84, "source": "pipeline"}
-{"date": "2026-05-01", "total_usd_mep": 20598.82, "total_ars": 26701650.79, "source": "pipeline"}
-{"date": "2026-05-08", "total_usd_mep": 21262.84, "total_ars": 27491163.66, "source": "pipeline"}
-{"date": "2026-05-15", "total_usd_mep": 21394.72, "total_ars": 27366811.33, "source": "pipeline"}
-{"date": "2026-05-22", "total_usd_mep": 21779.72, "total_ars": 27675476.51, "source": "pipeline"}
-{"date": "2026-05-29", "total_usd_mep": 21538.17, "total_ars": 27826856.09, "source": "pipeline"}
-{"date": "2026-06-05", "total_usd_mep": 22163.17, "total_ars": 28726152.87, "source": "pipeline"}
-{"date": "2026-06-12", "total_usd_mep": 22126.01, "total_ars": 28738561.31, "source": "pipeline"}
-{"date": "2026-06-19", "total_usd_mep": 21973.13, "total_ars": 28939045.91, "source": "pipeline"}
-{"date": "2026-06-26", "total_usd_mep": 21880.91, "total_ars": 28961547.73, "source": "pipeline"}
-{"date": "2026-07-03", "total_usd_mep": 22067.17, "total_ars": 28497997.46, "source": "pipeline"}
-{"date": "2026-07-10", "total_usd_mep": 22734.68, "total_ars": 29647173.74, "source": "pipeline"}
-{"date": "2026-07-17", "total_usd_mep": 23275.57, "total_ars": 29927057.15, "source": "pipeline"}
-{"date": "2026-07-24", "total_usd_mep": 23423.29, "total_ars": 29455030.01, "source": "pipeline"}
-{"date": "2026-07-31", "total_usd_mep": 23312.96, "total_ars": 29491820.82, "source": "pipeline"}
-{"date": "2026-08-07", "total_usd_mep": 23711.16, "total_ars": 30849874.73, "source": "pipeline"}
-{"date": "2026-08-14", "total_usd_mep": 24165.89, "total_ars": 31649344.23, "source": "pipeline"}
-{"date": "2026-08-21", "total_usd_mep": 24144.33, "total_ars": 31415663.7, "source": "pipeline"}
-{"date": "2026-08-28", "total_usd_mep": 24417.39, "total_ars": 31914760.96, "source": "pipeline"}
-{"date": "2026-09-04", "total_usd_mep": 24225.31, "total_ars": 32057804.44, "source": "pipeline"}
-{"date": "2026-09-11", "total_usd_mep": 24950.8, "total_ars": 32081019.85, "source": "pipeline"}
-{"date": "2026-09-18", "total_usd_mep": 25243.28, "total_ars": 32315944.28, "source": "pipeline"}
-{"date": "2026-09-25", "total_usd_mep": 24882.23, "total_ars": 32655456.32, "source": "pipeline"}
-{"date": "2026-10-02", "total_usd_mep": 24896.97, "total_ars": 33004435.02, "source": "pipeline"}
-{"date": "2026-10-09", "total_usd_mep": 25495.41, "total_ars": 33867073.7, "source": "pipeline"}
-{"date": "2026-10-16", "total_usd_mep": 25233.91, "total_ars": 33810659.31, "source": "pipeline"}
-{"date": "2026-10-23", "total_usd_mep": 25406.03, "total_ars": 33461027.08, "source": "pipeline"}
-{"date": "2026-10-30", "total_usd_mep": 25514.64, "total_ars": 33272095.93, "source": "pipeline"}
-{"date": "2026-11-06", "total_usd_mep": 26452.84, "total_ars": 33694324.82, "source": "pipeline"}
-{"date": "2026-11-13", "total_usd_mep": 26177.41, "total_ars": 33734294.52, "source": "pipeline"}
-{"date": "2026-11-20", "total_usd_mep": 26447.28, "total_ars": 34195790.07, "source": "pipeline"}
-{"date": "2026-11-27", "total_usd_mep": 26564.44, "total_ars": 35041162.08, "source": "pipeline"}
-{"date": "2026-11-30", "total_usd_mep": 26974.71, "total_ars": 35251367.24, "source": "pipeline"}
+{"date": "2023-01-01", "totals": {"USD": 0.0, "EUR": 0.0, "GBP": 0.0, "USD_REAL": 0.0}, "source": "pipeline"}
+{"date": "2023-01-06", "totals": {"USD": 925.4, "EUR": 872.85, "GBP": 765.04, "USD_REAL": 924.61}, "source": "pipeline"}
+{"date": "2023-01-13", "totals": {"USD": 929.88, "EUR": 867.83, "GBP": 766.35, "USD_REAL": 928.01}, "source": "pipeline"}
+{"date": "2023-01-20", "totals": {"USD": 928.95, "EUR": 851.7, "GBP": 747.77, "USD_REAL": 926.02}, "source": "pipeline"}
+{"date": "2023-01-27", "totals": {"USD": 936.57, "EUR": 860.73, "GBP": 749.97, "USD_REAL": 932.55}, "source": "pipeline"}
+{"date": "2023-02-03", "totals": {"USD": 949.03, "EUR": 867.41, "GBP": 758.8, "USD_REAL": 943.92}, "source": "pipeline"}
+{"date": "2023-02-10", "totals": {"USD": 4112.68, "EUR": 3770.68, "GBP": 3279.65, "USD_REAL": 4086.04}, "source": "pipeline"}
+{"date": "2023-02-17", "totals": {"USD": 4120.78, "EUR": 3839.36, "GBP": 3288.21, "USD_REAL": 4089.71}, "source": "pipeline"}
+{"date": "2023-02-24", "totals": {"USD": 4129.58, "EUR": 3850.79, "GBP": 3310.02, "USD_REAL": 4094.13}, "source": "pipeline"}
+{"date": "2023-03-03", "totals": {"USD": 4128.27, "EUR": 3849.93, "GBP": 3312.16, "USD_REAL": 4088.61}, "source": "pipeline"}
+{"date": "2023-03-10", "totals": {"USD": 4783.04, "EUR": 4498.3, "GBP": 3875.42, "USD_REAL": 4732.29}, "source": "pipeline"}
+{"date": "2023-03-17", "totals": {"USD": 4777.5, "EUR": 4427.3, "GBP": 3835.19, "USD_REAL": 4722.11}, "source": "pipeline"}
+{"date": "2023-03-24", "totals": {"USD": 4786.87, "EUR": 4423.69, "GBP": 3902.24, "USD_REAL": 4726.77}, "source": "pipeline"}
+{"date": "2023-03-31", "totals": {"USD": 4703.34, "EUR": 4314.6, "GBP": 3846.37, "USD_REAL": 4639.85}, "source": "pipeline"}
+{"date": "2023-04-07", "totals": {"USD": 5719.28, "EUR": 5229.29, "GBP": 4669.18, "USD_REAL": 5636.8}, "source": "pipeline"}
+{"date": "2023-04-14", "totals": {"USD": 5695.36, "EUR": 5292.1, "GBP": 4704.97, "USD_REAL": 5608.09}, "source": "pipeline"}
+{"date": "2023-04-21", "totals": {"USD": 5729.83, "EUR": 5333.54, "GBP": 4740.09, "USD_REAL": 5636.97}, "source": "pipeline"}
+{"date": "2023-04-28", "totals": {"USD": 5724.05, "EUR": 5346.58, "GBP": 4772.03, "USD_REAL": 5626.35}, "source": "pipeline"}
+{"date": "2023-05-05", "totals": {"USD": 6480.74, "EUR": 6032.52, "GBP": 5491.69, "USD_REAL": 6364.68}, "source": "pipeline"}
+{"date": "2023-05-12", "totals": {"USD": 6494.67, "EUR": 6047.18, "GBP": 5491.85, "USD_REAL": 6373.02}, "source": "pipeline"}
+{"date": "2023-05-19", "totals": {"USD": 6485.46, "EUR": 6001.72, "GBP": 5492.9, "USD_REAL": 6358.78}, "source": "pipeline"}
+{"date": "2023-05-26", "totals": {"USD": 6509.67, "EUR": 5986.46, "GBP": 5506.41, "USD_REAL": 6377.42}, "source": "pipeline"}
+{"date": "2023-06-02", "totals": {"USD": 6571.41, "EUR": 6055.49, "GBP": 5559.1, "USD_REAL": 6432.89}, "source": "pipeline"}
+{"date": "2023-06-09", "totals": {"USD": 7233.44, "EUR": 6722.53, "GBP": 6116.04, "USD_REAL": 7075.59}, "source": "pipeline"}
+{"date": "2023-06-16", "totals": {"USD": 7203.79, "EUR": 6731.26, "GBP": 6035.85, "USD_REAL": 7041.37}, "source": "pipeline"}
+{"date": "2023-06-23", "totals": {"USD": 7224.68, "EUR": 6774.2, "GBP": 6072.18, "USD_REAL": 7056.71}, "source": "pipeline"}
+{"date": "2023-06-30", "totals": {"USD": 7194.94, "EUR": 6702.32, "GBP": 6081.43, "USD_REAL": 7022.73}, "source": "pipeline"}
+{"date": "2023-07-07", "totals": {"USD": 8192.94, "EUR": 7586.06, "GBP": 6877.31, "USD_REAL": 7991.34}, "source": "pipeline"}
+{"date": "2023-07-14", "totals": {"USD": 8223.23, "EUR": 7492.69, "GBP": 6791.01, "USD_REAL": 8015.38}, "source": "pipeline"}
+{"date": "2023-07-21", "totals": {"USD": 8247.9, "EUR": 7477.69, "GBP": 6788.39, "USD_REAL": 8033.92}, "source": "pipeline"}
+{"date": "2023-07-28", "totals": {"USD": 8209.31, "EUR": 7477.28, "GBP": 6824.59, "USD_REAL": 7990.87}, "source": "pipeline"}
+{"date": "2023-08-04", "totals": {"USD": 8253.15, "EUR": 7558.52, "GBP": 6990.64, "USD_REAL": 8028.09}, "source": "pipeline"}
+{"date": "2023-08-11", "totals": {"USD": 9093.35, "EUR": 8340.99, "GBP": 7807.46, "USD_REAL": 8839.37}, "source": "pipeline"}
+{"date": "2023-08-18", "totals": {"USD": 9182.35, "EUR": 8245.64, "GBP": 7779.01, "USD_REAL": 8919.85}, "source": "pipeline"}
+{"date": "2023-08-25", "totals": {"USD": 9140.11, "EUR": 8233.59, "GBP": 7745.85, "USD_REAL": 8872.84}, "source": "pipeline"}
+{"date": "2023-09-01", "totals": {"USD": 9140.58, "EUR": 8376.63, "GBP": 7886.61, "USD_REAL": 8867.33}, "source": "pipeline"}
+{"date": "2023-09-08", "totals": {"USD": 9953.98, "EUR": 9132.09, "GBP": 8642.11, "USD_REAL": 9649.95}, "source": "pipeline"}
+{"date": "2023-09-15", "totals": {"USD": 9995.38, "EUR": 9165.03, "GBP": 8675.04, "USD_REAL": 9683.61}, "source": "pipeline"}
+{"date": "2023-09-22", "totals": {"USD": 10021.86, "EUR": 9083.53, "GBP": 8621.7, "USD_REAL": 9702.81}, "source": "pipeline"}
+{"date": "2023-09-29", "totals": {"USD": 10028.11, "EUR": 9060.46, "GBP": 8654.62, "USD_REAL": 9702.42}, "source": "pipeline"}
+{"date": "2023-10-06", "totals": {"USD": 10952.65, "EUR": 9861.04, "GBP": 9320.61, "USD_REAL": 10589.92}, "source": "pipeline"}
+{"date": "2023-10-13", "totals": {"USD": 10944.27, "EUR": 9851.71, "GBP": 9220.88, "USD_REAL": 10574.84}, "source": "pipeline"}
+{"date": "2023-10-20", "totals": {"USD": 10878.4, "EUR": 9847.38, "GBP": 9214.29, "USD_REAL": 10504.29}, "source": "pipeline"}
+{"date": "2023-10-27", "totals": {"USD": 10988.65, "EUR": 9879.22, "GBP": 9360.81, "USD_REAL": 10603.81}, "source": "pipeline"}
+{"date": "2023-11-03", "totals": {"USD": 11011.22, "EUR": 10033.92, "GBP": 9418.55, "USD_REAL": 10618.65}, "source": "pipeline"}
+{"date": "2023-11-10", "totals": {"USD": 11856.64, "EUR": 10863.7, "GBP": 10259.27, "USD_REAL": 11426.48}, "source": "pipeline"}
+{"date": "2023-11-17", "totals": {"USD": 11836.17, "EUR": 10820.15, "GBP": 10203.59, "USD_REAL": 11399.35}, "source": "pipeline"}
+{"date": "2023-11-24", "totals": {"USD": 11880.56, "EUR": 10777.97, "GBP": 10150.85, "USD_REAL": 11434.7}, "source": "pipeline"}
+{"date": "2023-12-01", "totals": {"USD": 11893.46, "EUR": 10779.89, "GBP": 10223.89, "USD_REAL": 11439.74}, "source": "pipeline"}
+{"date": "2023-12-08", "totals": {"USD": 12734.42, "EUR": 11480.73, "GBP": 11006.42, "USD_REAL": 12240.76}, "source": "pipeline"}
+{"date": "2023-12-15", "totals": {"USD": 12759.08, "EUR": 11656.38, "GBP": 11109.34, "USD_REAL": 12256.61}, "source": "pipeline"}
+{"date": "2023-12-22", "totals": {"USD": 12805.05, "EUR": 11631.44, "GBP": 11141.61, "USD_REAL": 12292.95}, "source": "pipeline"}
+{"date": "2023-12-29", "totals": {"USD": 12837.72, "EUR": 11671.72, "GBP": 11226.69, "USD_REAL": 12316.5}, "source": "pipeline"}
+{"date": "2024-01-05", "totals": {"USD": 13881.31, "EUR": 12516.96, "GBP": 12122.35, "USD_REAL": 13309.3}, "source": "pipeline"}
+{"date": "2024-01-12", "totals": {"USD": 13815.23, "EUR": 12447.27, "GBP": 12130.33, "USD_REAL": 13237.61}, "source": "pipeline"}
+{"date": "2024-01-19", "totals": {"USD": 13722.2, "EUR": 12407.05, "GBP": 11920.95, "USD_REAL": 13140.24}, "source": "pipeline"}
+{"date": "2024-01-26", "totals": {"USD": 13791.78, "EUR": 12454.2, "GBP": 11880.25, "USD_REAL": 13198.62}, "source": "pipeline"}
+{"date": "2024-02-02", "totals": {"USD": 13743.87, "EUR": 12248.35, "GBP": 11718.85, "USD_REAL": 13144.61}, "source": "pipeline"}
+{"date": "2024-02-09", "totals": {"USD": 14606.97, "EUR": 13135.77, "GBP": 12473.93, "USD_REAL": 13961.45}, "source": "pipeline"}
+{"date": "2024-02-16", "totals": {"USD": 14743.47, "EUR": 13125.14, "GBP": 12405.11, "USD_REAL": 14083.23}, "source": "pipeline"}
+{"date": "2024-02-23", "totals": {"USD": 14900.19, "EUR": 13188.34, "GBP": 12441.71, "USD_REAL": 14224.2}, "source": "pipeline"}
+{"date": "2024-03-01", "totals": {"USD": 14907.03, "EUR": 13128.16, "GBP": 12475.55, "USD_REAL": 14222.04}, "source": "pipeline"}
+{"date": "2024-03-08", "totals": {"USD": 15459.06, "EUR": 13621.52, "GBP": 12842.95, "USD_REAL": 14739.74}, "source": "pipeline"}
+{"date": "2024-03-15", "totals": {"USD": 15544.09, "EUR": 13504.86, "GBP": 12684.91, "USD_REAL": 14811.84}, "source": "pipeline"}
+{"date": "2024-03-22", "totals": {"USD": 15547.86, "EUR": 13646.86, "GBP": 12968.44, "USD_REAL": 14806.51}, "source": "pipeline"}
+{"date": "2024-03-29", "totals": {"USD": 15401.78, "EUR": 13447.82, "GBP": 12832.68, "USD_REAL": 14658.6}, "source": "pipeline"}
+{"date": "2024-04-05", "totals": {"USD": 16615.63, "EUR": 14422.04, "GBP": 13719.46, "USD_REAL": 15804.43}, "source": "pipeline"}
+{"date": "2024-04-12", "totals": {"USD": 16444.75, "EUR": 14207.13, "GBP": 13569.4, "USD_REAL": 15632.59}, "source": "pipeline"}
+{"date": "2024-04-19", "totals": {"USD": 16558.91, "EUR": 14318.12, "GBP": 13575.1, "USD_REAL": 15731.79}, "source": "pipeline"}
+{"date": "2024-04-26", "totals": {"USD": 16515.56, "EUR": 14297.95, "GBP": 13468.9, "USD_REAL": 15681.36}, "source": "pipeline"}
+{"date": "2024-05-03", "totals": {"USD": 16586.16, "EUR": 14560.76, "GBP": 13555.22, "USD_REAL": 15739.16}, "source": "pipeline"}
+{"date": "2024-05-10", "totals": {"USD": 17397.14, "EUR": 15201.98, "GBP": 14114.18, "USD_REAL": 16499.07}, "source": "pipeline"}
+{"date": "2024-05-17", "totals": {"USD": 17325.12, "EUR": 15311.64, "GBP": 14106.11, "USD_REAL": 16421.22}, "source": "pipeline"}
+{"date": "2024-05-24", "totals": {"USD": 17305.0, "EUR": 15404.13, "GBP": 14289.85, "USD_REAL": 16392.65}, "source": "pipeline"}
+{"date": "2024-05-31", "totals": {"USD": 17238.67, "EUR": 15305.58, "GBP": 14202.23, "USD_REAL": 16320.4}, "source": "pipeline"}
+{"date": "2024-06-07", "totals": {"USD": 17554.76, "EUR": 15872.29, "GBP": 14577.94, "USD_REAL": 16610.1}, "source": "pipeline"}
+{"date": "2024-06-14", "totals": {"USD": 17641.2, "EUR": 16112.16, "GBP": 14676.54, "USD_REAL": 16682.33}, "source": "pipeline"}
+{"date": "2024-06-21", "totals": {"USD": 17564.16, "EUR": 16119.83, "GBP": 14519.44, "USD_REAL": 16600.0}, "source": "pipeline"}
+{"date": "2024-06-28", "totals": {"USD": 17611.03, "EUR": 16159.87, "GBP": 14712.64, "USD_REAL": 16634.8}, "source": "pipeline"}
+{"date": "2024-07-05", "totals": {"USD": 18750.07, "EUR": 17145.27, "GBP": 15615.95, "USD_REAL": 17700.63}, "source": "pipeline"}
+{"date": "2024-07-12", "totals": {"USD": 18749.94, "EUR": 17265.14, "GBP": 15651.03, "USD_REAL": 17690.45}, "source": "pipeline"}
+{"date": "2024-07-19", "totals": {"USD": 18659.13, "EUR": 17246.63, "GBP": 15478.33, "USD_REAL": 17594.79}, "source": "pipeline"}
+{"date": "2024-07-26", "totals": {"USD": 18879.67, "EUR": 17474.71, "GBP": 15695.13, "USD_REAL": 17792.71}, "source": "pipeline"}
+{"date": "2024-08-02", "totals": {"USD": 18808.23, "EUR": 17381.23, "GBP": 15420.37, "USD_REAL": 17715.4}, "source": "pipeline"}
+{"date": "2024-08-09", "totals": {"USD": 19753.92, "EUR": 18266.98, "GBP": 16077.09, "USD_REAL": 18595.66}, "source": "pipeline"}
+{"date": "2024-08-16", "totals": {"USD": 19769.44, "EUR": 17939.6, "GBP": 15913.58, "USD_REAL": 18599.84}, "source": "pipeline"}
+{"date": "2024-08-23", "totals": {"USD": 19809.02, "EUR": 18047.58, "GBP": 16063.1, "USD_REAL": 18626.64}, "source": "pipeline"}
+{"date": "2024-08-30", "totals": {"USD": 19860.1, "EUR": 18046.44, "GBP": 16012.34, "USD_REAL": 18664.25}, "source": "pipeline"}
+{"date": "2024-09-06", "totals": {"USD": 20587.92, "EUR": 18829.27, "GBP": 16505.99, "USD_REAL": 19337.48}, "source": "pipeline"}
+{"date": "2024-09-13", "totals": {"USD": 20617.84, "EUR": 18827.36, "GBP": 16571.16, "USD_REAL": 19354.81}, "source": "pipeline"}
+{"date": "2024-09-20", "totals": {"USD": 20781.92, "EUR": 18703.92, "GBP": 16506.69, "USD_REAL": 19498.02}, "source": "pipeline"}
+{"date": "2024-09-27", "totals": {"USD": 20763.49, "EUR": 18618.63, "GBP": 16672.15, "USD_REAL": 19469.95}, "source": "pipeline"}
+{"date": "2024-10-04", "totals": {"USD": 21060.36, "EUR": 18952.81, "GBP": 16875.29, "USD_REAL": 19737.43}, "source": "pipeline"}
+{"date": "2024-10-11", "totals": {"USD": 22208.31, "EUR": 20088.93, "GBP": 18027.69, "USD_REAL": 20801.81}, "source": "pipeline"}
+{"date": "2024-10-18", "totals": {"USD": 22180.0, "EUR": 19892.38, "GBP": 17965.33, "USD_REAL": 20763.9}, "source": "pipeline"}
+{"date": "2024-10-25", "totals": {"USD": 22283.7, "EUR": 20291.11, "GBP": 18102.11, "USD_REAL": 20849.54}, "source": "pipeline"}
+{"date": "2024-11-01", "totals": {"USD": 22197.33, "EUR": 20240.11, "GBP": 18040.75, "USD_REAL": 20757.39}, "source": "pipeline"}
+{"date": "2024-11-08", "totals": {"USD": 23249.68, "EUR": 21120.71, "GBP": 18922.18, "USD_REAL": 21729.61}, "source": "pipeline"}
+{"date": "2024-11-15", "totals": {"USD": 23355.07, "EUR": 21149.21, "GBP": 19011.05, "USD_REAL": 21816.25}, "source": "pipeline"}
+{"date": "2024-11-22", "totals": {"USD": 23354.5, "EUR": 21074.26, "GBP": 18727.04, "USD_REAL": 21803.88}, "source": "pipeline"}
+{"date": "2024-11-29", "totals": {"USD": 23322.11, "EUR": 20942.99, "GBP": 18546.41, "USD_REAL": 21761.86}, "source": "pipeline"}
+{"date": "2024-12-06", "totals": {"USD": 23905.81, "EUR": 21386.49, "GBP": 18699.79, "USD_REAL": 22294.47}, "source": "pipeline"}
+{"date": "2024-12-13", "totals": {"USD": 23826.68, "EUR": 21369.22, "GBP": 18709.6, "USD_REAL": 22208.71}, "source": "pipeline"}
+{"date": "2024-12-20", "totals": {"USD": 23710.63, "EUR": 21106.13, "GBP": 18516.69, "USD_REAL": 22088.65}, "source": "pipeline"}
+{"date": "2024-12-27", "totals": {"USD": 23468.8, "EUR": 20982.38, "GBP": 18304.97, "USD_REAL": 21851.66}, "source": "pipeline"}
+{"date": "2025-01-03", "totals": {"USD": 23633.91, "EUR": 21341.8, "GBP": 18466.88, "USD_REAL": 21993.62}, "source": "pipeline"}
+{"date": "2025-01-10", "totals": {"USD": 24368.47, "EUR": 22405.73, "GBP": 19415.56, "USD_REAL": 22665.11}, "source": "pipeline"}
+{"date": "2025-01-17", "totals": {"USD": 24263.37, "EUR": 22499.42, "GBP": 19624.21, "USD_REAL": 22555.35}, "source": "pipeline"}
+{"date": "2025-01-24", "totals": {"USD": 24300.22, "EUR": 22714.73, "GBP": 19673.1, "USD_REAL": 22577.62}, "source": "pipeline"}
+{"date": "2025-01-31", "totals": {"USD": 24421.77, "EUR": 22922.63, "GBP": 19834.14, "USD_REAL": 22678.55}, "source": "pipeline"}
+{"date": "2025-02-07", "totals": {"USD": 25206.05, "EUR": 23532.86, "GBP": 20416.37, "USD_REAL": 23394.49}, "source": "pipeline"}
+{"date": "2025-02-14", "totals": {"USD": 25227.35, "EUR": 23683.2, "GBP": 20445.21, "USD_REAL": 23401.92}, "source": "pipeline"}
+{"date": "2025-02-21", "totals": {"USD": 25324.49, "EUR": 23555.48, "GBP": 20401.59, "USD_REAL": 23479.68}, "source": "pipeline"}
+{"date": "2025-02-28", "totals": {"USD": 25150.0, "EUR": 23295.66, "GBP": 20210.54, "USD_REAL": 23305.7}, "source": "pipeline"}
+{"date": "2025-03-07", "totals": {"USD": 26030.68, "EUR": 24020.19, "GBP": 20985.72, "USD_REAL": 24109.18}, "source": "pipeline"}
+{"date": "2025-03-14", "totals": {"USD": 26156.26, "EUR": 24277.21, "GBP": 21280.83, "USD_REAL": 24212.85}, "source": "pipeline"}
+{"date": "2025-03-21", "totals": {"USD": 26097.33, "EUR": 24150.78, "GBP": 21298.73, "USD_REAL": 24145.75}, "source": "pipeline"}
+{"date": "2025-03-28", "totals": {"USD": 26055.84, "EUR": 24036.76, "GBP": 21278.76, "USD_REAL": 24094.86}, "source": "pipeline"}
+{"date": "2025-04-04", "totals": {"USD": 26100.85, "EUR": 23695.73, "GBP": 20988.14, "USD_REAL": 24123.97}, "source": "pipeline"}
+{"date": "2025-04-11", "totals": {"USD": 26438.1, "EUR": 24173.08, "GBP": 21445.57, "USD_REAL": 24423.07}, "source": "pipeline"}
+{"date": "2025-04-18", "totals": {"USD": 26510.92, "EUR": 24418.27, "GBP": 21120.87, "USD_REAL": 24477.75}, "source": "pipeline"}
+{"date": "2025-04-25", "totals": {"USD": 26501.47, "EUR": 24563.42, "GBP": 21126.81, "USD_REAL": 24456.46}, "source": "pipeline"}
+{"date": "2025-05-02", "totals": {"USD": 27065.24, "EUR": 24981.76, "GBP": 21648.72, "USD_REAL": 24963.92}, "source": "pipeline"}
+{"date": "2025-05-09", "totals": {"USD": 27844.57, "EUR": 26088.8, "GBP": 22420.95, "USD_REAL": 25669.63}, "source": "pipeline"}
+{"date": "2025-05-16", "totals": {"USD": 28016.03, "EUR": 26325.91, "GBP": 22819.93, "USD_REAL": 25814.53}, "source": "pipeline"}
+{"date": "2025-05-23", "totals": {"USD": 28208.04, "EUR": 26347.88, "GBP": 22927.78, "USD_REAL": 25978.25}, "source": "pipeline"}
+{"date": "2025-05-30", "totals": {"USD": 28729.38, "EUR": 26512.9, "GBP": 22970.64, "USD_REAL": 26444.96}, "source": "pipeline"}
+{"date": "2025-06-06", "totals": {"USD": 29890.6, "EUR": 28024.19, "GBP": 24091.72, "USD_REAL": 27499.95}, "source": "pipeline"}
+{"date": "2025-06-13", "totals": {"USD": 29487.28, "EUR": 28091.15, "GBP": 23868.61, "USD_REAL": 27115.17}, "source": "pipeline"}
+{"date": "2025-06-20", "totals": {"USD": 29389.61, "EUR": 28349.19, "GBP": 23714.68, "USD_REAL": 27011.69}, "source": "pipeline"}
+{"date": "2025-06-27", "totals": {"USD": 29545.46, "EUR": 28743.52, "GBP": 23867.41, "USD_REAL": 27141.23}, "source": "pipeline"}
+{"date": "2025-07-04", "totals": {"USD": 29585.57, "EUR": 28774.14, "GBP": 23640.09, "USD_REAL": 27164.38}, "source": "pipeline"}
+{"date": "2025-07-11", "totals": {"USD": 30787.48, "EUR": 30540.11, "GBP": 24808.61, "USD_REAL": 28253.64}, "source": "pipeline"}
+{"date": "2025-07-18", "totals": {"USD": 30940.22, "EUR": 30280.11, "GBP": 24937.71, "USD_REAL": 28379.51}, "source": "pipeline"}
+{"date": "2025-07-25", "totals": {"USD": 31218.47, "EUR": 30830.01, "GBP": 25490.71, "USD_REAL": 28620.31}, "source": "pipeline"}
+{"date": "2025-08-01", "totals": {"USD": 31437.86, "EUR": 30653.14, "GBP": 25322.48, "USD_REAL": 28806.92}, "source": "pipeline"}
+{"date": "2025-08-08", "totals": {"USD": 32515.45, "EUR": 31912.3, "GBP": 26619.28, "USD_REAL": 29779.34}, "source": "pipeline"}
+{"date": "2025-08-15", "totals": {"USD": 32636.64, "EUR": 32542.27, "GBP": 27176.82, "USD_REAL": 29875.32}, "source": "pipeline"}
+{"date": "2025-08-22", "totals": {"USD": 32516.48, "EUR": 32568.59, "GBP": 27352.36, "USD_REAL": 29750.37}, "source": "pipeline"}
+{"date": "2025-08-29", "totals": {"USD": 32145.66, "EUR": 32552.57, "GBP": 27545.56, "USD_REAL": 29396.31}, "source": "pipeline"}
+{"date": "2025-09-05", "totals": {"USD": 32101.08, "EUR": 32233.23, "GBP": 27406.37, "USD_REAL": 29340.8}, "source": "pipeline"}
+{"date": "2025-09-12", "totals": {"USD": 32234.62, "EUR": 32179.91, "GBP": 27380.12, "USD_REAL": 29448.07}, "source": "pipeline"}
+{"date": "2025-09-19", "totals": {"USD": 32520.59, "EUR": 32690.58, "GBP": 28039.82, "USD_REAL": 29694.42}, "source": "pipeline"}
+{"date": "2025-09-26", "totals": {"USD": 32481.55, "EUR": 31998.38, "GBP": 27473.19, "USD_REAL": 29643.93}, "source": "pipeline"}
+{"date": "2025-10-03", "totals": {"USD": 32277.77, "EUR": 31939.21, "GBP": 27284.67, "USD_REAL": 29443.2}, "source": "pipeline"}
+{"date": "2025-10-10", "totals": {"USD": 33587.48, "EUR": 33681.79, "GBP": 29072.52, "USD_REAL": 30622.54}, "source": "pipeline"}
+{"date": "2025-10-17", "totals": {"USD": 33613.05, "EUR": 33589.54, "GBP": 28844.98, "USD_REAL": 30630.53}, "source": "pipeline"}
+{"date": "2025-10-24", "totals": {"USD": 33464.88, "EUR": 33311.65, "GBP": 28636.73, "USD_REAL": 30480.28}, "source": "pipeline"}
+{"date": "2025-10-31", "totals": {"USD": 33437.15, "EUR": 33595.05, "GBP": 28902.37, "USD_REAL": 30439.78}, "source": "pipeline"}
+{"date": "2025-11-07", "totals": {"USD": 34458.65, "EUR": 34355.59, "GBP": 29256.8, "USD_REAL": 31354.07}, "source": "pipeline"}
+{"date": "2025-11-14", "totals": {"USD": 34119.07, "EUR": 34091.8, "GBP": 28998.02, "USD_REAL": 31029.59}, "source": "pipeline"}
+{"date": "2025-11-21", "totals": {"USD": 34411.73, "EUR": 33756.85, "GBP": 28929.58, "USD_REAL": 31280.13}, "source": "pipeline"}
+{"date": "2025-11-28", "totals": {"USD": 34879.98, "EUR": 33913.45, "GBP": 28752.77, "USD_REAL": 31689.96}, "source": "pipeline"}
+{"date": "2025-12-05", "totals": {"USD": 35711.89, "EUR": 34328.45, "GBP": 29205.01, "USD_REAL": 32429.61}, "source": "pipeline"}
+{"date": "2025-12-12", "totals": {"USD": 35370.55, "EUR": 34450.72, "GBP": 29392.18, "USD_REAL": 32103.66}, "source": "pipeline"}
+{"date": "2025-12-19", "totals": {"USD": 35391.4, "EUR": 34518.1, "GBP": 29606.33, "USD_REAL": 32106.62}, "source": "pipeline"}
+{"date": "2025-12-26", "totals": {"USD": 35486.5, "EUR": 34336.24, "GBP": 29228.65, "USD_REAL": 32176.89}, "source": "pipeline"}
+{"date": "2026-01-02", "totals": {"USD": 35473.54, "EUR": 34692.95, "GBP": 29392.28, "USD_REAL": 32149.14}, "source": "pipeline"}
+{"date": "2026-01-09", "totals": {"USD": 36953.78, "EUR": 35604.37, "GBP": 30161.43, "USD_REAL": 33474.03}, "source": "pipeline"}
+{"date": "2026-01-16", "totals": {"USD": 37007.25, "EUR": 35898.0, "GBP": 30637.68, "USD_REAL": 33505.81}, "source": "pipeline"}
+{"date": "2026-01-23", "totals": {"USD": 37003.86, "EUR": 35954.01, "GBP": 30706.05, "USD_REAL": 33486.13}, "source": "pipeline"}
+{"date": "2026-01-30", "totals": {"USD": 37414.9, "EUR": 35989.7, "GBP": 30993.12, "USD_REAL": 33841.29}, "source": "pipeline"}
+{"date": "2026-02-06", "totals": {"USD": 37105.26, "EUR": 35757.21, "GBP": 30877.3, "USD_REAL": 33544.6}, "source": "pipeline"}
+{"date": "2026-02-13", "totals": {"USD": 36747.3, "EUR": 35364.55, "GBP": 30709.76, "USD_REAL": 33204.53}, "source": "pipeline"}
+{"date": "2026-02-20", "totals": {"USD": 36452.59, "EUR": 35121.49, "GBP": 30351.87, "USD_REAL": 32921.94}, "source": "pipeline"}
+{"date": "2026-02-27", "totals": {"USD": 36634.44, "EUR": 34873.33, "GBP": 30251.39, "USD_REAL": 33069.8}, "source": "pipeline"}
+{"date": "2026-03-06", "totals": {"USD": 38030.15, "EUR": 35568.79, "GBP": 31344.4, "USD_REAL": 34312.75}, "source": "pipeline"}
+{"date": "2026-03-13", "totals": {"USD": 37863.98, "EUR": 35822.11, "GBP": 31635.04, "USD_REAL": 34145.92}, "source": "pipeline"}
+{"date": "2026-03-20", "totals": {"USD": 37770.73, "EUR": 35230.6, "GBP": 31347.6, "USD_REAL": 34045.02}, "source": "pipeline"}
+{"date": "2026-03-27", "totals": {"USD": 37619.82, "EUR": 34500.94, "GBP": 30707.55, "USD_REAL": 33892.26}, "source": "pipeline"}
+{"date": "2026-04-03", "totals": {"USD": 37932.38, "EUR": 34559.38, "GBP": 30806.77, "USD_REAL": 34157.0}, "source": "pipeline"}
+{"date": "2026-04-10", "totals": {"USD": 39739.86, "EUR": 36048.49, "GBP": 31789.34, "USD_REAL": 35766.95}, "source": "pipeline"}
+{"date": "2026-04-17", "totals": {"USD": 39944.54, "EUR": 36175.09, "GBP": 31569.22, "USD_REAL": 35933.47}, "source": "pipeline"}
+{"date": "2026-04-24", "totals": {"USD": 39802.44, "EUR": 36335.99, "GBP": 31936.48, "USD_REAL": 35788.01}, "source": "pipeline"}
+{"date": "2026-05-01", "totals": {"USD": 39620.77, "EUR": 35852.66, "GBP": 31427.6, "USD_REAL": 35607.15}, "source": "pipeline"}
+{"date": "2026-05-08", "totals": {"USD": 40808.92, "EUR": 37251.41, "GBP": 32150.73, "USD_REAL": 36656.9}, "source": "pipeline"}
+{"date": "2026-05-15", "totals": {"USD": 40946.03, "EUR": 37250.75, "GBP": 31994.08, "USD_REAL": 36761.96}, "source": "pipeline"}
+{"date": "2026-05-22", "totals": {"USD": 41257.56, "EUR": 37955.44, "GBP": 32117.05, "USD_REAL": 37023.46}, "source": "pipeline"}
+{"date": "2026-05-29", "totals": {"USD": 41146.14, "EUR": 37679.62, "GBP": 32067.76, "USD_REAL": 36905.37}, "source": "pipeline"}
+{"date": "2026-06-05", "totals": {"USD": 42055.55, "EUR": 38639.79, "GBP": 32766.3, "USD_REAL": 37702.55}, "source": "pipeline"}
+{"date": "2026-06-12", "totals": {"USD": 42079.05, "EUR": 38750.39, "GBP": 32561.36, "USD_REAL": 37705.14}, "source": "pipeline"}
+{"date": "2026-06-19", "totals": {"USD": 42145.26, "EUR": 38559.25, "GBP": 31996.1, "USD_REAL": 37745.97}, "source": "pipeline"}
+{"date": "2026-06-26", "totals": {"USD": 42181.12, "EUR": 38641.55, "GBP": 31791.62, "USD_REAL": 37759.57}, "source": "pipeline"}
+{"date": "2026-07-03", "totals": {"USD": 41859.73, "EUR": 38784.15, "GBP": 31699.91, "USD_REAL": 37453.53}, "source": "pipeline"}
+{"date": "2026-07-10", "totals": {"USD": 43187.91, "EUR": 39885.4, "GBP": 32234.6, "USD_REAL": 38622.99}, "source": "pipeline"}
+{"date": "2026-07-17", "totals": {"USD": 43632.24, "EUR": 40648.63, "GBP": 33475.71, "USD_REAL": 39001.29}, "source": "pipeline"}
+{"date": "2026-07-24", "totals": {"USD": 43382.94, "EUR": 41117.37, "GBP": 33534.0, "USD_REAL": 38759.53}, "source": "pipeline"}
+{"date": "2026-07-31", "totals": {"USD": 42969.58, "EUR": 41052.43, "GBP": 33240.18, "USD_REAL": 38371.44}, "source": "pipeline"}
+{"date": "2026-08-07", "totals": {"USD": 44475.38, "EUR": 42092.92, "GBP": 34059.87, "USD_REAL": 39696.77}, "source": "pipeline"}
+{"date": "2026-08-14", "totals": {"USD": 44880.59, "EUR": 42593.33, "GBP": 34699.7, "USD_REAL": 40038.92}, "source": "pipeline"}
+{"date": "2026-08-21", "totals": {"USD": 44936.64, "EUR": 42162.35, "GBP": 34815.71, "USD_REAL": 40069.37}, "source": "pipeline"}
+{"date": "2026-08-28", "totals": {"USD": 45238.34, "EUR": 42199.94, "GBP": 35095.68, "USD_REAL": 40318.76}, "source": "pipeline"}
+{"date": "2026-09-04", "totals": {"USD": 45330.05, "EUR": 42285.49, "GBP": 35120.51, "USD_REAL": 40380.82}, "source": "pipeline"}
+{"date": "2026-09-11", "totals": {"USD": 46182.38, "EUR": 43899.6, "GBP": 35990.01, "USD_REAL": 41120.1}, "source": "pipeline"}
+{"date": "2026-09-18", "totals": {"USD": 46274.83, "EUR": 44244.03, "GBP": 36095.81, "USD_REAL": 41182.38}, "source": "pipeline"}
+{"date": "2026-09-25", "totals": {"USD": 46030.38, "EUR": 44115.75, "GBP": 36184.56, "USD_REAL": 40944.89}, "source": "pipeline"}
+{"date": "2026-10-02", "totals": {"USD": 46407.81, "EUR": 43719.09, "GBP": 36392.57, "USD_REAL": 41260.58}, "source": "pipeline"}
+{"date": "2026-10-09", "totals": {"USD": 47934.04, "EUR": 45216.53, "GBP": 37504.14, "USD_REAL": 42596.88}, "source": "pipeline"}
+{"date": "2026-10-16", "totals": {"USD": 47904.85, "EUR": 44670.69, "GBP": 37193.2, "USD_REAL": 42550.28}, "source": "pipeline"}
+{"date": "2026-10-23", "totals": {"USD": 47729.32, "EUR": 44904.81, "GBP": 37062.68, "USD_REAL": 42373.86}, "source": "pipeline"}
+{"date": "2026-10-30", "totals": {"USD": 47599.36, "EUR": 45350.0, "GBP": 37347.48, "USD_REAL": 42238.01}, "source": "pipeline"}
+{"date": "2026-11-06", "totals": {"USD": 48934.03, "EUR": 47188.08, "GBP": 38997.48, "USD_REAL": 43401.31}, "source": "pipeline"}
+{"date": "2026-11-13", "totals": {"USD": 48644.86, "EUR": 47013.49, "GBP": 38782.47, "USD_REAL": 43123.96}, "source": "pipeline"}
+{"date": "2026-11-20", "totals": {"USD": 48835.85, "EUR": 47612.22, "GBP": 39352.02, "USD_REAL": 43272.33}, "source": "pipeline"}
+{"date": "2026-11-27", "totals": {"USD": 49142.6, "EUR": 48164.85, "GBP": 39592.81, "USD_REAL": 43523.09}, "source": "pipeline"}
+{"date": "2026-11-30", "totals": {"USD": 49398.62, "EUR": 48687.78, "GBP": 39914.85, "USD_REAL": 43740.8}, "source": "pipeline"}

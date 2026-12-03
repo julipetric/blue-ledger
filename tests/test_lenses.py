@@ -49,6 +49,7 @@ def test_argentina_preset_declares_the_four_lenses_and_the_dollar_peg():
     assert cfg.money_commodities == frozenset({"ARS", "ARS_REAL", "USDMEP", "USDCCL", "USD", "USDBLUE"})
     blue = next(b for b in cfg.benchmarks if b.id == "blue")
     assert (blue.kind, blue.currency, blue.column) == ("cash", "USD", "blue_sell")
+    assert blue.history == {"source": "argentinadatos", "casa": "blue"}
 
 
 def test_unknown_lens_is_an_error_naming_it():

@@ -67,6 +67,7 @@ VIEWS: dict[str, Callable[[Data], object]] = {
     "goals": _goals,
     "targets": lambda d: portfolio.compute_targets_progress(_allocation(d), d.plan, _goals(d)),
     "display": lambda d: portfolio.compute_display(d.buckets, d.plan, d.cfg),
+    "benchmark": lambda d: portfolio.compute_benchmark(d.entries, d.plan, d.cfg),
 }
 
 # Views read from files of their own, whatever the plan and the ledger say.

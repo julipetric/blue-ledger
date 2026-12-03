@@ -31,9 +31,8 @@ import yaml
 from beancount import loader
 from beancount.core import convert, data as bdata, prices
 from beancount.core.inventory import Inventory
-from beanquery import query
 
-from scripts import config, lenses
+from scripts import bql, config, lenses
 from scripts.lenses import Benchmark, LensConfig
 
 # beanquery parses each query with a PEG parser that nests close to 1000 Python frames;
@@ -176,7 +175,7 @@ def query_account_values(entries, options, lens: str, as_of: str | None = None) 
         f"SELECT account, CONVERT(SUM(position), '{lens}', {as_of}) AS val "
         f"WHERE account ~ '^Assets' GROUP BY account ORDER BY account"
     )
-    _, rows = query.run_query(entries, options, sql)
+    _, rows = bql.run_query(entries, options, sql)
     return {row[0]: converted(row[1], lens, f"{row[0]} on {as_of}") for row in rows}
 
 
@@ -184,7 +183,7 @@ def query_liabilities(entries, options, lens: str, as_of: str | None = None) -> 
     """Total of Liabilities accounts in `lens` (negative when something is owed)."""
     as_of = as_of or today()
     sql = f"SELECT CONVERT(SUM(position), '{lens}', {as_of}) AS val WHERE account ~ '^Liabilities'"
-    _, rows = query.run_query(entries, options, sql)
+    _, rows = bql.run_query(entries, options, sql)
     if not rows:
         return Decimal(0)
     value = converted(rows[0][0], lens, f"liabilities on {as_of}")
@@ -235,7 +234,7 @@ def compute_treemap(entries, options, plan: dict, cfg: LensConfig) -> list:
     planning = lens_ids[0]
     values = {lens: query_account_values(entries, options, lens) for lens in lens_ids}
 
-    _, pos_rows = query.run_query(
+    _, pos_rows = bql.run_query(
         entries, options, "SELECT account, SUM(position) WHERE account ~ '^Assets' GROUP BY account"
     )
     acct_units: dict[str, float] = {}
@@ -606,7 +605,7 @@ def compute_targets_progress(allocation: dict, plan: dict, goals: dict) -> list:
 
 def _total(entries, options, expr: str, lens: str, as_of: str) -> float:
     sql = f"SELECT CONVERT(SUM({expr}), '{lens}', {as_of}) AS val WHERE account ~ '^Assets'"
-    _, rows = query.run_query(entries, options, sql)
+    _, rows = bql.run_query(entries, options, sql)
     if not rows:
         return 0.0
     val = converted(rows[0][0], lens, f"total on {as_of}")
@@ -668,6 +667,143 @@ def read_snapshot_log(log_path: Path | None = None) -> list[dict]:
                 continue
     records.sort(key=lambda r: r["date"])
     return records
+
+
+# ─── Benchmarks ───────────────────────────────────────────────────────────────
+
+
+def load_rate_history(column: str, path: Path | None = None) -> dict[str, float]:
+    """{date: rate} of `column` in the rate history CSV; rows without a number are skipped."""
+    path = path or config.fx_history_csv()
+    rates: dict[str, float] = {}
+    if not path.exists():
+        return rates
+    with path.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            try:
+                rates[row["date"].strip()] = float(row[column])
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+    return rates
+
+
+def rate_on(date_iso: str, rates: dict[str, float], lookback_days: int = 3) -> float | None:
+    """Rate of `date_iso`, or of the closest earlier day within `lookback_days`.
+
+    No rate is published on weekends and holidays, so the lookback covers them.
+    """
+    target = date.fromisoformat(date_iso)
+    for offset in range(lookback_days + 1):
+        rate = rates.get((target - timedelta(days=offset)).isoformat())
+        if rate:
+            return rate
+    return None
+
+
+def read_contribution_events(path: Path | None = None) -> list[tuple[str, float]]:
+    """(date, cumulative base currency contributed) rows of the contributions CSV, by date."""
+    path = path or config.contributions_csv()
+    rows = []
+    if not path.exists():
+        return rows
+    with path.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            try:
+                rows.append((date.fromisoformat(row["date"].strip()).isoformat(), float(row["cumulative"])))
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+    rows.sort(key=lambda r: r[0])
+    return rows
+
+
+def _price_on(price_map, pair: tuple[str, str], day: date) -> float | None:
+    """Units of pair[1] per unit of pair[0] on `day` (the latest price up to it), or None."""
+    if pair[0] == pair[1]:
+        return 1.0
+    _, rate = prices.get_price(price_map, pair, day)
+    return float(rate) if rate else None
+
+
+def _index_factor(price_map, cfg: LensConfig, day: date) -> float:
+    """Real-lens units per unit of base on `day`; the first known one for earlier days."""
+    pair = (cfg.base, cfg.of_kind("real")[0].id)
+    factor = _price_on(price_map, pair, day)
+    if factor is not None:
+        return factor
+    try:
+        return float(prices.get_all_prices(price_map, pair)[0][1])
+    except (KeyError, IndexError) as e:
+        raise RuntimeError(f"no price index: the ledger has no {pair[0]} price in {pair[1]}") from e
+
+
+def compute_benchmark(
+    entries,
+    plan: dict,
+    cfg: LensConfig,
+    log_path: Path | None = None,
+    history_path: Path | None = None,
+    contributions_path: Path | None = None,
+) -> list:
+    """Compare the portfolio with what its contributions would be worth left uninvested.
+
+    The plan's benchmark (see scripts/lenses.py) turns each change in cumulative
+    contributions into a holding on its date; withdrawals subtract the same way. That
+    holding is valued on every date of the snapshot log, carrying it forward between
+    contributions. Both sides are in the planning lens; log records without it, or dates
+    with no price from base to it, are left out.
+
+    Returns [{date, portfolio, benchmark, gap}, ...] sorted by date.
+    """
+    records = read_snapshot_log(log_path)
+    if not records:
+        return []
+    lens = planning_lens(plan, cfg)
+    benchmark = selected_benchmark(plan, cfg)
+    price_map = prices.build_price_map(entries)
+    history = load_rate_history(benchmark.column, history_path) if benchmark.column else None
+
+    events: list[tuple[str, float]] = []
+    held = 0.0
+    previous = 0.0
+    for event_date, cumulative in read_contribution_events(contributions_path):
+        delta = cumulative - previous
+        previous = cumulative
+        if benchmark.kind == "inflation":
+            held += delta * _index_factor(price_map, cfg, date.fromisoformat(event_date))
+        elif history is not None:
+            rate = rate_on(event_date, history)
+            if rate:
+                held += delta / rate
+        else:
+            held += delta
+        events.append((event_date, held))
+
+    result = []
+    last = 0.0
+    idx = 0
+    for record in records:
+        while idx < len(events) and events[idx][0] <= record["date"]:
+            last = events[idx][1]
+            idx += 1
+        value = (record.get("totals") or {}).get(lens)
+        if value is None:
+            continue
+        day = date.fromisoformat(record["date"])
+        if history is not None:
+            uninvested = last
+        else:
+            to_lens = _price_on(price_map, (cfg.base, lens), day)
+            if to_lens is None:
+                continue
+            base_value = last / _index_factor(price_map, cfg, day) if benchmark.kind == "inflation" else last
+            uninvested = base_value * to_lens
+        result.append({
+            "date": record["date"],
+            "portfolio": round(value, 2),
+            "benchmark": round(uninvested, 2),
+            "gap": round(value - uninvested, 2),
+        })
+    return result
 
 
 # ─── Display configuration ────────────────────────────────────────────────────

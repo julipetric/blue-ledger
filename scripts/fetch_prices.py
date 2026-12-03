@@ -194,6 +194,25 @@ SOURCES: dict[str, Callable[[dict], tuple[Decimal, str]]] = {
 }
 
 
+def hist_argentinadatos(cfg: dict, since: str) -> list[tuple[str, float]]:
+    """(date, sell rate) of every day from `since`, of one Argentine dollar rate."""
+    data = _get(f"https://api.argentinadatos.com/v1/cotizaciones/dolares/{cfg['casa']}")
+    return sorted((row["fecha"], float(row["venta"])) for row in data if row.get("fecha", "") >= since and row.get("venta"))
+
+
+HISTORY_SOURCES: dict[str, Callable[[dict, str], list[tuple[str, float]]]] = {
+    "argentinadatos": hist_argentinadatos,
+}
+
+
+def fetch_history(cfg: dict, since: str) -> list[tuple[str, float]]:
+    """The rate history a benchmark's `history` source publishes from `since`."""
+    adapter = HISTORY_SOURCES.get(cfg.get("source"))
+    if adapter is None:
+        raise RuntimeError(f"unknown history source {cfg.get('source')!r}")
+    return adapter(cfg, since)
+
+
 def fetch_first(name: str, sources: list[dict]) -> Quote:
     for cfg in sources:
         adapter = SOURCES.get(cfg.get("source"))

@@ -17,7 +17,8 @@ Benchmarks answer "what if the contributions had not been invested?":
     cash        contributions kept in cash: as base currency, or converted on their date
                 at the rate in `column` of FX_HISTORY_CSV, each unit then counting as one
                 unit of the planning lens. `currency` names a contribution currency that
-                counts one for one in those units.
+                counts one for one in those units, and `history` the source
+                scripts/seed_history.py downloads the column from.
 
 Lens ids are beancount commodities and are placed into queries, so they are restricted to
 the commodity syntax.
@@ -57,6 +58,7 @@ class Benchmark:
     label: str
     currency: str | None = None
     column: str | None = None
+    history: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,7 @@ def _parse_benchmark(item: dict) -> Benchmark:
         label=str(item.get("label", bench_id)),
         currency=item.get("currency"),
         column=item.get("column"),
+        history=item.get("history"),
     )
 
 
