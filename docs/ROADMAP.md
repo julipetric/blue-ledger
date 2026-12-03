@@ -1,10 +1,10 @@
 # Roadmap
 
-Blue Ledger is a local-first, beancount-backed investment tracker for the Argentine market:
-plain-text double-entry books as the source of truth, valuation through four currency lenses
-(ARS nominal, inflation-adjusted ARS, USD MEP, USD CCL), a plan with allocation targets and
-drift alerts, a web dashboard, and an LLM agent that records trades from natural language
-through a validation gate.
+Blue Ledger is a local-first, beancount-backed, multi-currency investment tracker:
+plain-text double-entry books as the source of truth, valuation through configurable
+currency lenses, a plan with savings goals, allocation targets and drift alerts, a web
+dashboard, and an LLM agent that records trades from natural language through a validation
+gate.
 
 This repository holds the code and a synthetic demo dataset. Real books live in a separate
 private repository and reach the engine only through environment variables.
@@ -25,7 +25,7 @@ marked **CHECKPOINT** and stop there.
 | Frontend | SvelteKit 2 + Svelte 5 (runes), ECharts, `adapter-static` SPA. |
 | Data location | Every data path comes from env vars (`LEDGER_FILE`, `PLAN_FILE`, `BUCKETS_FILE`, `SNAPSHOT_LOG`, `FX_HISTORY_CSV`, `CONTRIBUTIONS_CSV`, …). Defaults point to `demo/`. |
 | Demo data | Fully synthetic and deterministic (fixed seed, fixed date range). Brokers are generic (`Alpha`, `Beta`, `Gamma`); instruments are fictional tickers that keep the real instrument classes. |
-| Hosting | Vercel. The dashboard is a static build over pre-exported JSON; Python functions appear only with the agent (Phase 7–8). |
+| Hosting | Vercel. The dashboard is a static build over pre-exported JSON. Python functions: the settings compute endpoint, and the agent (Phase 7–8). |
 | Sync | GitHub Actions on a schedule, as a reusable workflow the private data repo calls. |
 | Agent | One shared tool layer, exposed twice: as an MCP server and as a web chat on the Claude API. |
 | LLM model | Read from env (`CHAT_MODEL`); default `claude-opus-5-5`. The public demo sets its own model and spend cap. |
@@ -132,6 +132,13 @@ GitHub repo and links the Vercel project (needs their accounts).
 
 **Done when:** every tab is reviewed in both themes at desktop and mobile widths, with
 screenshots attached to the PR.
+
+## Phase 5.5 — Global lenses, goals and settings
+
+Design: `docs/superpowers/specs/2026-12-03-global-lenses-and-goals-design.md`.
+
+**Done when:** the acceptance criteria of the design hold, and the Settings tab recomputes
+the views on the Vercel preview.
 
 ## Phase 6 — Scheduled sync (GitHub Actions)
 

@@ -1,6 +1,6 @@
 # Design: configurable currency lenses and savings goals
 
-Status: draft for the owner's approval.
+Status: approved.
 
 ## Intent
 
@@ -18,10 +18,12 @@ one country's market.
 - Savings goals replace the emergency ladder: a named amount, the accounts that count
   towards it, funded in priority order.
 - The Argentine market stays fully supported as a configuration preset.
+- Lenses, goals, rules, buckets, targets and the benchmark are editable in the UI, on the
+  public demo as well as on a self-hosted install.
 
 ## Non-goals
 
-- A UI for editing configuration.
+- Editing price sources or instrument definitions in the UI.
 - Deadlines or "on track" tracking for goals.
 - A live price source for international stocks or funds (demo tickers are fictional).
 - Wiring any real books to this engine (roadmap checkpoint B).
@@ -50,6 +52,31 @@ one country's market.
 | C. Rewrite for dollars and euros, remove Argentina | Simplest code, but loses a real, tested market integration and the owner's own use case. |
 
 The owner picked A.
+
+## Settings in the UI
+
+| Approach | Trade-off |
+|---|---|
+| Edit on self-hosted installs only | No server on the demo, but visitors cannot try it. |
+| **Edit on the demo too, through a Python function** (chosen) | Visitors see numbers recompute; adds a serverless function before the agent phase. |
+| Recompute in the browser | No server, but a second engine in JavaScript that can disagree with the first. |
+
+The owner picked editing on the demo, delivered in the same pull request as the rest.
+
+A Settings tab edits one *settings document*: enabled lenses, planning lens, benchmark,
+monthly savings, goals, rules, targets and buckets. Lenses and benchmarks are chosen from
+those declared in `lenses.yaml`; sources stay in files.
+
+- `GET /api/settings`: the current document plus the choices (declared lenses, benchmarks,
+  asset accounts).
+- `POST /api/compute`: validates a document and returns every view computed with it. It
+  stores nothing. On the demo this is a Vercel Python function; the browser keeps the
+  document and offers "Reset demo".
+- `PUT /api/settings`: self-hosted only, enabled by `CONFIG_WRITABLE=1`; writes the YAML
+  files atomically.
+
+The compute endpoint is public: it accepts only the settings document, bounds its size and
+list lengths, takes no paths or URLs, and reads only the bundled demo.
 
 ## Design
 
