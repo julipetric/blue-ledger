@@ -1,0 +1,97 @@
+"""Shared fixtures.
+
+Every test runs against the bundled demo dataset: the data-location variables are removed
+from the environment when the session starts, so the defaults of ``scripts.config`` apply.
+The demo files are hashed before and after the session; any difference fails it, so no test
+can leave a modified demo behind.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from scripts import config as engine_config, portfolio
+
+DATA_ENV_VARS = (
+    "LEDGER_FILE", "YEAR_FILE", "PRICES_DIR", "PLAN_FILE", "BUCKETS_FILE", "PRICING_FILE",
+    "CHECK_FILE", "SNAPSHOT_LOG", "FX_HISTORY_CSV", "CONTRIBUTIONS_CSV", "PENDING_DIR",
+    "VALUATION_DATE",
+)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "slow: takes tens of seconds (still runs by default)")
+    for var in DATA_ENV_VARS:
+        os.environ.pop(var, None)
+
+
+def hash_tree(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(root.rglob("*")) if path.is_file()
+    }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def demo_untouched():
+    """The demo dataset is byte-identical at the end of the session to what it was at the start."""
+    before = hash_tree(engine_config.DEMO_DIR)
+    yield
+    after = hash_tree(engine_config.DEMO_DIR)
+    assert after == before, "a test modified files under demo/"
+
+
+@pytest.fixture(scope="session")
+def data():
+    """(entries, options, plan, buckets) of the demo, loaded once."""
+    return portfolio.load_data()
+
+
+@pytest.fixture(scope="session")
+def entries(data):
+    return data[0]
+
+
+@pytest.fixture(scope="session")
+def options(data):
+    return data[1]
+
+
+@pytest.fixture(scope="session")
+def plan(data):
+    return data[2]
+
+
+@pytest.fixture(scope="session")
+def buckets(data):
+    return data[3]
+
+
+@pytest.fixture(scope="session")
+def allocation(entries, options, plan, buckets):
+    return portfolio.compute_allocation(entries, options, plan, buckets)
+
+
+@pytest.fixture(scope="session")
+def ladder(entries, options, plan):
+    return portfolio.compute_ladder(entries, options, plan)
+
+
+@pytest.fixture
+def ledger_copy(tmp_path, monkeypatch):
+    """A private copy of the demo ledger and prices, selected through the environment.
+
+    The ledger includes ``../prices/<year>.beancount``, so both directories are copied
+    side by side. Returns the copy's root.
+    """
+    shutil.copytree(engine_config.DEMO_DIR / "ledger", tmp_path / "ledger")
+    shutil.copytree(engine_config.DEMO_DIR / "prices", tmp_path / "prices")
+    monkeypatch.setenv("LEDGER_FILE", str(tmp_path / "ledger" / "main.beancount"))
+    monkeypatch.setenv("YEAR_FILE", str(tmp_path / "ledger" / "2026.beancount"))
+    monkeypatch.setenv("VALUATION_DATE", engine_config.DEMO_END)
+    return tmp_path

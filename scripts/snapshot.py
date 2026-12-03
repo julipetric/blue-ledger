@@ -41,15 +41,16 @@ def art_today() -> str:
 
 
 def snapshot_exists(date_str: str, log_path: Path) -> bool:
-    """True when the log has a record for `date_str`. Unparseable lines are skipped."""
+    """True when the log has a record for `date_str`. Lines that are not JSON objects are skipped."""
     if not log_path.exists():
         return False
     for line in log_path.read_text(encoding="utf-8").splitlines():
         try:
-            if line.strip() and json.loads(line).get("date") == date_str:
-                return True
+            record = json.loads(line) if line.strip() else None
         except json.JSONDecodeError:
             continue
+        if isinstance(record, dict) and record.get("date") == date_str:
+            return True
     return False
 
 
