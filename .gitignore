@@ -26,3 +26,6 @@ frontend/build/
 .DS_Store
 *.swp
 *~
+
+# Agent draft scratch (never committed)
+pending/
