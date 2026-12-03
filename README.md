@@ -9,6 +9,9 @@ language through a validation gate.
 All data in this repository is synthetic (`demo/`). Real books live elsewhere and reach the
 engine only through environment variables.
 
+Live demo, built from `demo/`: https://blue-ledger-rose.vercel.app. Every push to `main`
+deploys it; every pull request gets a preview.
+
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan of record.
 
 ## Layout
