@@ -28,3 +28,14 @@ export async function getJson(name) {
 	if (!r.ok) throw new Error(`Data error ${r.status} on ${name}`);
 	return r.json();
 }
+
+/**
+ * Load several endpoints in parallel. Resolves to an object keyed by endpoint name; rejects
+ * with the first failure.
+ * @param {string[]} names
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function getAll(names) {
+	const values = await Promise.all(names.map(getJson));
+	return Object.fromEntries(names.map((n, i) => [n, values[i]]));
+}

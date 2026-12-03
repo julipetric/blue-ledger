@@ -792,14 +792,26 @@ def compute_benchmark(
 # ─── Display configuration ────────────────────────────────────────────────────
 
 
-def compute_display(buckets: dict, plan: dict) -> dict:
-    """Labels and colours for the UI: buckets.yaml `display` plus bucket labels and plan notes."""
+def load_pricing() -> dict:
+    """PRICING_FILE as a dict; empty when the file is absent."""
+    path = config.pricing_file()
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def compute_display(buckets: dict, plan: dict, pricing: dict | None = None) -> dict:
+    """Labels and colours for the UI: buckets.yaml `display`, bucket labels, plan notes and,
+    from pricing.yaml, the base date of the ARS_REAL lens (its amounts are pesos of that date)."""
     display = dict(buckets.get("display", {}) or {})
     display["buckets"] = {
         name: {"label": d.get("label", name), "type": d.get("type"), "color": d.get("color")}
         for name, d in bucket_defs(buckets).items()
     }
     display["notes"] = plan.get("notes", [])
+    base = ((pricing or {}).get("real_lens") or {}).get("base_date")
+    display["lenses"] = {"real_base_date": str(base) if base else None}
     return display
 
 

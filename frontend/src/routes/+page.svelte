@@ -1,194 +1,233 @@
 <script>
-	// Dashboard: headline KPIs from the snapshot summary and the portfolio-versus-benchmark
-	// chart. The benchmark is what the contributed pesos would be worth if kept in informal
-	// (blue) dollars; the gap is portfolio minus benchmark.
+	// Dashboard: the portfolio in its four lenses, the running result since the first
+	// contribution, the portfolio against a blue-dollar benchmark, and what the plan flags.
+	// The benchmark is what the same contributions would be worth had each bought informal
+	// (blue) dollars on its date.
 	import { onMount } from 'svelte';
-	import { Chart } from 'svelte-echarts';
-	import { echartInit } from '$lib/charts.js';
-	import { getJson } from '$lib/api.js';
-	import { usd, signedPct } from '$lib/format.js';
+	import { getAll } from '$lib/api.js';
+	import { token } from '$lib/charts.js';
+	import { theme } from '$lib/theme.svelte.js';
+	import { usd, signedUsd, signedPct, longDate, compact, bucketLabel, ruleState } from '$lib/format.js';
+	import LensBoard from '$lib/components/LensBoard.svelte';
+	import ChartBox from '$lib/components/ChartBox.svelte';
+	import Status from '$lib/components/Status.svelte';
 
-	let snapshot = $state(null);
-	let benchmark = $state(null);
+	let d = $state(null);
 	let error = $state(null);
-	let loading = $state(true);
 
 	onMount(async () => {
 		try {
-			[snapshot, benchmark] = await Promise.all([getJson('snapshot'), getJson('benchmark')]);
+			d = await getAll(['snapshot', 'benchmark', 'milestones', 'display']);
 		} catch (e) {
 			error = e.message;
-		} finally {
-			loading = false;
 		}
 	});
 
-	let chartOptions = $derived(buildBenchmarkOptions(benchmark));
+	let summary = $derived(d?.snapshot.summary);
+	let lastBench = $derived(d?.benchmark.at(-1));
+	let flagged = $derived((d?.snapshot.drift ?? []).filter((r) => !r.suspended && r.state !== 'ok'));
+	let nextMilestone = $derived(Object.values(d?.milestones ?? {}).find((m) => !m.done));
 
-	function buildBenchmarkOptions(data) {
-		if (!data || data.length === 0) return {};
-		const portfolioVals = data.map(d => [d.date, d.portfolio_usd]);
-		const benchVals = data.map(d => [d.date, d.benchmark_usd]);
-		const gapVals = data.map(d => [d.date, d.gap_usd]);
+	let chartOptions = $derived(d && d.benchmark.length > 0 ? benchmarkOptions(d.benchmark, theme.current) : null);
 
-		// Default zoom window: trailing 1 year (slider still allows dragging out to full history).
-		const lastDate  = new Date(data[data.length - 1].date);
-		const startDate = new Date(lastDate);
-		startDate.setFullYear(startDate.getFullYear() - 1);
-		const firstDate = new Date(data[0].date);
-		const startValue = (startDate < firstDate ? firstDate : startDate).getTime();
-		// Pad the zoom end past the last point so it isn't clipped/unhoverable at the chart edge.
-		const endValue = lastDate.getTime() + 24 * 60 * 60 * 1000;
-
+	function benchmarkOptions(rows) {
+		const accent = token('accent');
+		const soft = token('ink-soft');
 		return {
-			tooltip:  { trigger: 'axis', axisPointer: { type: 'cross' } },
-			legend:   { data: ['Portfolio USD MEP', 'Blue-dollar benchmark', 'Gap'] },
-			dataZoom: [
-				{ type: 'inside', startValue, endValue },
-				{ type: 'slider', bottom: 0, startValue, endValue }
-			],
-			grid:     { left: '2%', right: '2%', bottom: '15%', containLabel: true },
-			xAxis:    { type: 'time', axisLabel: { rotate: 45, fontSize: 10 } },
-			yAxis:    { type: 'value', axisLabel: { formatter: v => `$${Math.round(v).toLocaleString('en-US')}` } },
+			tooltip: {
+				trigger: 'axis',
+				valueFormatter: (v) => usd(v)
+			},
+			legend: { top: 0, left: 0, itemWidth: 18 },
+			grid: { left: 8, right: 8, top: 40, bottom: 56, containLabel: true },
+			dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 22 }],
+			xAxis: { type: 'time' },
+			yAxis: { type: 'value', axisLabel: { formatter: (v) => 'US$' + compact(v) } },
 			series: [
-				{ name: 'Portfolio USD MEP', type: 'line', data: portfolioVals,
-				  lineStyle: { color: '#2980b9' }, symbol: 'none', smooth: false },
-				{ name: 'Blue-dollar benchmark', type: 'line', data: benchVals,
-				  lineStyle: { color: '#e67e22', type: 'dashed' }, symbol: 'none', smooth: false },
-				{ name: 'Gap', type: 'bar',  data: gapVals,
-				  itemStyle: { color: (params) => params.value[1] >= 0 ? '#27ae60' : '#c0392b' } }
+				{
+					name: 'Portfolio',
+					type: 'line',
+					symbol: 'none',
+					data: rows.map((r) => [r.date, r.portfolio_usd]),
+					lineStyle: { color: accent, width: 2 },
+					itemStyle: { color: accent },
+					areaStyle: { color: accent, opacity: 0.08 }
+				},
+				{
+					name: 'Blue-dollar benchmark',
+					type: 'line',
+					symbol: 'none',
+					data: rows.map((r) => [r.date, r.benchmark_usd]),
+					lineStyle: { color: soft, width: 1.5, type: 'dashed' },
+					itemStyle: { color: soft }
+				}
 			]
 		};
 	}
 </script>
 
 <svelte:head>
-	<title>Dashboard - Blue Ledger</title>
+	<title>Dashboard | Blue Ledger</title>
 </svelte:head>
 
-{#if loading}
-	<p class="status">Loading portfolio data...</p>
-{:else if error}
-	<p class="status error">Error: {error}</p>
-{:else if snapshot}
-	<!-- KPI strip: invested / current / gain -->
-	<section class="kpi-strip">
-		<div class="kpi">
-			<span class="label">Invested</span>
-			<span class="value">{usd(snapshot.summary?.invested_usd)}</span>
-			<span class="sub">cost basis USD MEP</span>
-		</div>
-		<div class="kpi">
-			<span class="label">Current</span>
-			<span class="value">{usd(snapshot.summary?.current_usd)}</span>
-			<span class="sub">net portfolio value</span>
-		</div>
-		<div class="kpi" class:positive={snapshot.summary?.gain_usd >= 0} class:negative={snapshot.summary?.gain_usd < 0}>
-			<span class="label">Gain</span>
-			<span class="value">{usd(snapshot.summary?.gain_usd)}</span>
-			<span class="sub">{signedPct(snapshot.summary?.gain_pct)}</span>
-		</div>
+{#if error}
+	<Status state="error" message={error} />
+{:else if !d}
+	<Status state="loading" lines={6} />
+{:else}
+	<div class="page-head">
+		<h1>Portfolio on {longDate(summary.valuation_date)}</h1>
+		<p>The same holdings priced four ways: in the two legal dollars and in pesos, nominal and real.</p>
+	</div>
+
+	<div class="opening">
+		<LensBoard totals={d.snapshot.lens_totals} realBaseDate={d.display.lenses?.real_base_date} />
+
+		<section class="result" aria-labelledby="result-h">
+			<h2 id="result-h">Since the first contribution</h2>
+			<table class="ledger">
+				<tbody>
+					<tr><td>Invested, at cost</td><td class="num">{usd(summary.invested_usd)}</td></tr>
+					<tr><td>Value now</td><td class="num">{usd(summary.current_usd)}</td></tr>
+				</tbody>
+				<tfoot>
+					<tr>
+						<td>Gain</td>
+						<td class="num" class:pos={summary.gain_usd >= 0} class:neg={summary.gain_usd < 0}>
+							{signedUsd(summary.gain_usd)} <span class="muted">({signedPct(summary.gain_pct)})</span>
+						</td>
+					</tr>
+				</tfoot>
+			</table>
+			{#if lastBench}
+				<p class="versus">
+					Against buying blue dollars with the same pesos:
+					<strong class:pos={lastBench.gap_usd >= 0} class:neg={lastBench.gap_usd < 0}>
+						{signedUsd(lastBench.gap_usd)}
+					</strong>.
+				</p>
+			{/if}
+			<p class="muted small">Dollar amounts in MEP dollars.</p>
+		</section>
+	</div>
+
+	<section class="section" aria-labelledby="bench-h">
+		<header>
+			<div>
+				<h2 id="bench-h">Portfolio against the blue dollar</h2>
+				<p>Each contribution, had it bought blue dollars on its date, held to today.</p>
+			</div>
+		</header>
+		{#if chartOptions}
+			<ChartBox
+				options={chartOptions}
+				height={360}
+				label="Line chart of portfolio value and the blue-dollar benchmark over time, in MEP dollars"
+			/>
+		{:else}
+			<Status state="empty" message="No history yet. A point is added every time prices are fetched." />
+		{/if}
 	</section>
 
-	<!-- Portfolio vs benchmark -->
-	<div class="chart-section">
-		<div class="chart-header">
-			<h2>Portfolio vs blue-dollar benchmark</h2>
-		</div>
-		{#if benchmark && benchmark.length > 0}
-			<div class="chart-wrap">
-				<Chart init={echartInit} options={chartOptions} style="height: 400px" />
-			</div>
-		{:else}
-			<p class="status">No history yet.</p>
-		{/if}
+	<div class="section split">
+		<section aria-labelledby="flag-h">
+			<h2 id="flag-h">Needs attention</h2>
+			{#if flagged.length === 0}
+				<p class="muted lead-gap">Every rule in the plan is within its limits.</p>
+			{:else}
+				<ul class="flags">
+					{#each flagged as rule (rule.rule)}
+						{@const s = ruleState(rule)}
+						<li>
+							<span class="tag {s.key}">{s.word}</span>
+							<span>{bucketLabel(d.display, rule.bucket, rule.rule)}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<a href="/alerts">Review every rule</a>
+		</section>
+
+		<section aria-labelledby="next-h">
+			<h2 id="next-h">Next milestone</h2>
+			{#if nextMilestone}
+				<p class="milestone-name">{nextMilestone.name}</p>
+				<p class="muted">
+					{usd(nextMilestone.gap_usd)} to go{#if nextMilestone.eta_months != null}, about
+						{Math.round(nextMilestone.eta_months)} months at {usd(nextMilestone.savings_rate_usd_mo)} a
+						month{/if}.
+				</p>
+			{:else}
+				<p class="muted lead-gap">Every milestone in the plan is complete.</p>
+			{/if}
+			<a href="/goals">See goals</a>
+		</section>
 	</div>
 {/if}
 
 <style>
-	.status {
-		color: #666;
-		font-style: italic;
-		padding: 1rem 0;
+	.opening {
+		display: grid;
+		gap: var(--space-6);
+		margin-top: var(--space-5);
 	}
 
-	.status.error {
-		color: #c0392b;
-		font-style: normal;
+	@media (min-width: 60rem) {
+		.opening {
+			grid-template-columns: 3fr 2fr;
+			align-items: start;
+		}
 	}
 
-	.kpi-strip {
-		display: flex;
-		gap: 1.5rem;
-		margin-bottom: 2rem;
-		flex-wrap: wrap;
+	.result {
+		display: grid;
+		gap: var(--space-3);
+		align-content: start;
 	}
 
-	.kpi {
-		background: #f8f9fa;
-		border: 1px solid #e0e0e0;
-		border-radius: 8px;
-		padding: 1.25rem 1.75rem;
-		min-width: 180px;
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
+	.versus {
+		margin-top: var(--space-2);
 	}
 
-	.kpi .label {
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: #666;
-		font-weight: 600;
+	.split {
+		display: grid;
+		gap: var(--space-6);
 	}
 
-	.kpi .value {
-		font-size: 1.6rem;
-		font-weight: 700;
-		color: #1a1a2e;
-		font-variant-numeric: tabular-nums;
+	@media (min-width: 48rem) {
+		.split {
+			grid-template-columns: 1fr 1fr;
+		}
 	}
 
-	.kpi .sub {
-		font-size: 0.8rem;
-		color: #888;
+	.split section {
+		display: grid;
+		gap: var(--space-3);
+		align-content: start;
+		padding-top: var(--space-4);
+		border-top: 2px solid var(--ink);
 	}
 
-	.kpi.positive .value {
-		color: #27ae60;
+	.split a {
+		justify-self: start;
 	}
 
-	.kpi.negative .value {
-		color: #c0392b;
-	}
-
-	/* Benchmark chart section */
-	.chart-section {
-		margin-bottom: 2.5rem;
-		border-top: 1px solid #e0e0e0;
-		padding-top: 1.5rem;
-		margin-top: 1.5rem;
-	}
-
-	.chart-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 0.75rem;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-
-	.chart-header h2 {
+	.flags {
+		display: grid;
+		gap: var(--space-2);
 		margin: 0;
-		color: #1a1a2e;
+		padding: 0;
+		list-style: none;
 	}
 
-	.chart-wrap {
-		border: 1px solid #e0e0e0;
-		border-radius: 8px;
-		padding: 0.75rem;
-		background: #fff;
+	.flags li {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-3);
+	}
+
+	.milestone-name {
+		font-size: var(--step-1);
+		font-weight: 600;
 	}
 </style>
