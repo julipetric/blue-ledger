@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 """Daily price pipeline: fetch end-of-day prices and append them to the price file.
 
-Which commodities are priced, and from where, comes from PRICING_FILE:
+Exchange rates and the price index come from the sources of each lens in LENSES_FILE
+(see scripts/lenses.py). Instruments are priced from PRICING_FILE:
 
-    fx:                       # the two dollar rates, tried in order
-      USDMEP: [{source: dolarapi, casa: bolsa}, {source: argentinadatos, casa: bolsa}]
-      USDCCL: [{source: dolarapi, casa: contadoconliqui}, {source: argentinadatos, casa: contadoconliqui}]
-    real_lens:                # ARS_REAL = pesos of base_date, via the CER index
-      base_date: 2023-01-02
-      cer_base: 1.0           # CER on base_date
-      sources: [{source: bcra_cer}]
     instruments:              # commodity -> sources, tried in order
       GLBX: [{source: data912, panel: arg_cedears, symbol: GLBX}]
       HDB30: [{source: data912, panel: arg_bonds, symbol: HDB30D, currency: USD}]
@@ -18,7 +12,7 @@ Which commodities are priced, and from where, comes from PRICING_FILE:
     parity_instruments:       # commodity -> unit currency (see scripts/pricebook.py)
       LEVAR: ARS
 
-Order of work: the dollar rates and the real-lens factor first, then the bridge edges for
+Order of work: the exchange rates and the real-lens factor first, then the bridge edges for
 the date, then instruments. When every source of a commodity fails, its last known price
 is carried forward under today's date with a STALE warning.
 
@@ -36,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from datetime import date, timedelta
 from decimal import Decimal
@@ -44,7 +39,8 @@ from typing import Callable, Optional
 import httpx
 import yaml
 
-from scripts import config, pricebook
+from scripts import config, lenses, pricebook
+from scripts.lenses import LensConfig
 
 USER_AGENT = "blue-ledger/0.1"
 TIMEOUT = 15
@@ -159,6 +155,32 @@ def src_bcra_cer(cfg: dict) -> tuple[Decimal, str]:
     return _positive(latest["valor"]), "CER"
 
 
+def src_frankfurter(cfg: dict) -> tuple[Decimal, str]:
+    """European Central Bank reference rate: one unit of `from`, in `to`."""
+    data = _get("https://api.frankfurter.app/latest", **{"from": cfg["from"], "to": cfg["to"]})
+    return _positive(data["rates"][cfg["to"]]), cfg["to"]
+
+
+def src_bls_cpi(cfg: dict) -> tuple[Decimal, str]:
+    """Latest published month of the US consumer price index (BLS series CUUR0000SA0).
+
+    The index is monthly; between publications the latest value stands.
+    """
+    series = cfg.get("series", "CUUR0000SA0")
+    data = _get(f"https://api.bls.gov/publicAPI/v2/timeseries/data/{series}")
+    months = [
+        row
+        for found in data.get("Results", {}).get("series", [])
+        for row in found.get("data", [])
+        # M13 is the annual average, and "-" marks a month with no value.
+        if re.fullmatch(r"M(0[1-9]|1[0-2])", row.get("period", "")) and row.get("value", "-") != "-"
+    ]
+    if not months:
+        raise RuntimeError("no CPI values")
+    latest = max(months, key=lambda row: (row["year"], row["period"]))
+    return _positive(latest["value"]), "CPI"
+
+
 SOURCES: dict[str, Callable[[dict], tuple[Decimal, str]]] = {
     "dolarapi": src_dolarapi,
     "argentinadatos": src_argentinadatos,
@@ -167,6 +189,8 @@ SOURCES: dict[str, Callable[[dict], tuple[Decimal, str]]] = {
     "criptoya": src_criptoya,
     "cafci": src_cafci,
     "bcra_cer": src_bcra_cer,
+    "frankfurter": src_frankfurter,
+    "bls_cpi": src_bls_cpi,
 }
 
 
@@ -191,15 +215,19 @@ def load_pricing() -> dict:
         return yaml.safe_load(f) or {}
 
 
-def run_all(date_str: str, pricing: dict) -> int:
+def run_all(date_str: str, cfg: LensConfig, pricing: dict) -> int:
     """Fetch and write every configured price for `date_str`. Returns the stale count."""
     prices_dir = config.prices_dir()
     out = config.prices_file(date.fromisoformat(date_str).year)
     stale = 0
 
     def resolve(name: str, sources: list[dict], currency: str | None = None) -> Quote:
+        """First answer of `sources`, else the last known price; `currency` pins the quote's."""
         nonlocal stale
         quote = fetch_first(name, sources)
+        if quote is not None and currency not in (None, quote[1]):
+            warn(f"{name}: quoted in {quote[1]}, expected {currency}")
+            quote = None
         if quote is not None:
             return quote
         stale += 1
@@ -210,25 +238,26 @@ def run_all(date_str: str, pricing: dict) -> int:
         warn(f"STALE: {name}: carrying forward {last[1]} {last[2]} from {last[0]}")
         return last[1], last[2]
 
-    fx = pricing.get("fx", {})
-    mep = resolve("USDMEP", fx.get("USDMEP", []), "ARS")
-    ccl = resolve("USDCCL", fx.get("USDCCL", []), "ARS")
+    rates = {lens.id: resolve(lens.id, list(lens.sources), cfg.base) for lens in cfg.of_kind("rate")}
 
-    real_cfg = pricing.get("real_lens", {})
-    cer = fetch_first("CER", real_cfg.get("sources", []))
-    if cer is not None:
-        real_factor = Decimal(str(real_cfg["cer_base"])) / cer[0]
-    else:
-        stale += 1
-        last = pricebook.last_price("ARS", prices_dir, "ARS_REAL")
-        real_factor = last[1] if last else None
-        warn(f"STALE: ARS_REAL factor carried forward ({real_factor})")
+    real_factor = None
+    real = next(iter(cfg.of_kind("real")), None)
+    if real is not None:
+        index = fetch_first(real.id, list(real.sources))
+        if index is not None:
+            real_factor = Decimal(str(real.index_base)) / index[0]
+        else:
+            stale += 1
+            last = pricebook.last_price(cfg.base, prices_dir, real.id)
+            real_factor = last[1] if last else None
+            warn(f"STALE: {real.id} factor carried forward ({real_factor})")
 
-    if mep is None or ccl is None or real_factor is None:
-        warn("bridge edges not written: a dollar rate or the real-lens factor is missing")
+    if any(quote is None for quote in rates.values()) or (real is not None and real_factor is None):
+        warn("bridge edges not written: an exchange rate or the real-lens factor is missing")
     else:
         parity = pricing.get("parity_instruments", {}) or {}
-        for commodity, amount, currency in pricebook.bridge_prices(mep[0], ccl[0], real_factor, parity):
+        values = {lens_id: quote[0] for lens_id, quote in rates.items()}
+        for commodity, amount, currency in pricebook.bridge_prices(cfg, values, real_factor, parity):
             pricebook.emit_price(date_str, commodity, amount, currency, out)
 
     for commodity, sources in (pricing.get("instruments", {}) or {}).items():
@@ -242,13 +271,14 @@ def main(argv: list[str] | None = None) -> int:
     from scripts import snapshot, sync_contributions
 
     parser = argparse.ArgumentParser(description="Fetch today's prices and update derived files.")
-    parser.add_argument("--date", help="price date (default: today in Buenos Aires)")
+    parser.add_argument("--date", help="price date (default: today in the lenses' timezone)")
     parser.add_argument("--prices-only", action="store_true", help="skip snapshot and contribution steps")
     args = parser.parse_args(argv)
 
-    date_str = args.date or snapshot.art_today()
+    cfg = lenses.load()
+    date_str = args.date or snapshot.market_today(cfg)
     print(f"[INFO] fetching prices for {date_str}")
-    stale = run_all(date_str, load_pricing())
+    stale = run_all(date_str, cfg, load_pricing())
 
     if not args.prices_only:
         steps = [

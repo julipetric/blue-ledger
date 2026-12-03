@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from scripts import fetch_prices as fp
+from scripts import fetch_prices as fp, lenses, pricebook
 
 
 class FakeResponse:
@@ -154,6 +154,28 @@ def test_bcra_cer_honours_a_configured_url(http):
     assert fp.src_bcra_cer({"url": "https://example.test/cer"})[0] == Decimal("2")
 
 
+def test_frankfurter_quotes_one_unit_in_the_target_currency(http):
+    http.routes["frankfurter.app/latest"] = {"base": "EUR", "rates": {"USD": 1.0842}}
+    assert fp.src_frankfurter({"from": "EUR", "to": "USD"}) == (Decimal("1.0842"), "USD")
+    assert http.calls[-1][1] == {"from": "EUR", "to": "USD"}
+
+
+def test_bls_cpi_takes_the_latest_published_month(http):
+    http.routes["api.bls.gov"] = {"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"data": [
+        {"year": "2025", "period": "M13", "value": "999"},
+        {"year": "2026", "period": "M10", "value": "-"},
+        {"year": "2026", "period": "M09", "value": "326.5"},
+        {"year": "2026", "period": "M08", "value": "325.9"},
+    ]}]}}
+    assert fp.src_bls_cpi({}) == (Decimal("326.5"), "CPI")
+
+
+def test_bls_cpi_without_values(http):
+    http.routes["api.bls.gov"] = {"status": "REQUEST_NOT_PROCESSED", "Results": {}}
+    with pytest.raises(RuntimeError, match="no CPI"):
+        fp.src_bls_cpi({})
+
+
 # ─── fetch_first ─────────────────────────────────────────────────────────────
 
 
@@ -177,12 +199,19 @@ def test_fetch_first_returns_none_when_everything_fails(monkeypatch):
 
 # ─── run_all ─────────────────────────────────────────────────────────────────
 
+CFG = lenses.parse({
+    "base": "ARS", "planning": "USDMEP",
+    "lenses": [
+        {"id": "USDMEP", "kind": "rate", "sources": [{"source": "fake_fx", "casa": "mep"}]},
+        {"id": "USDCCL", "kind": "rate", "sources": [{"source": "fake_fx", "casa": "ccl"}]},
+        {"id": "ARS", "kind": "base"},
+        {"id": "ARS_REAL", "kind": "real", "base_date": "2023-01-02", "index_base": 1.0,
+         "sources": [{"source": "fake_cer"}]},
+    ],
+    "pegs": {"USD": ["USDMEP", "USDCCL"]},
+    "benchmarks": [{"id": "inflation", "kind": "inflation"}],
+})
 PRICING = {
-    "fx": {
-        "USDMEP": [{"source": "fake_fx", "casa": "mep"}],
-        "USDCCL": [{"source": "fake_fx", "casa": "ccl"}],
-    },
-    "real_lens": {"cer_base": 1.0, "sources": [{"source": "fake_cer"}]},
     "instruments": {
         "GLBX": [{"source": "fake_px", "symbol": "GLBX"}],
         "FUSD": [{"source": "fake_px", "symbol": "FUSD", "currency": "USD"}],
@@ -190,6 +219,7 @@ PRICING = {
     "parity_instruments": {"LEVAR": "ARS"},
 }
 DAY = "2024-05-03"
+BRIDGES = pricebook.bridge_prices(CFG, {"USDMEP": Decimal(1), "USDCCL": Decimal(1)}, Decimal(1), {"LEVAR": "ARS"})
 
 
 @pytest.fixture
@@ -227,37 +257,36 @@ def adapters(monkeypatch):
 
 
 def test_run_all_writes_bridges_then_instruments(prices_dir, adapters):
-    assert fp.run_all(DAY, PRICING) == 0
+    assert fp.run_all(DAY, CFG, PRICING) == 0
     lines = (prices_dir / "2024.beancount").read_text(encoding="utf-8").splitlines()
     commodities = [(ln.split()[2], ln.split()[4]) for ln in lines]
 
-    bridge_count = 7 + 4  # base edges + the parity instrument's four
     assert commodities[0] == ("USDMEP", "ARS")
-    assert commodities[bridge_count:] == [("GLBX", "ARS"), ("FUSD", "USD")]
+    assert commodities[len(BRIDGES):] == [("GLBX", "ARS"), ("FUSD", "USD")]
     joined = "\n".join(lines)
     assert f"{DAY} price USDMEP       1000.00 ARS" in joined
-    assert f"{DAY} price USDCCL       1250.00 ARS" in joined
-    assert f"{DAY} price ARS          0.500000 ARS_REAL" in joined  # cer_base / cer
+    assert f"{DAY} price USD          1000.00 ARS" in joined
+    assert f"{DAY} price ARS          0.50 ARS_REAL" in joined  # index_base / index
     assert f"{DAY} price LEVAR        1.00 ARS" in joined
     assert "price GLBX         10.5 ARS  ; source:fake_px" in joined
 
 
 def test_run_all_is_idempotent(prices_dir, adapters):
-    fp.run_all(DAY, PRICING)
+    fp.run_all(DAY, CFG, PRICING)
     first = (prices_dir / "2024.beancount").read_bytes()
-    fp.run_all(DAY, PRICING)
+    fp.run_all(DAY, CFG, PRICING)
     assert (prices_dir / "2024.beancount").read_bytes() == first
 
 
 def test_run_all_carries_forward_with_a_stale_count_when_sources_fail(prices_dir, adapters, capsys):
-    fp.run_all("2023-12-29", PRICING)
+    fp.run_all("2023-12-29", CFG, PRICING)
     adapters.down = True
-    stale = fp.run_all(DAY, PRICING)
+    stale = fp.run_all(DAY, CFG, PRICING)
 
-    assert stale == 5  # MEP, CCL, CER and the two instruments
+    assert stale == 5  # two rates, the index and the two instruments
     new = (prices_dir / "2024.beancount").read_text(encoding="utf-8")
     assert f"{DAY} price USDMEP       1000.00 ARS" in new
-    assert f"{DAY} price ARS          0.500000 ARS_REAL" in new
+    assert f"{DAY} price ARS          0.50 ARS_REAL" in new
     assert f"{DAY} price GLBX         10.5 ARS" in new
     assert f"{DAY} price FUSD         1.25 USD" in new
     assert "STALE: GLBX: carrying forward 10.5 ARS from 2023-12-29" in capsys.readouterr().out
@@ -265,7 +294,7 @@ def test_run_all_carries_forward_with_a_stale_count_when_sources_fail(prices_dir
 
 def test_run_all_with_no_source_and_no_history_writes_nothing(prices_dir, adapters, capsys):
     adapters.down = True
-    stale = fp.run_all(DAY, PRICING)
+    stale = fp.run_all(DAY, CFG, PRICING)
     assert stale == 5
     assert not (prices_dir / "2024.beancount").exists()
     out = capsys.readouterr().out
@@ -277,15 +306,24 @@ def test_run_all_writes_instruments_even_when_the_bridge_is_missing(prices_dir, 
         raise RuntimeError("down")
 
     monkeypatch.setitem(fp.SOURCES, "fake_fx", fx_down)
-    fp.run_all(DAY, PRICING)
+    fp.run_all(DAY, CFG, PRICING)
     text = (prices_dir / "2024.beancount").read_text(encoding="utf-8")
     assert "price GLBX" in text and "USDMEP" not in text
 
 
 def test_main_prices_only_runs_run_all(prices_dir, adapters, monkeypatch, tmp_path):
-    pricing_file = tmp_path / "pricing.yaml"
     import yaml
+
+    pricing_file = tmp_path / "pricing.yaml"
     pricing_file.write_text(yaml.safe_dump(PRICING), encoding="utf-8")
+    lenses_file = tmp_path / "lenses.yaml"
+    lenses_file.write_text(yaml.safe_dump({
+        "base": "ARS",
+        "lenses": [{"id": "ARS", "kind": "base"},
+                   {"id": "USDX", "kind": "rate", "sources": [{"source": "fake_fx", "casa": "mep"}]}],
+        "benchmarks": [{"id": "cash", "kind": "cash"}],
+    }), encoding="utf-8")
     monkeypatch.setenv("PRICING_FILE", str(pricing_file))
+    monkeypatch.setenv("LENSES_FILE", str(lenses_file))
     assert fp.main(["--date", DAY, "--prices-only"]) == 0
-    assert (prices_dir / "2024.beancount").exists()
+    assert "price USDX         1000.00 ARS" in (prices_dir / "2024.beancount").read_text(encoding="utf-8")

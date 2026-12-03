@@ -30,14 +30,14 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from scripts import config
+from scripts import config, lenses
+from scripts.lenses import LensConfig
 from scripts.portfolio import compute_totals, load_ledger
 
-ART = ZoneInfo("America/Argentina/Buenos_Aires")
-
-
-def art_today() -> str:
-    return datetime.now(tz=ART).date().isoformat()
+def market_today(cfg: LensConfig | None = None) -> str:
+    """Today's date in the lenses' timezone: the day whose market prices a run records."""
+    zone = ZoneInfo((cfg or lenses.load()).timezone)
+    return datetime.now(tz=zone).date().isoformat()
 
 
 def snapshot_exists(date_str: str, log_path: Path) -> bool:
@@ -71,11 +71,11 @@ def make_record(entries, options, date_str: str, source: str = "pipeline") -> di
 
 
 def write_snapshot(date_str: str | None = None, log_path: Path | None = None) -> bool:
-    """Append the record of `date_str` (default: today in ART). False when already logged."""
-    date_str = date_str or art_today()
+    """Append the record of `date_str` (default: today in the market timezone). False when already logged."""
+    date_str = date_str or market_today()
     log_path = log_path or config.snapshot_log()
-    if date_str > art_today():
-        raise ValueError(f"future-dated snapshot rejected: {date_str} > {art_today()} (ART)")
+    if date_str > market_today():
+        raise ValueError(f"future-dated snapshot rejected: {date_str} > {market_today()}")
     if snapshot_exists(date_str, log_path):
         print(f"[INFO] Snapshot for {date_str} already present; skipping.")
         return False

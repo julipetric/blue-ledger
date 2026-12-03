@@ -2,25 +2,25 @@
 
 The lens model
 --------------
-Holdings are valued in four lens commodities: ARS, ARS_REAL, USDMEP and USDCCL. USD is the
-currency of dollar cash and dollar-priced instruments; it is not a lens.
+Holdings are valued in the lenses declared in lenses.yaml (see scripts/lenses.py).
 
 beancount converts along at most two hops: directly, or through the position's cost
-currency. So every commodity needs, on every price date, a path of length ≤ 2 to each lens:
+currency. So every money commodity needs, on every price date, a direct price to every
+lens: an instrument priced in that currency then reaches each lens in two hops.
 
-- ``USDMEP x ARS`` and ``USDCCL y ARS``: the two dollar rates. They are distinct
-  commodities; a single USD symbol would collapse them.
-- ``USD 1 USDMEP``, ``USD 1 USDCCL``, ``USD x ARS`` (at MEP) and ``USD x*f ARS_REAL``:
-  direct edges, because a USD-priced instrument (USD → its price currency → lens) has no
-  hop left to go USD → ARS → ARS_REAL.
-- ``ARS f ARS_REAL``: the real-lens factor f = CER(base date) / CER(date), so one peso of
-  today is worth f pesos of the base date.
-- Parity instruments: an opaque unit worth exactly 1 of a currency (for example a managed
-  leveraged account tracked as net ARS capital). They carry no cost, so beancount converts
-  them only along direct edges; each one gets a direct edge to every lens.
+Money commodities and where their value comes from:
 
-ARS- and USD-priced instruments then reach every lens: instrument → ARS → lens through the
-edges above (beancount also uses the inverse of every price).
+- the base currency is worth 1;
+- a ``rate`` lens is worth the day's quote;
+- a pegged currency is worth exactly one unit of each lens it names, and in base what the
+  planning lens is worth. A single symbol for two lenses would collapse them;
+- the ``real`` lens is only a target: the day's factor index_base / index says how many of
+  its units one unit of base is worth;
+- a parity instrument is an opaque unit worth exactly 1 of a currency (for example a
+  managed leveraged account tracked as net capital). It carries no cost, so beancount
+  converts it only along direct edges.
+
+Each unordered pair is written in one direction: beancount derives the inverse.
 """
 
 from __future__ import annotations
@@ -28,17 +28,21 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 
 import holidays
 
-AR_HOLIDAYS = holidays.AR()
+from scripts.lenses import LensConfig
 
 PRICE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\s+price\s+(\S+)\s+([\d.]+)\s+(\S+)")
 
 
-def q(value: Decimal, places: str) -> Decimal:
-    return value.quantize(Decimal(places))
+def amount_of(value: Decimal) -> Decimal:
+    """`value` with at least two and at most eight decimals."""
+    text = format(value.quantize(Decimal("0.00000001")), "f").rstrip("0")
+    whole, _, fraction = text.partition(".")
+    return Decimal(f"{whole}.{fraction.ljust(2, '0')}")
 
 
 def price_line(date_str: str, commodity: str, amount: Decimal, currency: str, source: str = "") -> str:
@@ -49,42 +53,47 @@ def price_line(date_str: str, commodity: str, amount: Decimal, currency: str, so
 
 
 def bridge_prices(
-    mep: Decimal,
-    ccl: Decimal,
-    real_factor: Decimal,
+    cfg: LensConfig,
+    rates: dict[str, Decimal],
+    real_factor: Decimal | None,
     parity: dict[str, str] | None = None,
 ) -> list[tuple[str, Decimal, str]]:
     """(commodity, amount, currency) of every FX and bridge edge for one date.
 
-    `parity` maps a parity commodity to the currency its unit is worth one of ("ARS" or
-    "USD").
+    `rates` maps each rate lens to its value in base. `real_factor` is the number of real
+    lens units one unit of base is worth, or None without a real lens. `parity` maps a
+    parity commodity to the currency its unit is worth one of.
     """
-    edges = [
-        ("USDMEP", q(mep, "0.01"), "ARS"),
-        ("USDCCL", q(ccl, "0.01"), "ARS"),
-        ("USD", Decimal("1.00"), "USDMEP"),
-        ("USD", Decimal("1.00"), "USDCCL"),
-        ("USD", q(mep, "0.01"), "ARS"),
-        ("USD", q(mep * real_factor, "0.000001"), "ARS_REAL"),
-        ("ARS", q(real_factor, "0.000001"), "ARS_REAL"),
-    ]
+    values = {cfg.base: Decimal(1)}
+    values.update({lens.id: rates[lens.id] for lens in cfg.of_kind("rate")})
+    for currency, targets in cfg.pegs.items():
+        values[currency] = values[cfg.planning if cfg.planning in targets else targets[0]]
+
+    targets = sorted(cfg.lenses, key=lambda lens: lens.kind != "base")
+    rate_ids = [lens.id for lens in cfg.of_kind("rate")]
+    units = [(c, c) for c in (*rate_ids, *cfg.pegs, cfg.base)]
     for commodity, unit in sorted((parity or {}).items()):
-        if unit == "ARS":
-            edges += [
-                (commodity, Decimal("1.00"), "ARS"),
-                (commodity, q(1 / mep, "0.00000001"), "USDMEP"),
-                (commodity, q(1 / ccl, "0.00000001"), "USDCCL"),
-                (commodity, q(real_factor, "0.000001"), "ARS_REAL"),
-            ]
-        elif unit == "USD":
-            edges += [
-                (commodity, Decimal("1.00"), "USDMEP"),
-                (commodity, Decimal("1.00"), "USDCCL"),
-                (commodity, q(mep, "0.01"), "ARS"),
-                (commodity, q(mep * real_factor, "0.000001"), "ARS_REAL"),
-            ]
-        else:
-            raise ValueError(f"parity instrument {commodity}: unit must be ARS or USD, not {unit!r}")
+        if unit not in values:
+            raise ValueError(f"parity instrument {commodity}: unit {unit!r} is not a priced currency")
+        units.append((commodity, unit))
+
+    edges: list[tuple[str, Decimal, str]] = []
+    written: set[frozenset[str]] = set()
+    for commodity, unit in units:
+        for lens in targets:
+            pair = frozenset((commodity, lens.id))
+            if len(pair) == 1 or pair in written:
+                continue
+            if lens.kind == "real":
+                if real_factor is None:
+                    continue
+                amount = values[unit] * real_factor
+            elif lens.id == unit or lens.id in cfg.pegs.get(unit, ()):
+                amount = Decimal(1)
+            else:
+                amount = values[unit] / values[lens.id]
+            written.add(pair)
+            edges.append((commodity, amount_of(amount), lens.id))
     return edges
 
 
@@ -125,20 +134,29 @@ def last_price(commodity: str, prices_dir: Path, currency: str | None = None) ->
     return best
 
 
-def business_days_since(price_date: date, today: date) -> int:
-    """Argentine business days after `price_date` up to and including `today`.
+@lru_cache(maxsize=None)
+def market_holidays(calendar: str):
+    try:
+        return holidays.country_holidays(calendar)
+    except NotImplementedError as e:
+        raise RuntimeError(f"unknown market_calendar {calendar!r}: use a country code") from e
+
+
+def business_days_since(price_date: date, today: date, calendar: str) -> int:
+    """Business days of `calendar` after `price_date` up to and including `today`.
 
     Weekends and national holidays have no market prices, so they never count as days a
     price is late.
     """
+    closed = market_holidays(calendar)
     count = 0
     d = price_date + timedelta(days=1)
     while d <= today:
-        if d.weekday() < 5 and d not in AR_HOLIDAYS:
+        if d.weekday() < 5 and d not in closed:
             count += 1
         d += timedelta(days=1)
     return count
 
 
-def is_stale(last_price_date: date, today: date, threshold: int = 2) -> bool:
-    return business_days_since(last_price_date, today) > threshold
+def is_stale(last_price_date: date, today: date, calendar: str, threshold: int = 2) -> bool:
+    return business_days_since(last_price_date, today, calendar) > threshold
