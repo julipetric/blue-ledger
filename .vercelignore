@@ -1,0 +1,8 @@
+# Only the frontend and its committed data are needed to build the static site.
+.venv/
+.pytest_cache/
+__pycache__/
+pending/
+frontend/node_modules/
+frontend/build/
+frontend/.svelte-kit/
