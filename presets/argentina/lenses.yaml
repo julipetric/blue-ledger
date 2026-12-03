@@ -1,0 +1,51 @@
+# Argentine preset: pesos, inflation-adjusted pesos and the two market dollar rates.
+# Point LENSES_FILE at this file. See README.md in this directory.
+base: ARS
+planning: USDMEP
+timezone: America/Argentina/Buenos_Aires
+market_calendar: AR
+lenses:
+  - id: USDMEP
+    label: MEP dollars
+    symbol: "US$"
+    kind: rate
+    note: Dollars bought with pesos through local bonds.
+    sources:
+      - {source: dolarapi, casa: bolsa}
+      - {source: argentinadatos, casa: bolsa}
+  - id: USDCCL
+    label: CCL dollars
+    symbol: "US$"
+    kind: rate
+    note: Dollars moved abroad through bonds or CEDEARs.
+    sources:
+      - {source: dolarapi, casa: contadoconliqui}
+      - {source: argentinadatos, casa: contadoconliqui}
+  - id: ARS
+    label: Pesos
+    symbol: "$"
+    kind: base
+    note: Nominal pesos at the valuation date.
+  - id: ARS_REAL
+    label: Constant pesos
+    symbol: "$"
+    kind: real
+    note: Pesos adjusted for inflation with the CER index.
+    base_date: "2023-01-02"
+    index_base: 1.0
+    sources:
+      - {source: bcra_cer}
+# Dollar cash is worth one dollar at either rate.
+pegs:
+  USD: [USDMEP, USDCCL]
+# Quoted for the benchmark history; money, not a holding.
+extra_money: [USDBLUE]
+benchmarks:
+  - id: inflation
+    kind: inflation
+    label: CER inflation
+  - id: blue
+    kind: cash
+    label: Blue dollars
+    currency: USD
+    column: blue_sell

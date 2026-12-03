@@ -13,15 +13,17 @@ process sees the environment as it is when the value is needed.
 | LEDGER_FILE       | demo/ledger/main.beancount               | root beancount file               |
 | YEAR_FILE         | <ledger dir>/<valuation year>.beancount  | journal the validation gate appends to |
 | PRICES_DIR        | demo/prices                              | yearly price files (<year>.beancount) |
-| PLAN_FILE         | demo/plan.yaml                           | targets, rules, ladder, milestones |
+| LENSES_FILE       | demo/lenses.yaml                         | currency lenses and benchmarks    |
+| PLAN_FILE         | demo/plan.yaml                           | lens choices, goals, rules, targets |
 | BUCKETS_FILE      | demo/buckets.yaml                        | bucket membership and display     |
 | PRICING_FILE      | demo/pricing.yaml                        | price sources per commodity       |
 | CHECK_FILE        | demo/check.yaml                          | baselines for scripts/check.py    |
 | SNAPSHOT_LOG      | demo/snapshots/portfolio_log.jsonl       | daily totals                      |
-| FX_HISTORY_CSV    | demo/fx_history.csv                      | informal-dollar (blue) sell rate  |
-| CONTRIBUTIONS_CSV | demo/contributions.csv                   | cumulative ARS contributed        |
+| FX_HISTORY_CSV    | demo/fx_history.csv                      | rate history of a cash benchmark  |
+| CONTRIBUTIONS_CSV | demo/contributions.csv                   | cumulative base currency contributed |
 | PENDING_DIR       | pending                                  | draft scratch for the agent       |
 | VALUATION_DATE    | DEMO_END for the demo, else today        | date every valuation uses         |
+| CONFIG_WRITABLE   | unset                                    | `1` lets the API save settings    |
 """
 
 from __future__ import annotations
@@ -63,6 +65,10 @@ def prices_file(year: int) -> Path:
     return prices_dir() / f"{year}.beancount"
 
 
+def lenses_file() -> Path:
+    return _path("LENSES_FILE", DEMO_DIR / "lenses.yaml")
+
+
 def plan_file() -> Path:
     return _path("PLAN_FILE", DEMO_DIR / "plan.yaml")
 
@@ -93,6 +99,11 @@ def contributions_csv() -> Path:
 
 def pending_dir() -> Path:
     return _path("PENDING_DIR", REPO_ROOT / "pending")
+
+
+def config_writable() -> bool:
+    """Whether the API may save settings. Only an owner's own install enables it."""
+    return os.environ.get("CONFIG_WRITABLE") == "1"
 
 
 def valuation_date() -> str:
