@@ -1,0 +1,74 @@
+{
+ "by_broker": {
+  "Alpha": {
+   "usd": 11800.50566949994,
+   "accounts": [
+    "Assets:Broker:Alpha:ANDES",
+    "Assets:Broker:Alpha:Cash:ARS",
+    "Assets:Broker:Alpha:FUSD",
+    "Assets:Broker:Alpha:GLBX"
+   ]
+  },
+  "Beta": {
+   "usd": 7998.6479976055525,
+   "accounts": [
+    "Assets:Broker:Beta:Cash:USD",
+    "Assets:Broker:Beta:GLBX",
+    "Assets:Broker:Beta:HDB30",
+    "Assets:Broker:Beta:LEVAR",
+    "Assets:Broker:Beta:TXC27"
+   ]
+  },
+  "Gamma": {
+   "usd": 7175.559581624677,
+   "accounts": [
+    "Assets:Broker:Gamma:Cash:ARS",
+    "Assets:Broker:Gamma:Cash:USD",
+    "Assets:Broker:Gamma:FUSD",
+    "Assets:Broker:Gamma:FixedTerm:ARS",
+    "Assets:Broker:Gamma:MMARS"
+   ]
+  }
+ },
+ "by_type": {
+  "equity": {
+   "usd": 10773.971717820987,
+   "accounts": [
+    "Assets:Broker:Alpha:ANDES",
+    "Assets:Broker:Alpha:GLBX",
+    "Assets:Broker:Beta:GLBX"
+   ]
+  },
+  "cash": {
+   "usd": 2064.2766839604233,
+   "accounts": [
+    "Assets:Broker:Alpha:Cash:ARS",
+    "Assets:Broker:Beta:Cash:USD",
+    "Assets:Broker:Gamma:Cash:ARS",
+    "Assets:Broker:Gamma:Cash:USD"
+   ]
+  },
+  "fund_usd": {
+   "usd": 4187.552173105275,
+   "accounts": [
+    "Assets:Broker:Alpha:FUSD",
+    "Assets:Broker:Gamma:FUSD"
+   ]
+  },
+  "sovereign": {
+   "usd": 7719.849945219243,
+   "accounts": [
+    "Assets:Broker:Beta:HDB30",
+    "Assets:Broker:Beta:LEVAR",
+    "Assets:Broker:Beta:TXC27"
+   ]
+  },
+  "fund_ars": {
+   "usd": 2229.0627286242416,
+   "accounts": [
+    "Assets:Broker:Gamma:FixedTerm:ARS",
+    "Assets:Broker:Gamma:MMARS"
+   ]
+  }
+ }
+}

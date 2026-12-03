@@ -1,0 +1,34 @@
+[
+ {
+  "rule": "local_equity_cap",
+  "kind": "max_pct",
+  "bucket": "local_equity",
+  "actual_pct": 8.456448909219466,
+  "threshold_pct": 6,
+  "drift_pct": 2.46,
+  "state": "alert",
+  "label": "Local equity: 8.5% (cap 6%)"
+ },
+ {
+  "rule": "sovereign_range",
+  "kind": "pct_range",
+  "bucket": "sovereign_credit",
+  "actual_pct": 28.618839703820218,
+  "target_low": 15,
+  "target_high": 20,
+  "drift_pct": 8.62,
+  "state": "soft",
+  "label": "Sovereign credit: 28.6% (target 15-20%)"
+ },
+ {
+  "rule": "peso_cushion_band",
+  "kind": "usd_band",
+  "bucket": "peso_cushion",
+  "actual_usd": 2229.0627286242416,
+  "floor_usd": 1000,
+  "cap_usd": 2500,
+  "suspended": false,
+  "state": "ok",
+  "label": "Peso cushion: US$2,229 (band US$1,000-US$2,500)"
+ }
+]

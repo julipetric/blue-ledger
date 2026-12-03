@@ -1,0 +1,103 @@
+[
+ {
+  "name": "Alpha",
+  "value_usdmep": 11713.19,
+  "value_ars": 15307149.79,
+  "children": [
+   {
+    "name": "ANDES",
+    "account": "Assets:Broker:Alpha:ANDES",
+    "commodity": "ANDES",
+    "units": 651.0,
+    "value_usdmep": 2281.1,
+    "value_ars": 2981013.63
+   },
+   {
+    "name": "FUSD",
+    "account": "Assets:Broker:Alpha:FUSD",
+    "commodity": "FUSD",
+    "units": 924.771141,
+    "value_usdmep": 1081.66,
+    "value_ars": 1413542.65
+   },
+   {
+    "name": "GLBX",
+    "account": "Assets:Broker:Alpha:GLBX",
+    "commodity": "GLBX",
+    "units": 1407.0,
+    "value_usdmep": 8350.43,
+    "value_ars": 10912593.51
+   }
+  ]
+ },
+ {
+  "name": "Beta",
+  "value_usdmep": 7862.28,
+  "value_ars": 10274676.55,
+  "children": [
+   {
+    "name": "GLBX",
+    "account": "Assets:Broker:Beta:GLBX",
+    "commodity": "GLBX",
+    "units": 24.0,
+    "value_usdmep": 142.44,
+    "value_ars": 186142.32
+   },
+   {
+    "name": "HDB30",
+    "account": "Assets:Broker:Beta:HDB30",
+    "commodity": "HDB30",
+    "units": 2417.0,
+    "value_usdmep": 1871.72,
+    "value_ars": 2446026.12
+   },
+   {
+    "name": "LEVAR",
+    "account": "Assets:Broker:Beta:LEVAR",
+    "commodity": "LEVAR",
+    "units": 4428249.37,
+    "value_usdmep": 3388.54,
+    "value_ars": 4428249.37
+   },
+   {
+    "name": "TXC27",
+    "account": "Assets:Broker:Beta:TXC27",
+    "commodity": "TXC27",
+    "units": 2898.0,
+    "value_usdmep": 2459.58,
+    "value_ars": 3214258.74
+   }
+  ]
+ },
+ {
+  "name": "Gamma",
+  "value_usdmep": 5334.96,
+  "value_ars": 6971882.2,
+  "children": [
+   {
+    "name": "FUSD",
+    "account": "Assets:Broker:Gamma:FUSD",
+    "commodity": "FUSD",
+    "units": 2655.407334,
+    "value_usdmep": 3105.89,
+    "value_ars": 4058876.15
+   },
+   {
+    "name": "ARS",
+    "account": "Assets:Broker:Gamma:FixedTerm:ARS",
+    "commodity": "ARS",
+    "units": 1374872.43,
+    "value_usdmep": 1052.07,
+    "value_ars": 1374872.43
+   },
+   {
+    "name": "MMARS",
+    "account": "Assets:Broker:Gamma:MMARS",
+    "commodity": "MMARS",
+    "units": 1794.419206,
+    "value_usdmep": 1177.0,
+    "value_ars": 1538133.62
+   }
+  ]
+ }
+]

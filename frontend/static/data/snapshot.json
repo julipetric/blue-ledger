@@ -1,0 +1,193 @@
+{
+ "summary": {
+  "invested_usd": 23001.64,
+  "current_usd": 26974.71,
+  "gain_usd": 3973.07,
+  "gain_pct": 17.27,
+  "valuation_date": "2026-11-30"
+ },
+ "lens_totals": {
+  "ARS": 35251367.24,
+  "ARS_REAL": 3167899.37,
+  "USDMEP": 26974.71,
+  "USDCCL": 26540.7
+ },
+ "allocation": {
+  "local_equity": {
+   "usd": 2281.102844287321,
+   "pct": 8.456448909219466,
+   "label": "Local equity"
+  },
+  "cash": {
+   "usd": 2064.2766839604233,
+   "pct": 7.652636248348623,
+   "label": "Operating cash"
+  },
+  "usd_ladder": {
+   "usd": 4187.552173105275,
+   "pct": 15.523991430390472,
+   "label": "USD ladder"
+  },
+  "global_equity": {
+   "usd": 8492.868873533665,
+   "pct": 31.48455664837685,
+   "label": "Global equity"
+  },
+  "sovereign_credit": {
+   "usd": 7719.849945219243,
+   "pct": 28.618839703820218,
+   "label": "Sovereign credit"
+  },
+  "peso_cushion": {
+   "usd": 2229.0627286242416,
+   "pct": 8.26352705984437,
+   "label": "Peso cushion"
+  },
+  "_meta": {
+   "net_total_usd": 26974.713248730168,
+   "gross_total_usd": 26974.713248730168,
+   "leverage_usd": 0.0,
+   "valuation_date": "2026-11-30"
+  }
+ },
+ "drift": [
+  {
+   "rule": "local_equity_cap",
+   "kind": "max_pct",
+   "bucket": "local_equity",
+   "actual_pct": 8.456448909219466,
+   "threshold_pct": 6,
+   "drift_pct": 2.46,
+   "state": "alert",
+   "label": "Local equity: 8.5% (cap 6%)"
+  },
+  {
+   "rule": "sovereign_range",
+   "kind": "pct_range",
+   "bucket": "sovereign_credit",
+   "actual_pct": 28.618839703820218,
+   "target_low": 15,
+   "target_high": 20,
+   "drift_pct": 8.62,
+   "state": "soft",
+   "label": "Sovereign credit: 28.6% (target 15-20%)"
+  },
+  {
+   "rule": "peso_cushion_band",
+   "kind": "usd_band",
+   "bucket": "peso_cushion",
+   "actual_usd": 2229.0627286242416,
+   "floor_usd": 1000,
+   "cap_usd": 2500,
+   "suspended": false,
+   "state": "ok",
+   "label": "Peso cushion: US$2,229 (band US$1,000-US$2,500)"
+  }
+ ],
+ "holdings": {
+  "by_broker": {
+   "Alpha": {
+    "usd": 11800.50566949994,
+    "accounts": [
+     "Assets:Broker:Alpha:ANDES",
+     "Assets:Broker:Alpha:Cash:ARS",
+     "Assets:Broker:Alpha:FUSD",
+     "Assets:Broker:Alpha:GLBX"
+    ]
+   },
+   "Beta": {
+    "usd": 7998.6479976055525,
+    "accounts": [
+     "Assets:Broker:Beta:Cash:USD",
+     "Assets:Broker:Beta:GLBX",
+     "Assets:Broker:Beta:HDB30",
+     "Assets:Broker:Beta:LEVAR",
+     "Assets:Broker:Beta:TXC27"
+    ]
+   },
+   "Gamma": {
+    "usd": 7175.559581624677,
+    "accounts": [
+     "Assets:Broker:Gamma:Cash:ARS",
+     "Assets:Broker:Gamma:Cash:USD",
+     "Assets:Broker:Gamma:FUSD",
+     "Assets:Broker:Gamma:FixedTerm:ARS",
+     "Assets:Broker:Gamma:MMARS"
+    ]
+   }
+  },
+  "by_type": {
+   "equity": {
+    "usd": 10773.971717820987,
+    "accounts": [
+     "Assets:Broker:Alpha:ANDES",
+     "Assets:Broker:Alpha:GLBX",
+     "Assets:Broker:Beta:GLBX"
+    ]
+   },
+   "cash": {
+    "usd": 2064.2766839604233,
+    "accounts": [
+     "Assets:Broker:Alpha:Cash:ARS",
+     "Assets:Broker:Beta:Cash:USD",
+     "Assets:Broker:Gamma:Cash:ARS",
+     "Assets:Broker:Gamma:Cash:USD"
+    ]
+   },
+   "fund_usd": {
+    "usd": 4187.552173105275,
+    "accounts": [
+     "Assets:Broker:Alpha:FUSD",
+     "Assets:Broker:Gamma:FUSD"
+    ]
+   },
+   "sovereign": {
+    "usd": 7719.849945219243,
+    "accounts": [
+     "Assets:Broker:Beta:HDB30",
+     "Assets:Broker:Beta:LEVAR",
+     "Assets:Broker:Beta:TXC27"
+    ]
+   },
+   "fund_ars": {
+    "usd": 2229.0627286242416,
+    "accounts": [
+     "Assets:Broker:Gamma:FixedTerm:ARS",
+     "Assets:Broker:Gamma:MMARS"
+    ]
+   }
+  }
+ },
+ "ladder": {
+  "core": {
+   "name": "Core safety",
+   "kind": "target",
+   "current_usd": 3105.89,
+   "target_usd": 3000.0,
+   "gap_usd": 0.0,
+   "pct_filled": 100.0,
+   "suspended": false,
+   "note": "Same-day liquidity in dollars. Funded first."
+  },
+  "reserve": {
+   "name": "Dollar reserve",
+   "kind": "target",
+   "current_usd": 1081.66,
+   "target_usd": 8000.0,
+   "gap_usd": 6918.34,
+   "pct_filled": 13.5,
+   "suspended": false,
+   "note": "Last line before selling investments."
+  },
+  "peso_buffer": {
+   "name": "Peso buffer",
+   "kind": "cap",
+   "current_usd": 2229.06,
+   "target_usd": 2500.0,
+   "gap_usd": 270.94,
+   "pct_filled": 89.2,
+   "suspended": false,
+   "note": "Operating pesos; refill only with spare pesos, never by selling dollars."
+  }
+ }
+}

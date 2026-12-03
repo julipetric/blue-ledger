@@ -1,0 +1,68 @@
+{
+ "commodities": {
+  "GLBX": {
+   "label": "Global index CEDEAR",
+   "color": "#3b82f6"
+  },
+  "ANDES": {
+   "label": "Local equity",
+   "color": "#8b5cf6"
+  },
+  "HDB30": {
+   "label": "Hard-dollar bond",
+   "color": "#f59e0b"
+  },
+  "TXC27": {
+   "label": "CER-linked bond",
+   "color": "#f97316"
+  },
+  "LEVAR": {
+   "label": "Leveraged account",
+   "color": "#ef4444"
+  },
+  "MMARS": {
+   "label": "Peso money market",
+   "color": "#10b981"
+  },
+  "FUSD": {
+   "label": "Dollar fund",
+   "color": "#06b6d4"
+  }
+ },
+ "buckets": {
+  "global_equity": {
+   "label": "Global equity",
+   "type": "equity",
+   "color": "#3b82f6"
+  },
+  "local_equity": {
+   "label": "Local equity",
+   "type": "equity",
+   "color": "#8b5cf6"
+  },
+  "sovereign_credit": {
+   "label": "Sovereign credit",
+   "type": "sovereign",
+   "color": "#f59e0b"
+  },
+  "peso_cushion": {
+   "label": "Peso cushion",
+   "type": "fund_ars",
+   "color": "#10b981"
+  },
+  "usd_ladder": {
+   "label": "USD ladder",
+   "type": "fund_usd",
+   "color": "#06b6d4"
+  },
+  "cash": {
+   "label": "Operating cash",
+   "type": "cash",
+   "color": "#94a3b8"
+  }
+ },
+ "notes": [
+  "The ladder is funded in order: core, then reserve. The peso buffer is operational.",
+  "Milestone ETAs divide the remaining gap by the monthly savings rate; they are estimates."
+ ]
+}
