@@ -1,281 +1,332 @@
 <script>
-	/**
-	 * Allocation tab: three donuts (plan bucket, instrument type, broker) and a drift bar per
-	 * percentage rule. All figures come from the API; labels and colors come from /api/display.
-	 */
+	// Allocation: the share of each plan bucket on one scale, with the plan's rule for the
+	// bucket drawn on it (a cap as a line, a target range as a band), then the split by broker.
+	// Shares and rule states come from the API; this view only draws them. USD bands measure
+	// dollars, not shares, so they are stated in words beside the bar.
 	import { onMount } from 'svelte';
-	import { Chart } from 'svelte-echarts';
-	import { echartInit } from '$lib/charts.js';
-	import { getJson } from '$lib/api.js';
-	import { usd, bucketLabel, typeLabel } from '$lib/format.js';
+	import { getAll } from '$lib/api.js';
+	import { usd, pct, points, longDate, bucketLabel, ruleState } from '$lib/format.js';
+	import Status from '$lib/components/Status.svelte';
 
-	let allocation = $state(null);
-	let holdings = $state(null);
-	let driftData = $state(null);
-	let display = $state(null);
+	let d = $state(null);
 	let error = $state(null);
-	let loading = $state(true);
 
 	onMount(async () => {
 		try {
-			[allocation, holdings, driftData, display] = await Promise.all([
-				getJson('allocation'),
-				getJson('holdings'),
-				getJson('drift'),
-				getJson('display')
-			]);
+			d = await getAll(['allocation', 'holdings', 'drift', 'display']);
 		} catch (e) {
 			error = e.message;
-		} finally {
-			loading = false;
 		}
 	});
 
-	function donut(slices) {
-		return {
-			tooltip: { trigger: 'item', formatter: (p) => `${p.name}: ${usd(p.value)} (${p.percent}%)` },
-			legend: { orient: 'vertical', left: 'left', textStyle: { fontSize: 11 } },
-			series: [
-				{
-					type: 'pie',
-					radius: '70%',
-					center: ['60%', '50%'],
-					data: slices,
-					label: { show: false },
-					emphasis: { label: { show: true, fontSize: 13, fontWeight: 'bold' } }
-				}
-			]
-		};
+	let meta = $derived(d?.allocation._meta);
+
+	let buckets = $derived(
+		Object.entries(d?.allocation ?? {})
+			.filter(([k]) => k !== '_meta')
+			.map(([id, b]) => ({
+				id,
+				...b,
+				label: bucketLabel(d.display, id, b.label),
+				color: d.display.buckets?.[id]?.color,
+				rules: d.drift.filter((r) => r.bucket === id)
+			}))
+			.sort((a, b) => b.pct - a.pct)
+	);
+
+	// Scale end: the largest share or rule bound, plus room, rounded up to 10 points.
+	let scaleMax = $derived.by(() => {
+		const marks = buckets.flatMap((b) => [
+			b.pct,
+			...b.rules.map((r) => r.target_high ?? r.threshold_pct ?? 0)
+		]);
+		return Math.min(100, Math.ceil((Math.max(10, ...marks) * 1.1) / 10) * 10);
+	});
+	let ticks = $derived(Array.from({ length: scaleMax / 10 + 1 }, (_, i) => i * 10));
+
+	const at = (v) => `${(v / scaleMax) * 100}%`;
+
+	let brokers = $derived(
+		Object.entries(d?.holdings.by_broker ?? {})
+			.filter(([, b]) => b.usd > 0)
+			.sort(([, a], [, b]) => b.usd - a.usd)
+	);
+	let brokerTotal = $derived(brokers.reduce((s, [, b]) => s + b.usd, 0));
+
+	function ruleText(r) {
+		if (r.kind === 'max_pct') return `Cap ${pct(r.threshold_pct, 0)}`;
+		if (r.kind === 'pct_range') return `Target ${r.target_low}–${r.target_high}%`;
+		if (r.suspended) return 'Band suspended';
+		return `Keep ${usd(r.floor_usd)}–${usd(r.cap_usd)}`;
 	}
 
-	const round2 = (v) => Math.round(v * 100) / 100;
-
-	let bucketDonutOptions = $derived(
-		allocation
-			? donut(
-					Object.entries(allocation)
-						.filter(([k, v]) => k !== '_meta' && v.usd > 0)
-						.map(([name, v]) => {
-							const color = display?.buckets?.[name]?.color;
-							return {
-								name: bucketLabel(display, name, v.label),
-								value: round2(v.usd),
-								...(color ? { itemStyle: { color } } : {})
-							};
-						})
-				)
-			: {}
-	);
-
-	let typeDonutOptions = $derived(
-		holdings
-			? donut(
-					Object.entries(holdings.by_type)
-						.filter(([, v]) => v.usd > 0)
-						.map(([name, v]) => ({ name: typeLabel(display, name), value: round2(v.usd) }))
-				)
-			: {}
-	);
-
-	let brokerDonutOptions = $derived(
-		holdings
-			? donut(
-					Object.entries(holdings.by_broker)
-						.filter(([, v]) => v.usd > 0)
-						.map(([name, v]) => ({ name, value: round2(v.usd) }))
-				)
-			: {}
-	);
-
-	// Percentage rules (cap or target range) have a drift in points; USD bands are listed below.
-	let pctRules = $derived((driftData ?? []).filter((r) => r.kind !== 'usd_band'));
-	let bandRules = $derived((driftData ?? []).filter((r) => r.kind === 'usd_band'));
-
-	let driftBarOptions = $derived.by(() => {
-		if (pctRules.length === 0) return {};
-		const bars = pctRules.map((r) => ({
-			name: bucketLabel(display, r.bucket, r.rule),
-			drift: r.drift_pct,
-			label: r.label,
-			color: r.state === 'soft' ? '#8faabf' : r.drift_pct > 0 ? '#e74c3c' : '#27ae60'
-		}));
-		return {
-			tooltip: { trigger: 'axis', formatter: (p) => `${p[0].name}: ${p[0].value?.toFixed(1)}% drift` },
-			xAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
-			yAxis: { type: 'category', data: bars.map((b) => b.name) },
-			series: [
-				{
-					type: 'bar',
-					data: bars.map((b) => ({
-						value: Math.round(b.drift * 10) / 10,
-						itemStyle: { color: b.color }
-					})),
-					label: { show: true, position: 'right', formatter: (p) => bars[p.dataIndex].label }
-				}
-			],
-			grid: { left: '15%', right: '30%', containLabel: false }
-		};
-	});
+	function driftText(r) {
+		if (r.kind === 'usd_band' || r.state === 'ok' || r.suspended) return '';
+		return points(r.drift_pct);
+	}
 </script>
 
 <svelte:head>
-	<title>Allocation - Blue Ledger</title>
+	<title>Allocation | Blue Ledger</title>
 </svelte:head>
 
-{#if loading}
-	<p class="status">Loading allocation data...</p>
-{:else if error}
-	<p class="status error">Error: {error}</p>
+{#if error}
+	<Status state="error" message={error} />
+{:else if !d}
+	<Status state="loading" lines={7} />
 {:else}
-	<h2>Allocation</h2>
-
-	{#if allocation?._meta}
-		<p class="meta-caption">
-			Net value: <strong>{usd(allocation._meta.net_total_usd)}</strong>
-			{#if allocation._meta.leverage_usd > 0}
-				(gross: {usd(allocation._meta.gross_total_usd)}, leverage: {usd(allocation._meta.leverage_usd)})
+	<div class="page-head">
+		<h1>Allocation</h1>
+		<p>
+			{usd(meta.net_total_usd)} in MEP dollars on {longDate(meta.valuation_date)}, split by
+			the buckets of the plan.
+			{#if meta.leverage_usd > 0}
+				Gross {usd(meta.gross_total_usd)} less {usd(meta.leverage_usd)} borrowed.
 			{/if}
-			- USDMEP as of {allocation._meta.valuation_date}
 		</p>
-	{/if}
-
-	<div class="donuts-row">
-		<div class="donut-card">
-			<h3>By bucket</h3>
-			<Chart init={echartInit} options={bucketDonutOptions} style="height: 280px" />
-		</div>
-		<div class="donut-card">
-			<h3>By instrument type</h3>
-			<Chart init={echartInit} options={typeDonutOptions} style="height: 280px" />
-		</div>
-		<div class="donut-card">
-			<h3>By broker</h3>
-			<Chart init={echartInit} options={brokerDonutOptions} style="height: 280px" />
-		</div>
 	</div>
 
-	{#if pctRules.length > 0}
-		<h3 class="section-heading">Drift vs targets</h3>
-		<p class="drift-note">
-			Distance to the rule (actual minus cap, or minus the nearest end of the target range).
-			Red bars are above a cap; green bars are under it; blue-grey bars are target ranges, which
-			are informational.
-		</p>
-		<div class="drift-chart">
-			<Chart init={echartInit} options={driftBarOptions} style="height: {60 + pctRules.length * 60}px" />
-		</div>
-	{/if}
+	<section class="section" aria-labelledby="bucket-h">
+		<header>
+			<div>
+				<h2 id="bucket-h">By plan bucket</h2>
+				<p>Share of the net portfolio. A line marks a cap; a shaded band, a target range.</p>
+			</div>
+		</header>
 
-	{#each bandRules as rule (rule.rule)}
-		<p class="band-note">
-			{bucketLabel(display, rule.bucket, rule.rule)}: <strong>{usd(rule.actual_usd)}</strong>
-			{#if rule.suspended}
-				(band suspended)
-			{:else}
-				(floor {usd(rule.floor_usd)}, cap {usd(rule.cap_usd)}) - state:
-				<span class="state-badge state-{rule.state}">{rule.state}</span>
-			{/if}
-		</p>
-	{/each}
+		<div class="scale" role="table" aria-label="Share of each bucket against its plan rule">
+			<div class="axis" aria-hidden="true">
+				{#each ticks as t}
+					<span style="left: {at(t)}">{t}%</span>
+				{/each}
+			</div>
+			{#each buckets as b (b.id)}
+				<div class="bucket" role="row">
+					<div class="who" role="rowheader">
+						<span class="swatch" style="background: {b.color ?? 'var(--accent)'}"></span>
+						<span class="name">{b.label}</span>
+					</div>
+					<div class="figures" role="cell">
+						<strong>{pct(b.pct)}</strong>
+						<span class="muted">{usd(b.usd)}</span>
+					</div>
+					<div class="bar-cell" role="cell">
+						<div class="lane">
+							{#each ticks as t}
+								<span class="grid" style="left: {at(t)}"></span>
+							{/each}
+							<span class="bar" style="width: {at(b.pct)}; background: {b.color ?? 'var(--accent)'}"></span>
+							{#each b.rules as r (r.rule)}
+								{#if r.kind === 'pct_range'}
+									<span
+										class="band"
+										style="left: {at(r.target_low)}; width: {at(r.target_high - r.target_low)}"
+									></span>
+								{:else if r.kind === 'max_pct'}
+									{#if b.pct > r.threshold_pct}
+										<span
+											class="excess"
+											style="left: {at(r.threshold_pct)}; width: {at(b.pct - r.threshold_pct)}"
+										></span>
+									{/if}
+									<span class="cap" style="left: {at(r.threshold_pct)}"></span>
+								{/if}
+							{/each}
+						</div>
+					</div>
+					<div class="rule" role="cell">
+						{#each b.rules as r (r.rule)}
+							{@const s = ruleState(r)}
+							<span>{ruleText(r)}</span>
+							<span class="tag {s.key}">{s.word}{driftText(r) ? `, ${driftText(r)}` : ''}</span>
+						{:else}
+							<span class="muted">No rule</span>
+						{/each}
+					</div>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	<section class="section brokers" aria-labelledby="broker-h">
+		<h2 id="broker-h">By broker</h2>
+		<p class="muted">Every account at each broker, cash included.</p>
+		<table class="ledger">
+			<thead>
+				<tr><th>Broker</th><th class="num">US$</th><th class="num">Share</th><th class="bar-col"><span class="sr-only">Share bar</span></th></tr>
+			</thead>
+			<tbody>
+				{#each brokers as [name, b] (name)}
+					{@const share = (b.usd / brokerTotal) * 100}
+					<tr>
+						<td>{name}</td>
+						<td class="num">{usd(b.usd, '')}</td>
+						<td class="num">{pct(share)}</td>
+						<td class="bar-col"><div class="track"><div class="fill" style="width: {share}%"></div></div></td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</section>
 {/if}
 
 <style>
-	h2 {
-		margin-bottom: 0.5rem;
-		color: #1a1a2e;
+	.scale {
+		display: grid;
+		gap: 0;
 	}
 
-	h3 {
-		margin: 0 0 0.5rem;
-		font-size: 0.95rem;
-		color: #2c3e50;
-		font-weight: 600;
+	.axis {
+		position: relative;
+		height: 1.25rem;
+		margin-left: var(--label-w);
+		font-size: var(--step--1);
+		color: var(--ink-soft);
 	}
 
-	.section-heading {
-		margin-top: 2rem;
-		font-size: 1.05rem;
+	.axis span {
+		position: absolute;
+		transform: translateX(-50%);
 	}
 
-	.status {
-		color: #666;
-		font-style: italic;
+	.bucket {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		grid-template-areas:
+			'who figures'
+			'bar bar'
+			'rule rule';
+		gap: var(--space-2) var(--space-4);
+		padding: var(--space-4) 0;
+		border-bottom: var(--rule-width) solid var(--rule);
 	}
 
-	.status.error {
-		color: #c0392b;
-		font-style: normal;
+	.scale {
+		--label-w: 0px;
 	}
 
-	.meta-caption {
-		font-size: 0.85rem;
-		color: #555;
-		margin-bottom: 1.5rem;
+	@media (min-width: 56rem) {
+		.scale {
+			/* The two label columns plus their gaps, so the axis lines up with the lanes. */
+			--label-w: 24rem;
+		}
+
+		.bucket {
+			grid-template-columns: 13rem 9rem 1fr;
+			grid-template-areas:
+				'who figures bar'
+				'. . rule';
+			column-gap: var(--space-4);
+			align-items: center;
+		}
+
 	}
 
-	.donuts-row {
+	.who {
+		grid-area: who;
 		display: flex;
-		gap: 1.5rem;
-		flex-wrap: wrap;
-		margin-bottom: 1.5rem;
-	}
-
-	.donut-card {
-		flex: 1 1 260px;
-		border: 1px solid #e0e0e0;
-		border-radius: 8px;
-		padding: 1rem;
-		min-width: 260px;
-	}
-
-	.drift-note {
-		font-size: 0.8rem;
-		color: #666;
-		margin-bottom: 0.75rem;
-	}
-
-	.drift-chart {
-		border: 1px solid #e0e0e0;
-		border-radius: 8px;
-		padding: 1rem;
-		margin-bottom: 1rem;
-	}
-
-	.band-note {
-		font-size: 0.9rem;
-		color: #444;
-		padding: 0.75rem 1rem;
-		background: #f8f8f8;
-		border-radius: 6px;
-		border: 1px solid #e0e0e0;
-	}
-
-	.state-badge {
-		display: inline-block;
-		padding: 0.1rem 0.5rem;
-		border-radius: 4px;
+		align-items: center;
+		gap: var(--space-2);
 		font-weight: 600;
-		font-size: 0.8rem;
-		text-transform: uppercase;
 	}
 
-	.state-ok {
-		background: #d4efdf;
-		color: #1e8449;
+	.swatch {
+		width: 0.75rem;
+		height: 0.75rem;
+		border-radius: 2px;
+		flex: none;
 	}
 
-	.state-warn {
-		background: #fdebd0;
-		color: #d35400;
+	.figures {
+		grid-area: figures;
+		display: flex;
+		gap: var(--space-3);
+		align-items: baseline;
+		justify-content: end;
 	}
 
-	.state-alert {
-		background: #fadbd8;
-		color: #c0392b;
+	.bar-cell {
+		grid-area: bar;
 	}
 
-	.state-soft {
-		background: #d6eaf8;
-		color: #1a5276;
+	.lane {
+		position: relative;
+		height: 1.5rem;
+	}
+
+	.grid {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border-left: var(--rule-width) dashed var(--rule);
+	}
+
+	/* Drawn over the bar, translucent, so the bar shows through the target range. */
+	.band {
+		position: absolute;
+		top: -0.25rem;
+		bottom: -0.25rem;
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		border-left: 2px solid var(--accent);
+		border-right: 2px solid var(--accent);
+	}
+
+	/* The part of the share above a cap, hatched in red ink. */
+	.excess {
+		position: absolute;
+		top: 0.3rem;
+		bottom: 0.3rem;
+		background: repeating-linear-gradient(-45deg, var(--red) 0 2px, var(--red-wash) 2px 5px);
+	}
+
+	.bar {
+		position: absolute;
+		left: 0;
+		top: 0.3rem;
+		bottom: 0.3rem;
+		border-radius: 0 2px 2px 0;
+	}
+
+	.cap {
+		position: absolute;
+		top: -0.4rem;
+		bottom: -0.4rem;
+		width: 3px;
+		margin-left: -1px;
+		background: var(--red);
+	}
+
+	.rule {
+		grid-area: rule;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-2) var(--space-3);
+		font-size: var(--step--1);
+	}
+
+	.brokers {
+		max-width: 40rem;
+	}
+
+	.brokers > p {
+		margin: var(--space-1) 0 var(--space-4);
+	}
+
+	.bar-col {
+		width: 40%;
+	}
+
+	.bar-col .track {
+		height: 0.4rem;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 </style>

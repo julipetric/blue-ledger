@@ -10,7 +10,7 @@ from beancount.core import prices
 from beanquery import query
 
 from scripts import config, portfolio
-from scripts.generate_demo import ASSET_ACCOUNTS, BUCKETS, INSTRUMENT_CURRENCY, PARITY, PLAN
+from scripts.generate_demo import ASSET_ACCOUNTS, BUCKETS, INSTRUMENT_CURRENCY, PARITY, PLAN, PRICING
 
 INSTRUMENTS = set(INSTRUMENT_CURRENCY) | set(PARITY)
 
@@ -281,6 +281,12 @@ def test_display_exposes_bucket_labels_and_notes(buckets, plan):
     assert set(display["buckets"]) == set(BUCKETS["buckets"])
     assert set(display["commodities"]) == set(BUCKETS["display"]["commodities"])
     assert display["notes"] == PLAN["notes"]
+
+
+def test_display_names_the_real_lens_base_date(buckets, plan):
+    display = portfolio.compute_display(buckets, plan, portfolio.load_pricing())
+    assert display["lenses"]["real_base_date"] == PRICING["real_lens"]["base_date"]
+    assert portfolio.compute_display(buckets, plan)["lenses"]["real_base_date"] is None
 
 
 def test_demo_benchmark_joins_the_snapshot_log():

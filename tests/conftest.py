@@ -30,10 +30,16 @@ def pytest_configure(config):
         os.environ.pop(var, None)
 
 
+# beancount's loader writes `.<name>.picklecache` beside a ledger it loads (git-ignored). The
+# cache records the absolute paths of the files it was built from, so a copied cache would
+# serve the original ledger's entries, and it is not part of the dataset.
+LOADER_CACHE = "*.picklecache"
+
+
 def hash_tree(root: Path) -> dict[str, str]:
     return {
         path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(root.rglob("*")) if path.is_file()
+        for path in sorted(root.rglob("*")) if path.is_file() and not path.match(LOADER_CACHE)
     }
 
 
@@ -89,8 +95,9 @@ def ledger_copy(tmp_path, monkeypatch):
     The ledger includes ``../prices/<year>.beancount``, so both directories are copied
     side by side. Returns the copy's root.
     """
-    shutil.copytree(engine_config.DEMO_DIR / "ledger", tmp_path / "ledger")
-    shutil.copytree(engine_config.DEMO_DIR / "prices", tmp_path / "prices")
+    skip = shutil.ignore_patterns(LOADER_CACHE)
+    shutil.copytree(engine_config.DEMO_DIR / "ledger", tmp_path / "ledger", ignore=skip)
+    shutil.copytree(engine_config.DEMO_DIR / "prices", tmp_path / "prices", ignore=skip)
     monkeypatch.setenv("LEDGER_FILE", str(tmp_path / "ledger" / "main.beancount"))
     monkeypatch.setenv("YEAR_FILE", str(tmp_path / "ledger" / "2026.beancount"))
     monkeypatch.setenv("VALUATION_DATE", engine_config.DEMO_END)

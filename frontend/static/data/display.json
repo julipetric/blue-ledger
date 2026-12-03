@@ -64,5 +64,8 @@
  "notes": [
   "The ladder is funded in order: core, then reserve. The peso buffer is operational.",
   "Milestone ETAs divide the remaining gap by the monthly savings rate; they are estimates."
- ]
+ ],
+ "lenses": {
+  "real_base_date": "2023-01-01"
+ }
 }

@@ -1,304 +1,163 @@
 <script>
-	/**
-	 * Alerts tab: one card per rule returned by /api/drift, in plan order.
-	 *
-	 * The state badge comes only from the engine's `state` field; the card body is chosen by
-	 * the rule's `kind`:
-	 *   max_pct    a share of the portfolio with a ceiling
-	 *   pct_range  a share with a target range (informational drift, never an alert)
-	 *   usd_band   a USD amount that should stay between a floor and a cap
-	 */
+	// Alerts: every rule of the plan, in plan order, with its state in words and on a scale.
+	// The state comes only from the engine's `state` field; the sentence and the scale are
+	// chosen by the rule's `kind`:
+	//   max_pct    a share of the portfolio with a cap
+	//   pct_range  a share with a target range; drift from it is informational, never an alert
+	//   usd_band   a dollar amount that should stay between a floor and a cap
 	import { onMount } from 'svelte';
-	import { getJson } from '$lib/api.js';
-	import { usd, pct, bucketLabel } from '$lib/format.js';
+	import { getAll } from '$lib/api.js';
+	import { usd, pct, bucketLabel, ruleState } from '$lib/format.js';
+	import RuleScale from '$lib/components/RuleScale.svelte';
+	import Status from '$lib/components/Status.svelte';
 
-	let driftRules = $state(null);
-	let display = $state(null);
+	let d = $state(null);
 	let error = $state(null);
-	let loading = $state(true);
 
 	onMount(async () => {
 		try {
-			[driftRules, display] = await Promise.all([getJson('drift'), getJson('display')]);
+			d = await getAll(['drift', 'display']);
 		} catch (e) {
 			error = e.message;
-		} finally {
-			loading = false;
 		}
 	});
 
-	function badge(rule) {
-		if (rule.suspended) return 'SUSPENDED';
-		return { ok: 'OK', warn: 'LOW', alert: 'ALERT', soft: 'INFO' }[rule.state] ?? rule.state.toUpperCase();
+	let counts = $derived.by(() => {
+		const c = { alert: 0, warn: 0, soft: 0, ok: 0, suspended: 0 };
+		for (const r of d?.drift ?? []) c[ruleState(r).key] = (c[ruleState(r).key] ?? 0) + 1;
+		return c;
+	});
+
+	let summary = $derived.by(() => {
+		const parts = [];
+		const n = (k, one, many) => counts[k] && parts.push(`${counts[k]} ${counts[k] === 1 ? one : many}`);
+		n('alert', 'rule over its cap', 'rules over their caps');
+		n('warn', 'below its floor', 'below their floors');
+		n('soft', 'off its target range', 'off their target ranges');
+		n('ok', 'within limits', 'within limits');
+		n('suspended', 'suspended', 'suspended');
+		return parts.join(', ') + '.';
+	});
+
+	function sentence(r) {
+		const pts = (v) => `${Math.abs(v).toFixed(1)} points`;
+		if (r.kind === 'max_pct') {
+			return r.actual_pct > r.threshold_pct
+				? `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} over its ${pct(r.threshold_pct, 0)} cap.`
+				: `${pct(r.actual_pct)} of the portfolio, ${pts(r.threshold_pct - r.actual_pct)} under its ${pct(r.threshold_pct, 0)} cap.`;
+		}
+		if (r.kind === 'pct_range') {
+			const range = `${r.target_low}–${r.target_high}%`;
+			if (r.drift_pct > 0) return `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} above its ${range} target.`;
+			if (r.drift_pct < 0) return `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} below its ${range} target.`;
+			return `${pct(r.actual_pct)} of the portfolio, inside its ${range} target.`;
+		}
+		if (r.suspended) return `${usd(r.actual_usd)} held. The band does not apply while the rule is suspended.`;
+		const band = `${usd(r.floor_usd)} to ${usd(r.cap_usd)}`;
+		if (r.state === 'warn') return `${usd(r.actual_usd)} held, ${usd(r.floor_usd - r.actual_usd)} short of the ${band} band.`;
+		if (r.state === 'alert') return `${usd(r.actual_usd)} held, ${usd(r.actual_usd - r.cap_usd)} over the ${band} band.`;
+		return `${usd(r.actual_usd)} held, inside the ${band} band.`;
 	}
 
-	function title(rule) {
-		return bucketLabel(display, rule.bucket, rule.rule);
+	function guidance(r) {
+		if (r.kind === 'pct_range') return 'Target ranges steer new contributions; they never raise an alert.';
+		if (r.kind === 'max_pct' && r.state === 'alert') return 'Above a cap, new money goes elsewhere until the share falls back.';
+		if (r.kind === 'usd_band' && r.state === 'warn') return 'Refill the bucket up to the floor.';
+		if (r.kind === 'usd_band' && r.state === 'alert') return 'Move the excess over the cap to another bucket.';
+		return '';
 	}
 </script>
 
 <svelte:head>
-	<title>Alerts - Blue Ledger</title>
+	<title>Alerts | Blue Ledger</title>
 </svelte:head>
 
-<h2>Position alerts</h2>
-<p class="subtitle">
-	State of every rule in the plan. Caps and bands raise alerts when breached; target ranges are
-	informational.
-</p>
-
-{#if loading}
-	<p class="status">Loading alerts...</p>
-{:else if error}
-	<p class="status error">Error: {error}</p>
-{:else if driftRules}
-	<div class="rules-list">
-		{#each driftRules as rule (rule.rule)}
-			<div class="rule-row rule-{rule.state}">
-				<div class="rule-header">
-					<span class="rule-dot dot-{rule.state}"></span>
-					<span class="rule-title">{title(rule)}</span>
-					<span class="state-badge state-{rule.state}">{badge(rule)}</span>
-				</div>
-
-				{#if rule.kind === 'max_pct'}
-					<div class="rule-body">
-						<span class="metric">Actual: <strong>{pct(rule.actual_pct)}</strong></span>
-						<span class="separator">/</span>
-						<span class="threshold">Cap: <strong>{pct(rule.threshold_pct)}</strong></span>
-						{#if rule.state === 'alert'}
-							<span class="breach-note">Above the cap by {pct(rule.drift_pct)}</span>
-						{/if}
-					</div>
-				{:else if rule.kind === 'pct_range'}
-					<div class="rule-body">
-						<span class="metric">Actual: <strong>{pct(rule.actual_pct)}</strong></span>
-						<span class="separator">/</span>
-						<span class="threshold">
-							Target: <strong>{rule.target_low}-{rule.target_high}%</strong>
-						</span>
-						<span class="separator">/</span>
-						<span class="metric drift-note-soft">
-							Drift: <strong>{rule.drift_pct > 0 ? '+' : ''}{pct(rule.drift_pct)}</strong>
-						</span>
-					</div>
-				{:else if rule.kind === 'usd_band'}
-					<div class="rule-body">
-						<span class="metric">Actual: <strong>{usd(rule.actual_usd, 'US$')}</strong></span>
-						<span class="separator">/</span>
-						{#if rule.suspended}
-							<span class="threshold">No band while suspended</span>
-						{:else}
-							<span class="threshold">Floor: <strong>{usd(rule.floor_usd, 'US$')}</strong></span>
-							<span class="separator">/</span>
-							<span class="threshold">Cap: <strong>{usd(rule.cap_usd, 'US$')}</strong></span>
-						{/if}
-					</div>
-					{#if !rule.suspended}
-						<div class="threshold-visual">
-							<div class="tier-bar">
-								<span class="tier low-tier">LOW &lt; {usd(rule.floor_usd, 'US$')}</span>
-								<span class="tier ok-tier">
-									OK {usd(rule.floor_usd, 'US$')} - {usd(rule.cap_usd, 'US$')}
-								</span>
-								<span class="tier high-tier">ALERT &gt; {usd(rule.cap_usd, 'US$')}</span>
-							</div>
-						</div>
-					{/if}
-				{/if}
-			</div>
-		{/each}
+{#if error}
+	<Status state="error" message={error} />
+{:else if !d}
+	<Status state="loading" lines={6} />
+{:else}
+	<div class="page-head">
+		<h1>Alerts</h1>
+		{#if d.drift.length > 0}
+			<p>{d.drift.length} {d.drift.length === 1 ? 'rule' : 'rules'} in the plan: {summary}</p>
+		{/if}
 	</div>
+
+	{#if d.drift.length === 0}
+		<div class="section">
+			<Status state="empty" message="The plan has no rules. Add caps, target ranges or USD bands under `rules` in plan.yaml." />
+		</div>
+	{:else}
+		<ol class="rules">
+			{#each d.drift as r (r.rule)}
+				{@const s = ruleState(r)}
+				<li class="rule {s.key}">
+					<div class="head">
+						<h2>{bucketLabel(d.display, r.bucket, r.rule)}</h2>
+						<span class="tag {s.key}">{s.word}</span>
+					</div>
+					<p class="sentence">{sentence(r)}</p>
+					{#if guidance(r)}
+						<p class="muted small">{guidance(r)}</p>
+					{/if}
+					{#if !r.suspended}
+						<div class="scale-wrap"><RuleScale rule={r} /></div>
+					{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
 {/if}
 
 <style>
-	h2 {
-		margin-bottom: 0.25rem;
-		color: #1a1a2e;
+	.rules {
+		display: grid;
+		gap: 0;
+		margin: var(--space-6) 0 0;
+		padding: 0;
+		list-style: none;
+		max-width: 48rem;
 	}
 
-	.subtitle {
-		color: #666;
-		font-size: 0.85rem;
-		margin-bottom: 1.5rem;
+	.rule {
+		display: grid;
+		gap: var(--space-2);
+		padding: var(--space-5) 0 var(--space-5) var(--space-5);
+		border-top: var(--rule-width) solid var(--rule);
+		border-left: 3px solid var(--rule-strong);
 	}
 
-	.status {
-		color: #666;
-		font-style: italic;
+	.rule:last-child {
+		border-bottom: var(--rule-width) solid var(--rule);
 	}
 
-	.status.error {
-		color: #c0392b;
-		font-style: normal;
+	.rule.alert {
+		border-left-color: var(--red);
 	}
 
-	.rules-list {
+	.rule.warn,
+	.rule.soft {
+		border-left-color: var(--amber);
+	}
+
+	.rule.ok {
+		border-left-color: var(--green);
+	}
+
+	.head {
 		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-
-	.rule-row {
-		border: 1px solid #e0e0e0;
-		border-radius: 8px;
-		overflow: hidden;
-	}
-
-	.rule-alert {
-		border-color: #e74c3c;
-	}
-
-	.rule-warn {
-		border-color: #e67e22;
-	}
-
-	.rule-ok {
-		border-color: #27ae60;
-	}
-
-	.rule-soft {
-		border-color: #2980b9;
-	}
-
-	.rule-header {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.75rem 1rem;
-		background: #f8f8f8;
-		border-bottom: 1px solid #e0e0e0;
-	}
-
-	.rule-alert .rule-header {
-		background: #fadbd8;
-		border-color: #e74c3c;
-	}
-
-	.rule-warn .rule-header {
-		background: #fdebd0;
-		border-color: #e67e22;
-	}
-
-	.rule-ok .rule-header {
-		background: #d4efdf;
-		border-color: #27ae60;
-	}
-
-	.rule-soft .rule-header {
-		background: #d6eaf8;
-		border-color: #2980b9;
-	}
-
-	.rule-dot {
-		width: 0.75rem;
-		height: 0.75rem;
-		border-radius: 50%;
-		flex-shrink: 0;
-	}
-
-	.dot-ok { background: #27ae60; }
-	.dot-warn { background: #e67e22; }
-	.dot-alert { background: #e74c3c; }
-	.dot-soft { background: #2980b9; }
-
-	.rule-title {
-		flex: 1;
-		font-weight: 600;
-		color: #1a1a2e;
-		font-size: 0.95rem;
-	}
-
-	.state-badge {
-		display: inline-block;
-		padding: 0.2rem 0.6rem;
-		border-radius: 4px;
-		font-weight: 700;
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-	}
-
-	.state-ok {
-		background: #27ae60;
-		color: #fff;
-	}
-
-	.state-warn {
-		background: #e67e22;
-		color: #fff;
-	}
-
-	.state-alert {
-		background: #e74c3c;
-		color: #fff;
-	}
-
-	.state-soft {
-		background: #2980b9;
-		color: #fff;
-	}
-
-	.rule-body {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
 		flex-wrap: wrap;
-		padding: 0.75rem 1rem;
+		align-items: baseline;
+		gap: var(--space-2) var(--space-3);
 	}
 
-	.metric, .threshold {
-		font-size: 0.9rem;
-		color: #333;
+	.sentence {
+		font-size: var(--step-0);
 	}
 
-	.separator {
-		color: #aaa;
+	.scale-wrap {
+		max-width: 34rem;
+		margin-top: var(--space-1);
 	}
-
-	.breach-note {
-		font-size: 0.85rem;
-		color: #c0392b;
-		font-weight: 600;
-	}
-
-	.drift-note-soft {
-		color: #1a5276;
-	}
-
-	.threshold-visual {
-		padding: 0 1rem 0.75rem;
-	}
-
-	.tier-bar {
-		display: flex;
-		border-radius: 4px;
-		overflow: hidden;
-		font-size: 0.72rem;
-		font-weight: 600;
-	}
-
-	.tier {
-		padding: 0.3rem 0.6rem;
-		white-space: nowrap;
-	}
-
-	.low-tier {
-		background: #fdebd0;
-		color: #d35400;
-		flex: 1;
-	}
-
-	.ok-tier {
-		background: #d4efdf;
-		color: #1e8449;
-		flex: 2;
-	}
-
-	.high-tier {
-		background: #fadbd8;
-		color: #c0392b;
-		flex: 1;
-	}
-
 </style>

@@ -73,7 +73,7 @@ ROUTES: dict[str, Callable[[], object]] = {
     "milestones": _loaded(_milestones),
     "buffer": _loaded(_buffer),
     "targets": _loaded(_targets),
-    "display": _loaded(lambda e, o, p, b: portfolio.compute_display(b, p)),
+    "display": _loaded(lambda e, o, p, b: portfolio.compute_display(b, p, portfolio.load_pricing())),
     "history": lambda: portfolio.read_snapshot_log(),
     "benchmark": lambda: portfolio.compute_benchmark(),
 }

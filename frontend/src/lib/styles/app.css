@@ -1,0 +1,337 @@
+/*
+ * Design tokens and base styles.
+ *
+ * The look is ink on ruled ledger paper: a cool paper ground, blue fountain-pen ink for text
+ * and the accent, and red ink only for what accounting marks in red (losses, breached limits).
+ * Figures use tabular numerals everywhere so columns of amounts align.
+ *
+ * Themes: `data-theme="light" | "dark"` on <html>, set before first paint by src/app.html
+ * from the stored choice or the system preference. Every colour below is a token; components
+ * and the ECharts themes (src/lib/charts.js) read the same values.
+ */
+
+@import '@fontsource-variable/hanken-grotesk/index.css';
+@import '@fontsource-variable/martian-mono/standard.css';
+
+:root {
+	/* Type: Hanken Grotesk for interface and tables, Martian Mono for board figures. */
+	--font-ui: 'Hanken Grotesk Variable', system-ui, sans-serif;
+	--font-figure: 'Martian Mono Variable', ui-monospace, monospace;
+
+	/* Modular scale, ratio 1.25 on a 16px base. */
+	--step--1: 0.8rem;
+	--step-0: 1rem;
+	--step-1: 1.25rem;
+	--step-2: 1.5625rem;
+	--step-3: 1.953rem;
+	--step-4: 2.441rem;
+
+	/* Spacing on a 4px grid. */
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.5rem;
+	--space-6: 2rem;
+	--space-7: 3rem;
+	--space-8: 4rem;
+
+	--measure: 68ch;
+	--page-width: 72rem;
+	--radius: 3px;
+	--rule-width: 1px;
+}
+
+:root,
+:root[data-theme='light'] {
+	color-scheme: light;
+	--paper: #f2f5f7;
+	--sheet: #fbfcfd;
+	--rule: #d3dee7;
+	--rule-strong: #a9bccc;
+	--ink: #16233f;
+	--ink-soft: #55657f;
+	--accent: #2340a8;
+	--accent-wash: #e3e9fb;
+	--red: #b3261e;
+	--red-wash: #fbe6e3;
+	--green: #2e6e4e;
+	--green-wash: #e1f0e7;
+	--amber: #8f5f00;
+	--amber-wash: #f8edcf;
+	--banner: #f8edcf;
+	--banner-ink: #5c3d00;
+	/* The four-lens board: a dark slate in both themes, like an exchange-house board. */
+	--board: #16233f;
+	--board-ink: #f2f5f7;
+	--board-soft: #a3b3cf;
+	--board-rule: #2e3e63;
+	/* Series colours for charts with no configured colour: inks of distinct hue. */
+	--series: #2340a8, #2e6e4e, #a3591a, #7b3fa0, #1f7a8c, #8a6d00, #b3261e, #55657f;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--paper: #0c1430;
+	--sheet: #121c3d;
+	--rule: #253463;
+	--rule-strong: #3a4c86;
+	--ink: #e4eaf4;
+	--ink-soft: #97a6c4;
+	--accent: #8ea6ff;
+	--accent-wash: #1d2b5c;
+	--red: #ff8a7a;
+	--red-wash: #3a1f2e;
+	--green: #6ccb9c;
+	--green-wash: #163a37;
+	--amber: #e5b754;
+	--amber-wash: #3a3326;
+	--banner: #3a3326;
+	--banner-ink: #f1d79a;
+	--board: #050a1d;
+	--board-ink: #e4eaf4;
+	--board-soft: #8794b4;
+	--board-rule: #1f2b52;
+	--series: #8ea6ff, #6ccb9c, #f0a868, #c79bf0, #6fd0e0, #e5b754, #ff8a7a, #97a6c4;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--font-ui);
+	font-size: 100%;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	line-height: 1.2;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+h1 {
+	font-size: var(--step-3);
+}
+
+h2 {
+	font-size: var(--step-1);
+}
+
+h3 {
+	font-size: var(--step-0);
+}
+
+p {
+	margin: 0;
+	max-width: var(--measure);
+}
+
+a {
+	color: var(--accent);
+	text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: var(--radius);
+}
+
+/* ─── Shared building blocks ───────────────────────────────────────────── */
+
+/* A page section: heading, optional lead sentence, then content. */
+.section {
+	margin-top: var(--space-7);
+}
+
+.section > h2 + p,
+.section > header p {
+	margin-top: var(--space-1);
+	color: var(--ink-soft);
+}
+
+.section > header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
+	gap: var(--space-3);
+	margin-bottom: var(--space-4);
+}
+
+.page-head p {
+	margin-top: var(--space-2);
+	color: var(--ink-soft);
+}
+
+.muted {
+	color: var(--ink-soft);
+}
+
+.small {
+	font-size: var(--step--1);
+}
+
+/* Ruled ledger table: horizontal rules only, figures right-aligned. */
+table.ledger {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+table.ledger th,
+table.ledger td {
+	padding: var(--space-2) var(--space-3);
+	border-bottom: var(--rule-width) solid var(--rule);
+	text-align: left;
+	vertical-align: baseline;
+}
+
+table.ledger th {
+	font-size: var(--step--1);
+	font-weight: 600;
+	color: var(--ink-soft);
+	border-bottom-color: var(--rule-strong);
+}
+
+table.ledger th:first-child,
+table.ledger td:first-child {
+	padding-left: 0;
+}
+
+table.ledger th:last-child,
+table.ledger td:last-child {
+	padding-right: 0;
+}
+
+table.ledger .num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+table.ledger tfoot td {
+	font-weight: 650;
+	border-bottom: 3px double var(--rule-strong);
+}
+
+/* Horizontal scroll for wide tables on narrow screens. */
+.table-scroll {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+/* Amounts: red ink for negatives, green for gains. */
+.neg {
+	color: var(--red);
+}
+
+.pos {
+	color: var(--green);
+}
+
+/* State tags for plan rules; the word carries the meaning, the colour reinforces it. */
+.tag {
+	display: inline-block;
+	padding: 0.05rem 0.5rem;
+	border-radius: 999px;
+	font-size: var(--step--1);
+	font-weight: 600;
+	white-space: nowrap;
+	background: var(--accent-wash);
+	color: var(--accent);
+}
+
+.tag.alert {
+	background: var(--red-wash);
+	color: var(--red);
+}
+
+.tag.warn,
+.tag.soft {
+	background: var(--amber-wash);
+	color: var(--amber);
+}
+
+.tag.ok,
+.tag.done {
+	background: var(--green-wash);
+	color: var(--green);
+}
+
+.tag.suspended {
+	background: transparent;
+	color: var(--ink-soft);
+	box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+/* Segmented control for switching a chart's lens. */
+.segmented {
+	display: inline-flex;
+	border: var(--rule-width) solid var(--rule-strong);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
+.segmented button {
+	font: inherit;
+	font-size: var(--step--1);
+	padding: var(--space-1) var(--space-3);
+	border: 0;
+	background: transparent;
+	color: var(--ink-soft);
+	cursor: pointer;
+}
+
+.segmented button + button {
+	border-left: var(--rule-width) solid var(--rule-strong);
+}
+
+.segmented button[aria-pressed='true'] {
+	background: var(--accent);
+	color: var(--sheet);
+}
+
+.segmented button:focus-visible {
+	outline-offset: -3px;
+}
+
+/* Progress track: a ruled line that fills with ink. */
+.track {
+	position: relative;
+	height: 0.5rem;
+	background: var(--rule);
+	border-radius: 999px;
+	overflow: hidden;
+}
+
+.track > .fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	background: var(--accent);
+	border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
