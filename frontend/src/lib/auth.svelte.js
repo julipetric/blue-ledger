@@ -5,7 +5,9 @@
  * environment, and it is loaded only when accounts exist.
  *
  * `auth` is the session state; `account` is what `GET /api/me` says about the signed-in
- * user. Every `/api/me/*` call goes through `authFetch` / `authJson`, which attach the access
+ * user (its email and the stored, still wrapped, vault key). Passwords never reach this
+ * module: callers pass the auth secret derived in the browser (crypto.js), which is what the
+ * sign-in service stores in place of a password. Every `/api/me/*` call goes through `authFetch` / `authJson`, which attach the access
  * token, refresh it once on a 401 and translate the failures the API documents (401, 422,
  * 429, 503) into messages.
  */
@@ -17,13 +19,16 @@ export const auth = $state({
 	available: false,
 	session: null,
 	/** True once a request was refused and the token could not be refreshed. */
-	expired: false
+	expired: false,
+	/** True while the session comes from a password-recovery link. */
+	recovery: false
 });
 
 export const account = $state({
 	loaded: false,
 	user: null,
-	book: null,
+	/** `{kdf, wrapped_key, book_version, book_bytes}` or null when no vault exists yet. */
+	vault: null,
 	/** True once the API answered 503: signed-in routes are off and the app shows the demo. */
 	unavailable: false
 });
@@ -44,6 +49,14 @@ export class ApiError extends Error {
 let client = null;
 let initPromise = null;
 let accountPromise = null;
+/** @type {Set<(session: any) => void>} */
+const sessionListeners = new Set();
+
+/** Calls `fn(session)` whenever the session changes. Returns the unsubscribe function. */
+export function onSession(fn) {
+	sessionListeners.add(fn);
+	return () => sessionListeners.delete(fn);
+}
 
 /** Whether views and settings come from the person's own book. */
 export function isSignedIn() {
@@ -65,8 +78,10 @@ export function initAuth() {
 			auth.session = data.session;
 			auth.available = true;
 			// The callback only records state; calling the client from inside it would deadlock.
-			client.auth.onAuthStateChange((_event, session) => {
+			client.auth.onAuthStateChange((event, session) => {
 				const before = auth.session?.user?.id;
+				if (event === 'PASSWORD_RECOVERY') auth.recovery = true;
+				if (!session) auth.recovery = false;
 				// A session that replaces an expired one may belong to the same user, but what
 				// was loaded while the token was refused is empty, so it is loaded again.
 				const recovered = !!session && auth.expired;
@@ -76,6 +91,7 @@ export function initAuth() {
 					resetAccount();
 					invalidateViews({ remount: true });
 				}
+				for (const fn of sessionListeners) fn(session);
 			});
 		} catch {
 			// No reachable configuration means no accounts.
@@ -92,7 +108,7 @@ function resetAccount() {
 	accountPromise = null;
 	account.loaded = false;
 	account.user = null;
-	account.book = null;
+	account.vault = null;
 	account.unavailable = false;
 }
 
@@ -104,27 +120,39 @@ function fail(error) {
 	throw new Error(error.message);
 }
 
-export async function signInWithPassword(email, password) {
+/**
+ * Sign in with the auth secret. A refused sign-in is reported with one fixed message whether
+ * the email or the secret is wrong, so the answer does not reveal which emails have accounts.
+ * @param {string} email
+ * @param {string} authSecret
+ */
+export async function signInWithSecret(email, authSecret) {
 	await initAuth();
-	fail((await client.auth.signInWithPassword({ email, password })).error);
+	const { error } = await client.auth.signInWithPassword({ email, password: authSecret });
+	if (error?.code === 'invalid_credentials') throw new Error(WRONG_CREDENTIALS);
+	fail(error);
 }
 
+export const WRONG_CREDENTIALS = 'Email or password is incorrect.';
+
 /** @returns {Promise<{needsConfirmation: boolean}>} */
-export async function signUp(email, password) {
+export async function signUpWithSecret(email, authSecret) {
 	await initAuth();
-	const { data, error } = await client.auth.signUp({ email, password });
+	const { data, error } = await client.auth.signUp({ email, password: authSecret });
 	fail(error);
 	return { needsConfirmation: !data.session };
 }
 
-export async function signInWithOtp(email) {
+/** Sets the signed-in user's sign-in secret. */
+export async function updateSecret(authSecret) {
 	await initAuth();
-	fail((await client.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } })).error);
+	fail((await client.auth.updateUser({ password: authSecret })).error);
 }
 
-export async function signInAnonymously() {
+/** Emails a password-recovery link that opens `/login/reset`. */
+export async function sendRecoveryEmail(email) {
 	await initAuth();
-	fail((await client.auth.signInAnonymously()).error);
+	fail((await client.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/login/reset` })).error);
 }
 
 export async function signOut() {
@@ -198,40 +226,31 @@ export async function authJson(path, { method = 'GET', json } = {}) {
 		invalidateViews({ remount: true });
 		throw new ApiError(503, ['Accounts are unavailable right now. Showing the demo portfolio.']);
 	}
+	if (res.status === 413) throw new ApiError(413, ['That is larger than the server accepts.']);
 	if (res.status === 422) throw new ApiError(422, rejectionMessages(body));
 	throw new ApiError(res.status, [`The request failed (${res.status}).`]);
 }
 
-/** Load `GET /api/me` once per session. Resolves with the account state. */
-export function loadAccount() {
+/**
+ * Load `GET /api/me` once per session; `force` reads it again. Resolves with the account state.
+ * @param {boolean} [force]
+ */
+export function loadAccount(force = false) {
+	if (force) accountPromise = null;
 	accountPromise ??= (async () => {
 		try {
 			const me = await authJson('/api/me');
 			account.user = me.user;
-			account.book = me.book;
+			account.vault = me.vault;
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			// 401 leaves `auth.expired` set and 503 leaves `account.unavailable` set; the
 			// app falls back to the demo either way.
-			account.book = null;
+			account.vault = null;
 		} finally {
 			account.loaded = true;
 		}
 		return account;
 	})();
 	return accountPromise;
-}
-
-/** Create the person's book from a seed. @param {'demo' | 'empty'} seed */
-export async function createBook(seed) {
-	await authJson('/api/me/book', { method: 'POST', json: { seed } });
-	resetAccount();
-	invalidateViews({ remount: true });
-}
-
-/** Delete the person's book together with its settings. */
-export async function deleteBook() {
-	await authJson('/api/me/book', { method: 'DELETE' });
-	resetAccount();
-	invalidateViews({ remount: true });
 }
