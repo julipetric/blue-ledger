@@ -274,7 +274,8 @@ def test_the_settings_view_reports_whether_it_is_writable(client, monkeypatch):
 
 CONFIG_VARS = ("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_ANON_KEY",
                "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY", "DATABASE_URL",
-               "POSTGRES_URL", "REDIS_URL", "KV_URL", "SUPABASE_JWT_SECRET")
+               "POSTGRES_URL", "REDIS_URL", "KV_URL", "SUPABASE_JWT_SECRET", "ANTHROPIC_API_KEY",
+               "CHAT_DAILY_USD_CAP", "CHAT_PRICE_INPUT", "CHAT_PRICE_OUTPUT")
 
 
 @pytest.fixture
@@ -285,7 +286,8 @@ def clean_env(monkeypatch):
 
 
 def test_config_reports_no_auth_without_env(client, clean_env):
-    assert client.get("/api/config").json() == {"supabase_url": None, "supabase_anon_key": None, "auth": False}
+    assert client.get("/api/config").json() == {"supabase_url": None, "supabase_anon_key": None, "auth": False,
+                                                "chat_demo": False}
 
 
 def test_config_reports_auth_with_url_key_and_database(client, clean_env):
@@ -294,7 +296,7 @@ def test_config_reports_auth_with_url_key_and_database(client, clean_env):
     assert client.get("/api/config").json()["auth"] is False
     clean_env.setenv("POSTGRES_URL", "postgres://u@h/db")
     assert client.get("/api/config").json() == {
-        "supabase_url": "https://x.example", "supabase_anon_key": "anon", "auth": True}
+        "supabase_url": "https://x.example", "supabase_anon_key": "anon", "auth": True, "chat_demo": False}
 
 
 def test_environment_fallbacks(clean_env):

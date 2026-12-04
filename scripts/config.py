@@ -29,6 +29,11 @@ process sees the environment as it is when the value is needed.
 | SUPABASE_URL      | NEXT_PUBLIC_SUPABASE_URL, else unset     | Supabase project URL              |
 | SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
 | SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
+| ANTHROPIC_API_KEY | unset                                    | key the demo chat proxy calls the API with |
+| CHAT_MODEL        | claude-opus-5-5                          | model the demo chat proxy uses    |
+| CHAT_DAILY_USD_CAP | unset                                   | USD the proxy may spend per UTC day |
+| CHAT_PRICE_INPUT  | unset                                    | USD per million input tokens of CHAT_MODEL |
+| CHAT_PRICE_OUTPUT | unset                                    | USD per million output tokens of CHAT_MODEL |
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -140,6 +146,41 @@ def supabase_anon_key() -> str | None:
 
 def supabase_jwt_secret() -> str | None:
     return _first_env("SUPABASE_JWT_SECRET")
+
+
+DEFAULT_CHAT_MODEL = "claude-opus-5-5"
+
+
+def anthropic_api_key() -> str | None:
+    return _first_env("ANTHROPIC_API_KEY")
+
+
+def chat_model() -> str:
+    return _first_env("CHAT_MODEL") or DEFAULT_CHAT_MODEL
+
+
+def _positive_decimal(name: str) -> Decimal | None:
+    """The variable as a finite number above zero, or None when it is unset or not one."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        return None
+    return value if value.is_finite() and value > 0 else None
+
+
+def chat_daily_usd_cap() -> Decimal | None:
+    return _positive_decimal("CHAT_DAILY_USD_CAP")
+
+
+def chat_price_input() -> Decimal | None:
+    return _positive_decimal("CHAT_PRICE_INPUT")
+
+
+def chat_price_output() -> Decimal | None:
+    return _positive_decimal("CHAT_PRICE_OUTPUT")
 
 
 _valuation_override: ContextVar[str | None] = ContextVar("valuation_override", default=None)

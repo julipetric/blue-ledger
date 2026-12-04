@@ -5,7 +5,7 @@
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/build",
   "functions": {
-    "api/index.py": { "includeFiles": "{demo,scripts,backend}/**", "maxDuration": 60 }
+    "api/index.py": { "includeFiles": "{demo,scripts,backend,agent}/**", "maxDuration": 300 }
   },
   "headers": [
     {

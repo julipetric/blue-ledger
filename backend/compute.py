@@ -9,7 +9,8 @@ document in Redis for an hour. The data is fixed for a deployment, so the cache 
 the engine identifier (`engine_id`); an install that can rewrite its own plan
 (CONFIG_WRITABLE=1) does not cache. `PUT /api/settings` writes the YAML files and is
 available only on installs that set CONFIG_WRITABLE=1. `GET /api/config` publishes the
-values the browser needs to reach the authentication service.
+values the browser needs to reach the authentication service and whether the demo chat proxy
+(backend/chat.py) is configured (`chat_demo`).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 
-from backend import kv
+from backend import chat_limits, kv
 from scripts import config, lenses, settings, views
 
 log = logging.getLogger(__name__)
@@ -148,4 +149,5 @@ def public_config():
         "supabase_url": url,
         "supabase_anon_key": key,
         "auth": bool(url and key and config.database_url()),
+        "chat_demo": chat_limits.demo_enabled(),
     }

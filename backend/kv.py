@@ -1,4 +1,5 @@
-"""Redis: per-user encrypted settings, the demo's computed-view cache and request rate limits.
+"""Redis: per-user encrypted settings, the demo's computed-view cache, request rate limits and
+the demo chat's counters (backend/chat_limits.py, which fails closed where this module degrades).
 
 Keys:
 
@@ -7,6 +8,9 @@ Keys:
 | `bl:settings:{user_id}`                 | settings ciphertext (opaque text)  | permanent |
 | `bl:views:demo:{engine}:{hash}`         | views of the bundled demo (JSON)   | 1 hour    |
 | `bl:rate:{key}:{epoch_minute}`          | request counter                    | 2 minutes |
+| `bl:chat:rate:min:{address}:{epoch_minute}` | demo chat request counter      | 2 minutes |
+| `bl:chat:rate:day:{address}:{utc_date}` | demo chat request counter          | 2 days    |
+| `bl:chat:spend:{utc_date}`              | demo chat micro-USD reserved or spent | 2 days |
 
 A user's settings are an opaque `v1.` ciphertext the server never interprets. `{hash}` is the
 sha256 of a demo settings document in canonical JSON, so a demo view body is reused only for
