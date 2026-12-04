@@ -33,10 +33,9 @@ test('buildParams sends no thinking, tool_choice or sampling fields', () => {
 
 test('buildParams leaves system and tools out of the body when they are undefined', () => {
 	const params = buildParams({ model: 'claude-opus-5-5', system: undefined, tools: undefined, messages: base.messages });
-	const body = JSON.parse(JSON.stringify(params));
-	assert.ok(!('system' in body));
-	assert.ok(!('tools' in body));
-	assert.deepEqual(body.messages, base.messages);
+	assert.ok(!('system' in params));
+	assert.ok(!('tools' in params));
+	assert.deepEqual(params.messages, base.messages);
 });
 
 test('sender streams text and resolves content and stop_reason of the final message', async () => {
@@ -73,6 +72,35 @@ test('sender streams text and resolves content and stop_reason of the final mess
 	assert.equal(seen.options.signal, controller.signal);
 	assert.deepEqual(seen.params.messages, [{ role: 'user', content: 'hi' }]);
 	assert.equal(seen.params.model, 'claude-opus-5-5');
+});
+
+test('sender drops text deltas that arrive after the abort', async () => {
+	const listeners = {};
+	const client = {
+		beta: {
+			messages: {
+				stream() {
+					const stream = {
+						on(event, fn) {
+							listeners[event] = fn;
+							return stream;
+						},
+						async finalMessage() {
+							listeners.text('before');
+							controller.abort();
+							listeners.text('after');
+							return { content: [], stop_reason: 'end_turn' };
+						},
+					};
+					return stream;
+				},
+			},
+		},
+	};
+	const controller = new AbortController();
+	const chunks = [];
+	await sender(client, { model: 'claude-opus-5-5' })([], { signal: controller.signal, onText: (t) => chunks.push(t) });
+	assert.deepEqual(chunks, ['before']);
 });
 
 test('describeError names the demo limit for 429 and never exposes raw bodies', () => {

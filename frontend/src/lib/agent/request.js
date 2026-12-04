@@ -16,19 +16,19 @@ const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);
  * The body of one streaming request. These models always think, so no `thinking` parameter is
  * sent; they reject forced tool choice and sampling parameters, so none are sent either; the
  * depth of reasoning is set through `output_config.effort`. The fallback beta rides along only
- * for the models that support it. `system` and `tools` may be undefined, which leaves them out
- * of the serialised body (the demo proxy supplies both itself).
- * @param {{model: string, system: string, tools: object[], messages: object[]}} input
+ * for the models that support it. `system` and `tools` are optional: an absent one is not sent
+ * (the demo proxy supplies both itself).
+ * @param {{model: string, system?: string, tools?: object[], messages: object[]}} input
  */
 export function buildParams({ model, system, tools, messages }) {
 	const params = {
 		model,
 		max_tokens: MAX_TOKENS,
-		system,
-		tools,
 		messages,
 		output_config: { effort: 'medium' },
 	};
+	if (system !== undefined) params.system = system;
+	if (tools !== undefined) params.tools = tools;
 	if (FALLBACK_MODELS.has(model)) {
 		params.betas = [FALLBACK_BETA];
 		params.fallbacks = 'default';
@@ -56,12 +56,13 @@ export function demoClient(origin) {
  * given history, hands each text delta to `onText` and resolves the final message's `content`
  * and `stop_reason`. `signal` aborts the request.
  * @param {{beta: {messages: {stream: Function}}}} client
- * @param {{model: string, system: string, tools: object[]}} setup
+ * @param {{model: string, system?: string, tools?: object[]}} setup
  */
 export function sender(client, { model, system, tools }) {
 	return async function send(messages, { signal, onText } = {}) {
 		const stream = client.beta.messages.stream(buildParams({ model, system, tools, messages }), { signal });
-		if (onText) stream.on('text', (delta) => onText(delta));
+		// A delta that arrives after the abort belongs to a request nobody is waiting for.
+		if (onText) stream.on('text', (delta) => signal?.aborted || onText(delta));
 		const message = await stream.finalMessage();
 		return { content: message.content, stop_reason: message.stop_reason };
 	};
