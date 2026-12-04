@@ -28,11 +28,27 @@ and a guest mode that keeps a portfolio in the browser only.
 
 ## Privacy model
 
-```
-password + email ── Argon2id ──┬── HKDF "auth" ── auth secret ──► Supabase Auth (stands in for the password)
-                               └── HKDF "wrap" ── wrapping key ── opens ── user key (AES-256-GCM)
-                                                                              │
-journal, settings ── encrypted in the browser with the user key ──────────────┴──► stored as ciphertext
+```mermaid
+flowchart LR
+    subgraph browser["Browser"]
+        direction LR
+        pw(["password + email"]) -->|"Argon2id<br/>64 MiB, 3 passes"| mk["master key<br/>never stored"]
+        mk -->|"HKDF 'auth'"| auth["auth secret"]
+        mk -->|"HKDF 'wrap'"| wrap["wrapping key"]
+        wrap -->|"unwraps"| uk["user key<br/>AES-256-GCM"]
+        data(["journal and settings"]) --> enc{{"encrypt<br/>AAD = user id + purpose"}}
+        uk --> enc
+    end
+    subgraph server["Server side"]
+        direction TB
+        sa[("Supabase Auth<br/>bcrypt of the auth secret")]
+        pg[("Postgres: wrapped key<br/>and book ciphertext")]
+        rd[("Redis: settings ciphertext")]
+    end
+    auth -->|"sign-in, in place of the password"| sa
+    uk -.->|"stored only wrapped"| pg
+    enc -->|"v1. ciphertext"| pg
+    enc -->|"v1. ciphertext"| rd
 ```
 
 - The password never leaves the browser. Supabase receives a derived secret it cannot turn
@@ -54,14 +70,61 @@ journal, settings ── encrypted in the browser with the user key ────
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    subgraph client["Browser"]
+        direction TB
+        crypto["WebCrypto + Argon2id"]
+        app["SvelteKit app<br/>static, from the Vercel CDN"]
+        worker["Engine worker<br/>Pyodide + beancount + scripts/"]
+        idb[("IndexedDB<br/>guest books only")]
+        crypto <--> app
+        app <-->|"journal in,<br/>views out"| worker
+        app <-.-> idb
+    end
+    subgraph supa_auth["Supabase"]
+        gotrue["Auth<br/>sign-up, sign-in, reset"]
+    end
+    subgraph vercel["Vercel"]
+        api["FastAPI<br/>one Python function"]
+    end
+    subgraph stores["Storage: ciphertext only"]
+        direction TB
+        pg[("Supabase Postgres<br/>vaults: wrapped key + book<br/>RLS, read-only roles")]
+        redis[("Upstash Redis<br/>settings, rate limits")]
+    end
+    app -->|"derived auth secret"| gotrue
+    app -->|"token + ciphertext"| api
+    api -.->|"JWKS"| gotrue
+    api --> pg
+    api --> redis
 ```
-browser ── SvelteKit static app (Vercel CDN)
-   ├── Web Worker: Pyodide + beancount + the engine (scripts/), served from /engine/
-   ├── WebCrypto + Argon2id (hash-wasm)
-   ├──► Supabase Auth: sign-up, sign-in, password reset
-   └──► FastAPI, one Vercel Python function (api/index.py → backend/)
-          ├── Postgres (Supabase): vaults = wrapped key + book ciphertext; row-level security
-          └── Redis (Upstash): settings ciphertext, rate limits, demo view cache
+
+Signing in and opening a book; every arrow that leaves the browser carries a derived secret or
+ciphertext:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant B as Browser
+    participant W as Engine worker
+    participant A as Supabase Auth
+    participant S as API
+    U->>B: email + password
+    B-)W: boot Pyodide and the engine
+    Note over B: Argon2id → master key<br/>HKDF → auth secret, wrapping key
+    B->>A: sign in with the auth secret
+    A-->>B: session token
+    B->>S: GET /api/me
+    S-->>B: KDF parameters, wrapped key
+    Note over B: unwrap the user key
+    B->>S: GET /api/me/book and /api/me/settings
+    S-->>B: ciphertexts
+    Note over B: decrypt with AES-256-GCM
+    B->>W: views(journal, settings)
+    W-->>B: every view, computed locally
+    Note over B,S: A write runs the other way: the engine checks the draft, the browser<br/>encrypts the new book and PUTs it with base_version (409 when stale).
 ```
 
 The API is a ciphertext store with optimistic versioning (`409` on a stale write), size
