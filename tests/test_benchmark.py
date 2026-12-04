@@ -188,3 +188,23 @@ def test_a_book_without_contributions_has_no_series(valued):
 def test_contributions_after_the_valuation_date_are_not_counted(monkeypatch):
     monkeypatch.setenv("VALUATION_DATE", "2024-02-01")
     assert book_series({"benchmark": "cash"}) == [("2024-01-31", 1000.0), ("2024-02-01", 1000.0)]
+
+
+def test_a_books_portfolio_series_equals_a_query_per_sample_day(monkeypatch):
+    # Each sample is the planning-lens total of the entries up to that day, the number
+    # available_lens_totals gives for the same entries and date.
+    from scripts import vault, views
+
+    journal = vault.seed("demo")
+    monkeypatch.setenv("VALUATION_DATE", "2026-11-30")
+    entries, _, options = loader.load_string(journal)
+    data = views.Data(entries=entries, options=options, **{k: v for k, v in vars(views.load()).items()
+                                                          if k not in ("entries", "options", "from_files")})
+    series = portfolio.compute_book_benchmark(entries, options, data.plan, data.cfg)
+    lens = portfolio.planning_lens(data.plan, data.cfg)
+    assert len(series) > 12
+    for row in series:
+        day = date.fromisoformat(row["date"])
+        held = [e for e in entries if e.date <= day]
+        expected = portfolio.available_lens_totals(held, options, (lens,), as_of=row["date"])
+        assert row["portfolio"] == expected[lens], row["date"]

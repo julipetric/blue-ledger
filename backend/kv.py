@@ -1,18 +1,17 @@
-"""Redis: per-user settings, the computed-view cache and request rate limits.
+"""Redis: per-user encrypted settings, the demo's computed-view cache and request rate limits.
 
 Keys:
 
 | key                                     | value                              | lifetime  |
 |-----------------------------------------|------------------------------------|-----------|
-| `bl:settings:{user_id}`                 | settings document (JSON)           | permanent |
-| `bl:views:{user_id}:{version}:{hash}`   | every computed view (JSON)         | 1 hour    |
+| `bl:settings:{user_id}`                 | settings ciphertext (opaque text)  | permanent |
 | `bl:views:demo:{engine}:{hash}`         | views of the bundled demo (JSON)   | 1 hour    |
 | `bl:rate:{key}:{epoch_minute}`          | request counter                    | 2 minutes |
 
-`{hash}` is the sha256 of the settings document in canonical JSON, so a view body is reused
-only for the same book version and the same settings. The demo entries use the user id `demo`
-and an engine identifier (the deployed commit) in place of the book version: the demo is
-fixed per deployment.
+A user's settings are an opaque `v1.` ciphertext the server never interprets. `{hash}` is the
+sha256 of a demo settings document in canonical JSON, so a demo view body is reused only for
+the same engine (the deployed commit) and the same document: the demo is fixed per
+deployment.
 
 The client is created on first use from `REDIS_URL` (or `KV_URL`). With no Redis URL the
 service still runs, for local work: settings live in a dict of this process (lost on
@@ -43,7 +42,7 @@ RATE_TTL = 120
 SOCKET_TIMEOUT = 5
 
 _client: redis.Redis | None = None
-_memory_settings: dict[str, dict] = {}
+_memory_settings: dict[str, str] = {}
 _warned = False
 
 
@@ -72,20 +71,20 @@ def _settings_key(user_id: uuid.UUID | str) -> str:
     return f"bl:settings:{user_id}"
 
 
-def get_settings(user_id) -> dict | None:
+def get_settings(user_id) -> str | None:
+    """The user's settings ciphertext, or None when none is stored."""
     server = client()
     if server is None:
         return _memory_settings.get(str(user_id))
-    raw = server.get(_settings_key(user_id))
-    return json.loads(raw) if raw else None
+    return server.get(_settings_key(user_id)) or None
 
 
-def put_settings(user_id, doc: dict) -> None:
+def put_settings(user_id, ciphertext: str) -> None:
     server = client()
     if server is None:
-        _memory_settings[str(user_id)] = json.loads(json.dumps(doc))
+        _memory_settings[str(user_id)] = ciphertext
     else:
-        server.set(_settings_key(user_id), json.dumps(doc))
+        server.set(_settings_key(user_id), ciphertext)
 
 
 def delete_settings(user_id) -> None:

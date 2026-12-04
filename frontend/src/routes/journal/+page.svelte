@@ -1,14 +1,23 @@
 <script>
-	// Journal: the transactions of the signed-in person's book, newest first, and a panel to
-	// add entries. Entries are beancount text; "Check" validates a draft against the whole book
-	// and "Record" stores it only when it validates, so the book never holds an unbalanced entry.
+	// Journal: the transactions of the open portfolio's book, newest first, and a panel to add
+	// entries. The book is read and written in this browser through the engine. Entries are
+	// beancount text; "Check" validates a draft against the whole book and "Record" stores it
+	// only when it validates, so the book never holds an unbalanced entry.
 	// Funding model: instrument buys and sells settle against Equity:Funding:<Broker>; cash
 	// accounts are used only for FX, funds and dividends.
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { account, auth, authJson, initAuth, isSignedIn, loadAccount } from '$lib/auth.svelte.js';
-	import { loadAccountSettings } from '$lib/settings.svelte.js';
-	import { invalidateViews } from '$lib/revision.svelte.js';
+	import { auth } from '$lib/auth.svelte.js';
+	import {
+		vault,
+		initVault,
+		listTransactions,
+		loadSettings,
+		checkDraft,
+		recordDraft,
+		recompute,
+		BookConflict,
+		messagesOf
+	} from '$lib/vault.svelte.js';
 	import Status from '$lib/components/Status.svelte';
 
 	const PAGE = 50;
@@ -69,12 +78,7 @@
 	let recorded = $state(null);
 	let recordErrors = $state([]);
 
-	async function fetchPage(before) {
-		const params = new URLSearchParams({ limit: String(PAGE) });
-		if (before != null) params.set('before', String(before));
-		if (applied) params.set('account', applied);
-		return authJson(`/api/me/transactions?${params}`);
-	}
+	const fetchPage = (before) => listTransactions({ limit: PAGE, before, account: applied || null });
 
 	async function reload() {
 		loading = true;
@@ -84,7 +88,7 @@
 			items = page.items;
 			next = page.next;
 		} catch (e) {
-			loadError = e.message;
+			loadError = messagesOf(e).join(' ');
 		} finally {
 			loading = false;
 		}
@@ -98,7 +102,7 @@
 			items = [...items, ...page.items];
 			next = page.next;
 		} catch (e) {
-			loadError = e.message;
+			loadError = messagesOf(e).join(' ');
 		} finally {
 			loading = false;
 		}
@@ -115,13 +119,12 @@
 	}
 
 	onMount(async () => {
-		await initAuth();
-		if (isSignedIn()) await loadAccount();
+		await initVault();
 		ready = true;
-		if (!isSignedIn() || !account.book) return;
+		if (!vault.open || !vault.hasBook) return;
 		reload();
 		try {
-			accounts = (await loadAccountSettings()).choices.accounts;
+			accounts = (await loadSettings()).choices.accounts;
 		} catch {
 			// The filter still accepts typed prefixes without the suggestions.
 		}
@@ -145,9 +148,10 @@
 		recorded = null;
 		recordErrors = [];
 		try {
-			check = await authJson('/api/me/transactions/preview', { method: 'POST', json: { text } });
+			const errors = await checkDraft(text);
+			check = { ok: errors.length === 0, errors };
 		} catch (e) {
-			check = { ok: false, errors: e.messages ?? [e.message] };
+			check = { ok: false, errors: messagesOf(e) };
 		} finally {
 			busy = null;
 		}
@@ -159,13 +163,19 @@
 		recorded = null;
 		recordErrors = [];
 		try {
-			const result = await authJson('/api/me/transactions', { method: 'POST', json: { text } });
-			recorded = result.ids?.length ?? 0;
+			await recordDraft(text);
+			recorded = true;
 			text = '';
-			invalidateViews();
+			// The views are recomputed in the background; pages opened meanwhile wait for them.
+			recompute().catch(() => {});
 			await reload();
 		} catch (e) {
-			recordErrors = e.messages ?? [e.message];
+			recordErrors = messagesOf(e);
+			// A conflict means the book was read again: the list shows the other session's entries.
+			if (e instanceof BookConflict) {
+				recompute().catch(() => {});
+				await reload();
+			}
 		} finally {
 			busy = null;
 		}
@@ -188,12 +198,12 @@
 
 {#if !ready}
 	<Status state="loading" lines={5} />
-{:else if !isSignedIn()}
+{:else if !vault.open}
 	<p class="notice section" role="status">
 		The journal belongs to your own portfolio.
-		{#if auth.available}<a href="/login">Sign in</a> to see it.{:else}Accounts are not available on this server.{/if}
+		<a href="/login">{auth.available ? 'Sign in or try it as a guest' : 'Try it as a guest'}</a> to see it.
 	</p>
-{:else if !account.book}
+{:else if !vault.hasBook}
 	<p class="notice section" role="status">Set up your portfolio first, then its journal appears here.</p>
 {:else}
 	<section class="section" aria-labelledby="add-h">
@@ -244,10 +254,8 @@
 					<ul>{#each recordErrors as m}<li>{m}</li>{/each}</ul>
 				</div>
 			{/if}
-			{#if recorded !== null}
-				<p class="notice ok" role="status">
-					Recorded {recorded} {recorded === 1 ? 'entry' : 'entries'}. The pages now show the updated portfolio.
-				</p>
+			{#if recorded}
+				<p class="notice ok" role="status">Recorded. The pages now show the updated portfolio.</p>
 			{/if}
 		</div>
 	</section>

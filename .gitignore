@@ -33,3 +33,7 @@ pending/
 # Supabase CLI local state
 supabase/.branches/
 supabase/.temp/
+
+# Generated engine assets and their download cache
+frontend/static/engine/
+frontend/.engine-cache/

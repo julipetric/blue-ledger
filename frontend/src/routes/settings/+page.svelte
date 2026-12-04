@@ -1,21 +1,16 @@
 <script>
 	// Settings: edits the settings document (scripts/settings.py): currencies, goals, rules,
-	// direction, buckets, benchmark and monthly savings. The server validates every document and
-	// answers with one message per problem; the page shows them as they come.
+	// direction, buckets, benchmark and monthly savings. The document is validated against the
+	// book and every problem is shown as one message.
 	//
-	// Without an account, Apply sends the document to /api/compute and, when it is accepted,
-	// keeps it in this browser so every page shows the recomputed views. With an account, Apply
-	// stores it as the person's settings.
+	// With an open portfolio (an account's or a guest's) the page reads and validates the
+	// document through the engine in this browser, and Apply stores it with the portfolio. With
+	// none, Apply sends the document to /api/compute and, when it is accepted, keeps it in this
+	// browser so every page shows the demo recomputed from it.
 	import { onMount } from 'svelte';
 	import { plainJson } from '$lib/api.js';
-	import { auth, account, initAuth, isSignedIn, loadAccount } from '$lib/auth.svelte.js';
-	import {
-		savedDocument,
-		applyDocument,
-		resetDocument,
-		loadAccountSettings,
-		saveAccountSettings
-	} from '$lib/settings.svelte.js';
+	import { vault, initVault, loadSettings, saveSettings, messagesOf } from '$lib/vault.svelte.js';
+	import { savedDocument, applyDocument, resetDocument } from '$lib/settings.svelte.js';
 	import AccountPicker from '$lib/components/AccountPicker.svelte';
 	import Status from '$lib/components/Status.svelte';
 
@@ -56,11 +51,10 @@
 	async function load() {
 		loadError = null;
 		try {
-			await initAuth();
-			if (isSignedIn()) await loadAccount();
-			own = isSignedIn() && !!account.book;
+			await initVault();
+			own = vault.open && vault.hasBook;
 			if (own) {
-				const loaded = await loadAccountSettings();
+				const loaded = await loadSettings();
 				draft = clone(loaded.settings);
 				choices = loaded.choices;
 			} else {
@@ -69,7 +63,7 @@
 				draft = clone(savedDocument() ?? base.settings);
 			}
 		} catch (e) {
-			loadError = e.message;
+			loadError = messagesOf(e).join(' ');
 		}
 	}
 
@@ -214,7 +208,7 @@
 		const doc = toDocument($state.snapshot(draft));
 		try {
 			if (own) {
-				const saved = await saveAccountSettings(doc);
+				const saved = await saveSettings(doc);
 				draft = clone(saved.settings);
 				choices = saved.choices;
 				applied = true;
@@ -224,7 +218,7 @@
 				else messages = result.messages;
 			}
 		} catch (e) {
-			messages = e.messages ?? [e.message];
+			messages = messagesOf(e);
 		} finally {
 			busy = null;
 		}
@@ -244,19 +238,19 @@
 		messages = [];
 		applied = false;
 		try {
-			const base = await plainJson('settings');
 			if (own) {
-				const saved = await saveAccountSettings(base.settings);
+				const saved = await saveSettings((await loadSettings(null)).settings);
 				draft = clone(saved.settings);
 				choices = saved.choices;
 			} else {
+				const base = await plainJson('settings');
 				resetDocument();
 				draft = clone(base.settings);
 				choices = base.choices;
 			}
 			outcome = 'Demo settings restored.';
 		} catch (e) {
-			messages = e.messages ?? [e.message];
+			messages = messagesOf(e);
 		} finally {
 			busy = null;
 		}
@@ -277,7 +271,7 @@
 		<p>
 			Currencies, goals, rules and buckets that shape every page.
 			{#if own}
-				Applied settings are stored with your portfolio.
+				Applied settings are stored with your portfolio{vault.mode === 'account' ? ', encrypted' : ' in this browser'}.
 			{:else}
 				Applied settings are kept in this browser and the pages are recomputed from them; the demo data does not change.
 			{/if}

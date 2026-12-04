@@ -1,14 +1,14 @@
 /**
  * The settings document: where it is kept and how it reaches the views.
  *
- * Without an account the document lives in `localStorage` and every view is computed from it
- * by `POST /api/compute`; the demo data stays untouched. With an account the document is the
- * person's own, stored by `GET/PUT /api/me/settings`. `settingsState` reports what the
- * compute step found, so the layout can say which numbers are recomputed and why a saved
- * document is not in use.
+ * Without a portfolio the document lives in `localStorage` and every view of the demo is
+ * computed from it by `POST /api/compute`; the demo data stays untouched. A portfolio's own
+ * document is stored with it (vault.svelte.js). `settingsState` reports what the compute step
+ * found, so the layout can say which numbers are recomputed and why a saved document is not
+ * in use.
  */
 
-import { authJson, rejectionMessages } from './auth.svelte.js';
+import { rejectionMessages } from './auth.svelte.js';
 import { invalidateViews } from './revision.svelte.js';
 
 export const STORAGE_KEY = 'blue-ledger-settings';
@@ -111,20 +111,4 @@ export function resetDocument(options = {}) {
 	settingsState.status = 'idle';
 	settingsState.messages = [];
 	invalidateViews(options);
-}
-
-/** @returns {Promise<{settings: any, choices: any}>} */
-export function loadAccountSettings() {
-	return authJson('/api/me/settings');
-}
-
-/**
- * Store `doc` as the person's settings and reload the views.
- * @returns {Promise<{settings: any, choices: any}>}
- * @throws {import('./auth.svelte.js').ApiError} with the validation messages on 422
- */
-export async function saveAccountSettings(doc) {
-	const saved = await authJson('/api/me/settings', { method: 'PUT', json: doc });
-	invalidateViews();
-	return saved;
 }

@@ -1,6 +1,7 @@
 <script>
-	// First visit of a signed-in person who has no book yet: choose how to start one.
-	import { createBook } from '$lib/auth.svelte.js';
+	// An open portfolio with no book yet: choose how to start one. The book is made in this
+	// browser; for an account it is encrypted before it is stored.
+	import { vault, createBook, messagesOf } from '$lib/vault.svelte.js';
 
 	let busy = $state(null);
 	let error = $state(null);
@@ -12,7 +13,7 @@
 		try {
 			await createBook(seed);
 		} catch (e) {
-			error = e.message;
+			error = messagesOf(e).join(' ');
 			busy = null;
 		}
 	}
@@ -21,7 +22,10 @@
 <section class="card" aria-labelledby="onboard-h">
 	<h2 id="onboard-h">Set up your portfolio</h2>
 	<p class="muted">
-		You have no portfolio yet. Begin with the demo portfolio to explore every page with sample
+		{vault.mode === 'guest'
+			? 'Your guest portfolio stays in this browser. Nothing is sent to the server.'
+			: 'Your portfolio is encrypted in this browser before it is stored.'}
+		Begin with the demo portfolio to explore every page with sample
 		holdings you can edit, or start empty and record your own entries in the journal.
 	</p>
 	<div class="actions">

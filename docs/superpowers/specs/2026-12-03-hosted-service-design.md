@@ -1,6 +1,6 @@
 # Hosted service: accounts, stored books and per-user settings
 
-Status: approved (owner delegated the design calls; see "Decisions" for the alternatives)
+Status: superseded by 2026-12-04-zero-knowledge-design.md for signed-in books
 
 ## Intent
 
