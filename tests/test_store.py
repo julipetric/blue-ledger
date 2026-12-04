@@ -288,3 +288,11 @@ def test_connections_never_prepare_statements(db_url):
 
     with store.connect(db_url) as conn:
         assert conn.prepare_threshold is None
+
+
+def test_pooler_urls_drop_parameters_libpq_rejects():
+    from backend import store
+
+    url = "postgres://u:p@aws-0.pooler.supabase.com:6543/postgres?sslmode=require&supa=base-pooler.x&pgbouncer=true"
+    assert store.libpq_url(url) == "postgres://u:p@aws-0.pooler.supabase.com:6543/postgres?sslmode=require"
+    assert store.libpq_url("postgresql://localhost/db") == "postgresql://localhost/db"

@@ -26,6 +26,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import psycopg
 import yaml
@@ -70,6 +71,18 @@ def database_url() -> str | None:
     return url or os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
 
 
+# Query parameters hosting providers append for their own tooling; libpq refuses to connect
+# when a URL carries a parameter it does not know.
+_FOREIGN_URL_PARAMETERS = frozenset({"supa", "pgbouncer"})
+
+
+def libpq_url(url: str) -> str:
+    """`url` without the query parameters libpq rejects."""
+    parts = urlsplit(url)
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in _FOREIGN_URL_PARAMETERS]
+    return urlunsplit(parts._replace(query=urlencode(kept)))
+
+
 def connect(url: str | None = None) -> psycopg.Connection:
     """A connection in autocommit mode; writes group their statements in `conn.transaction()`.
 
@@ -79,7 +92,7 @@ def connect(url: str | None = None) -> psycopg.Connection:
     url = url or database_url()
     if not url:
         raise RuntimeError("no database configured: set DATABASE_URL (or POSTGRES_URL)")
-    return psycopg.connect(url, autocommit=True, prepare_threshold=None)
+    return psycopg.connect(libpq_url(url), autocommit=True, prepare_threshold=None)
 
 
 # --- books ---------------------------------------------------------------------------------
