@@ -12,7 +12,8 @@
 #      KV_URL, REDIS_URL, ...), which scripts/config.py reads.
 #   2. The migrations in supabase/migrations/, applied over the direct (non-pooling)
 #      connection. The pulled environment lives in a temporary file outside the repository
-#      and is deleted on exit.
+#      and is deleted on exit. Running this script is the consent the Supabase CLI asks for
+#      before it changes a hosted database, so the push passes --yes.
 #   3. A production deployment, so the functions start with the new variables.
 #
 # Usage:
@@ -21,8 +22,9 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
+# The Vercel CLI prints its tables on stderr.
 has_resource() {
-    vercel integration list 2>/dev/null | grep -q "$1"
+    vercel integration list 2>&1 | grep -q "^$1 "
 }
 
 add_resource() {
@@ -50,7 +52,7 @@ if [ -z "$db_url" ]; then
     echo "[STOP] POSTGRES_URL_NON_POOLING is not set on the project" >&2
     exit 1
 fi
-npx --yes supabase db push --db-url "$db_url"
+npx --yes supabase db push --remote="$db_url" --yes
 echo "[OK] schema applied"
 
 if [ "${1:-}" != "--no-deploy" ]; then

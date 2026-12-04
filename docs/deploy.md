@@ -26,10 +26,10 @@ Without the database variables the API answers 503 on `/api/me/*`, `/api/config`
    applies `supabase/migrations/` and deploys to production.
 3. In the Supabase dashboard (Authentication):
    - Sign In / Providers: enable **Anonymous sign-ins** (the "Try it as a guest" button).
-     Every guest is a real `auth.users` row, so in production also turn on **CAPTCHA
-     protection** (Authentication > Attack Protection) and keep the sign-in rate limits
-     (Authentication > Rate Limits) at their defaults or lower: without them anyone can
-     create guests, and with them books, without bound.
+     Every guest is a real `auth.users` row, so keep the sign-in rate limits
+     (Authentication > Rate Limits) at their defaults or lower: they bound how fast anyone
+     can create guests, and with them books. Leave CAPTCHA protection off: the web app does
+     not send captcha tokens, so turning it on refuses every sign-in.
    - URL Configuration: set the **Site URL** to the production URL and add it to the
      redirect URLs, so magic links land on the app.
    - Email: keep confirmations on; the built-in mailer is rate limited, so a custom SMTP
