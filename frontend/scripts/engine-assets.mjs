@@ -36,8 +36,7 @@ const CLI_ONLY = new Set([
 	'lens_check',
 	'privacy_guard',
 	'seed_history',
-	'snapshot',
-	'sync_contributions'
+	'snapshot'
 ]);
 /** Files under demo/ that the engine reads, as paths or directory prefixes relative to demo/. */
 const DEMO_FILES = [
