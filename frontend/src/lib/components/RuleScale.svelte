@@ -1,25 +1,26 @@
 <script>
 	// One plan rule on a horizontal scale: the actual value as a marker, the rule's bounds as
-	// zones. A cap shades everything above it; a target range shades the range; a USD band
+	// zones. A cap shades everything above it; a target range shades the range; an amount band
 	// shades below the floor, the band and above the cap. Values come from /api/drift.
-	import { pct, usd } from '$lib/format.js';
+	import { pct, money } from '$lib/format.js';
 
-	let { rule } = $props();
+	// `lens` is the planning lens entry; amount bands are valued in it.
+	let { rule, lens } = $props();
 
 	let model = $derived.by(() => {
 		const r = rule;
-		if (r.kind === 'usd_band') {
-			const max = Math.max(r.cap_usd * 1.3, r.actual_usd * 1.1);
+		if (r.kind === 'amount_band') {
+			const max = Math.max(r.cap * 1.3, r.actual * 1.1);
 			return {
 				max,
-				actual: r.actual_usd,
-				fmt: (v) => usd(v),
+				actual: r.actual,
+				fmt: (v) => money(v, lens),
 				zones: [
-					{ from: 0, to: r.floor_usd, cls: 'low' },
-					{ from: r.floor_usd, to: r.cap_usd, cls: 'in' },
-					{ from: r.cap_usd, to: max, cls: 'high' }
+					{ from: 0, to: r.floor, cls: 'low' },
+					{ from: r.floor, to: r.cap, cls: 'in' },
+					{ from: r.cap, to: max, cls: 'high' }
 				],
-				marks: [r.floor_usd, r.cap_usd]
+				marks: [r.floor, r.cap]
 			};
 		}
 		const bound = r.kind === 'max_pct' ? r.threshold_pct : r.target_high;

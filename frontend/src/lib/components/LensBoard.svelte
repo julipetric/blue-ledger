@@ -1,37 +1,15 @@
 <script>
-	// The portfolio's value in each of the four lenses, set like an exchange-house board.
-	// The order is fixed: the planning lens (MEP dollars) first, then the other dollar, then
-	// pesos nominal and pesos of the real lens's base date.
-	import { usd, ars, monthYear } from '$lib/format.js';
+	// The portfolio's value in each configured lens, set like an exchange-house board. Rows
+	// follow display.lenses, which lists the planning lens first; its row is the lead.
+	import { money } from '$lib/format.js';
 
-	let { totals, realBaseDate = null } = $props();
+	let { totals, lenses } = $props();
 
-	let rows = $derived([
-		{
-			lens: 'USDMEP',
-			name: 'MEP dollars',
-			note: 'Dollars bought with pesos through local bonds; the plan measures in these.',
-			value: usd(totals.USDMEP, 'US$', 2)
-		},
-		{
-			lens: 'USDCCL',
-			name: 'CCL dollars',
-			note: 'Dollars moved abroad through bonds or CEDEARs.',
-			value: usd(totals.USDCCL, 'US$', 2)
-		},
-		{
-			lens: 'ARS',
-			name: 'Pesos',
-			note: 'Nominal pesos at the valuation date.',
-			value: ars(totals.ARS)
-		},
-		{
-			lens: 'ARS_REAL',
-			name: realBaseDate ? `Pesos of ${monthYear(realBaseDate)}` : 'Constant pesos',
-			note: 'Pesos adjusted for inflation with the CER index.',
-			value: ars(totals.ARS_REAL)
-		}
-	]);
+	let rows = $derived(
+		lenses
+			.filter((l) => totals[l.id] != null)
+			.map((l) => ({ lens: l.id, name: l.label, note: l.note, value: money(totals[l.id], l, 2) }))
+	);
 </script>
 
 <dl class="board">

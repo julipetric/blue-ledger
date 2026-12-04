@@ -1,34 +1,34 @@
 [
  {
-  "rule": "local_equity_cap",
+  "rule": "europe_equity_cap",
   "kind": "max_pct",
-  "bucket": "local_equity",
-  "actual_pct": 8.456448909219466,
-  "threshold_pct": 6,
-  "drift_pct": 2.46,
+  "bucket": "european_equity",
+  "actual_pct": 8.672114525038669,
+  "threshold_pct": 8,
+  "drift_pct": 0.67,
   "state": "alert",
-  "label": "Local equity: 8.5% (cap 6%)"
+  "label": "European equity: 8.7% (cap 8%)"
  },
  {
-  "rule": "sovereign_range",
+  "rule": "bonds_range",
   "kind": "pct_range",
-  "bucket": "sovereign_credit",
-  "actual_pct": 28.618839703820218,
+  "bucket": "bonds",
+  "actual_pct": 26.206652360862307,
   "target_low": 15,
   "target_high": 20,
-  "drift_pct": 8.62,
+  "drift_pct": 6.21,
   "state": "soft",
-  "label": "Sovereign credit: 28.6% (target 15-20%)"
+  "label": "Bonds and credit: 26.2% (target 15-20%)"
  },
  {
-  "rule": "peso_cushion_band",
-  "kind": "usd_band",
-  "bucket": "peso_cushion",
-  "actual_usd": 2229.0627286242416,
-  "floor_usd": 1000,
-  "cap_usd": 2500,
+  "rule": "euro_reserve_band",
+  "kind": "amount_band",
+  "bucket": "euro_reserve",
+  "actual": 1714.5933414427338,
+  "floor": 1000,
+  "cap": 5000,
   "suspended": false,
   "state": "ok",
-  "label": "Peso cushion: US$2,229 (band US$1,000-US$2,500)"
+  "label": "Euro reserve: $1,715 (band $1,000-$5,000)"
  }
 ]

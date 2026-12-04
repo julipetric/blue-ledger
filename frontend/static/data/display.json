@@ -1,32 +1,32 @@
 {
  "commodities": {
-  "GLBX": {
-   "label": "Global index CEDEAR",
+  "WRLD": {
+   "label": "World equity fund",
    "color": "#3b82f6"
   },
-  "ANDES": {
-   "label": "Local equity",
+  "EURX": {
+   "label": "European equity fund",
    "color": "#8b5cf6"
   },
-  "HDB30": {
-   "label": "Hard-dollar bond",
+  "GOVB": {
+   "label": "Government bond fund",
    "color": "#f59e0b"
   },
-  "TXC27": {
-   "label": "CER-linked bond",
+  "EUCB": {
+   "label": "Euro corporate bond",
    "color": "#f97316"
   },
-  "LEVAR": {
+  "LEVUSD": {
    "label": "Leveraged account",
    "color": "#ef4444"
   },
-  "MMARS": {
-   "label": "Peso money market",
-   "color": "#10b981"
-  },
-  "FUSD": {
-   "label": "Dollar fund",
+  "MMUSD": {
+   "label": "Dollar money market",
    "color": "#06b6d4"
+  },
+  "MMEUR": {
+   "label": "Euro money market",
+   "color": "#10b981"
   }
  },
  "buckets": {
@@ -35,25 +35,25 @@
    "type": "equity",
    "color": "#3b82f6"
   },
-  "local_equity": {
-   "label": "Local equity",
+  "european_equity": {
+   "label": "European equity",
    "type": "equity",
    "color": "#8b5cf6"
   },
-  "sovereign_credit": {
-   "label": "Sovereign credit",
-   "type": "sovereign",
+  "bonds": {
+   "label": "Bonds and credit",
+   "type": "fixed_income",
    "color": "#f59e0b"
   },
-  "peso_cushion": {
-   "label": "Peso cushion",
-   "type": "fund_ars",
-   "color": "#10b981"
-  },
-  "usd_ladder": {
-   "label": "USD ladder",
-   "type": "fund_usd",
+  "dollar_reserve": {
+   "label": "Dollar reserve",
+   "type": "money_market",
    "color": "#06b6d4"
+  },
+  "euro_reserve": {
+   "label": "Euro reserve",
+   "type": "money_market",
+   "color": "#10b981"
   },
   "cash": {
    "label": "Operating cash",
@@ -62,10 +62,36 @@
   }
  },
  "notes": [
-  "The ladder is funded in order: core, then reserve. The peso buffer is operational.",
-  "Milestone ETAs divide the remaining gap by the monthly savings rate; they are estimates."
+  "Goals are funded in order: the emergency fund, then the home deposit.",
+  "Goal ETAs divide the remaining gap by the monthly savings; they are estimates."
  ],
- "lenses": {
-  "real_base_date": "2023-01-01"
+ "planning": "USD",
+ "lenses": [
+  {
+   "id": "USD",
+   "label": "US dollars",
+   "symbol": "$",
+   "kind": "base",
+   "note": "Nominal dollars at the valuation date."
+  },
+  {
+   "id": "EUR",
+   "label": "Euros",
+   "symbol": "\u20ac",
+   "kind": "rate",
+   "note": "European Central Bank reference rate."
+  },
+  {
+   "id": "USD_REAL",
+   "label": "Dollars of Jan 2023",
+   "symbol": "$",
+   "kind": "real",
+   "note": "Dollars adjusted for US consumer price inflation."
+  }
+ ],
+ "benchmark": {
+  "id": "inflation",
+  "kind": "inflation",
+  "label": "US inflation"
  }
 }

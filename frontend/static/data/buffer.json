@@ -1,9 +1,0 @@
-{
- "status": "OK",
- "actual_usd": 2229.06,
- "floor_usd": 1000,
- "cap_usd": 2500,
- "suspended": false,
- "bucket": "peso_cushion",
- "label": "Peso cushion: US$2,229 - OK (OK: US$1,000-US$2,500)"
-}
