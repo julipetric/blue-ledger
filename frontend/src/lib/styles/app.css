@@ -327,6 +327,136 @@ table.ledger tfoot td {
 	border-radius: 999px;
 }
 
+/* ─── Forms and notices ────────────────────────────────────────────────── */
+
+.field {
+	display: grid;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.field > label,
+.field > .label {
+	font-size: var(--step--1);
+	font-weight: 600;
+	color: var(--ink-soft);
+}
+
+input[type='text'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+select,
+textarea {
+	width: 100%;
+	min-width: 0;
+	padding: var(--space-2) var(--space-3);
+	border: var(--rule-width) solid var(--rule-strong);
+	border-radius: var(--radius);
+	background: var(--sheet);
+	color: var(--ink);
+	font: inherit;
+}
+
+input[type='color'] {
+	width: 3rem;
+	height: 2.25rem;
+	padding: 2px;
+	border: var(--rule-width) solid var(--rule-strong);
+	border-radius: var(--radius);
+	background: var(--sheet);
+}
+
+textarea {
+	font-family: var(--font-figure);
+	font-size: var(--step--1);
+	line-height: 1.6;
+	resize: vertical;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: var(--accent);
+}
+
+/* Buttons: the primary action is solid ink; everything else is outlined. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-4);
+	border: var(--rule-width) solid var(--rule-strong);
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+	border-color: var(--ink-soft);
+}
+
+.btn.primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--sheet);
+}
+
+.btn.danger {
+	border-color: var(--red);
+	color: var(--red);
+}
+
+.btn.small {
+	padding: var(--space-1) var(--space-3);
+	font-size: var(--step--1);
+}
+
+.btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.card {
+	padding: var(--space-5);
+	border: var(--rule-width) solid var(--rule);
+	border-radius: var(--radius);
+	background: var(--sheet);
+}
+
+/* A message in the flow of a page: neutral by default, red for errors, green for success. */
+.notice {
+	padding: var(--space-3) var(--space-4);
+	border-left: 3px solid var(--accent);
+	background: var(--accent-wash);
+}
+
+.notice.alert {
+	border-left-color: var(--red);
+	background: var(--red-wash);
+}
+
+.notice.ok {
+	border-left-color: var(--green);
+	background: var(--green-wash);
+}
+
+.notice ul {
+	margin: var(--space-1) 0 0;
+	padding-left: var(--space-5);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
