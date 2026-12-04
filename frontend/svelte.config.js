@@ -1,5 +1,9 @@
 import adapter from '@sveltejs/adapter-static';
 
+// The local Supabase stack (`npx supabase start`) answers on loopback; only the dev server's
+// policy admits it.
+const LOCAL_AUTH = process.argv.includes('dev') ? ['http://127.0.0.1:54321', 'http://localhost:54321'] : [];
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	compilerOptions: {
@@ -21,7 +25,7 @@ const config = {
 				'default-src': ['self'],
 				'script-src': ['self', 'wasm-unsafe-eval'],
 				'worker-src': ['self'],
-				'connect-src': ['self', 'https://*.supabase.co'],
+				'connect-src': ['self', 'https://*.supabase.co', ...LOCAL_AUTH],
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:'],
 				'font-src': ['self', 'data:'],

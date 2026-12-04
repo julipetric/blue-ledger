@@ -1,5 +1,5 @@
 # Local Supabase stack (`npx supabase start`): Postgres with the migrations in
-# supabase/migrations/ plus Auth with email sign-up and anonymous guests.
+# supabase/migrations/ plus Auth with email sign-up. Guests are local to the browser and have no account.
 project_id = "blue-ledger"
 
 [api]
@@ -14,9 +14,10 @@ major_version = 17
 [auth]
 enabled = true
 site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173"]
+# The password-recovery link opens /login/reset.
+additional_redirect_urls = ["http://localhost:5173", "http://localhost:5173/login/reset"]
 enable_signup = true
-enable_anonymous_sign_ins = true
+enable_anonymous_sign_ins = false
 
 [auth.email]
 enabled = true
