@@ -33,4 +33,9 @@ generalized code.
   moves through `Assets:Broker:<Broker>:Cash:<CCY>` only for FX, funds and dividends.
 - Sells use `{}` FIFO lot selection with an amount-less `Income:Capital-Gains` posting, so
   beancount computes the realized gain.
-- Every journal write goes through the validation gate; nothing else appends to a journal.
+- Every append to a journal goes through a validation gate: `scripts/record.py` for journal
+  files, `scripts/vault.py` (`check_draft`, `append`) for browser books. Whole-book writes
+  (backup import, guest upload) store a book the engine loads behind the same parse-level
+  directive guard before computing anything from it.
+- Signed-in books are zero-knowledge: plaintext, passwords and keys never reach the server.
+  Any feature that would need them server-side is out of scope for accounts.
