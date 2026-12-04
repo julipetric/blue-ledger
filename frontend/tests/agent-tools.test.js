@@ -153,3 +153,66 @@ test('the tool names and views match agent/tools.json', () => {
 	const view = defs.find((d) => d.name === 'get_view').input_schema.properties.view.enum;
 	assert.deepEqual([...VIEWS].sort(), [...view].sort());
 });
+
+test('only an explicit true from confirm records', async () => {
+	for (const answer of ['yes', {}, 1, 'no', undefined]) {
+		const book = fakeBook();
+		const out = await runTool(propose, { book, confirm: async () => answer });
+		assert.equal(book.calls.some((c) => c[0] === 'record'), false, String(answer));
+		assert.equal(out.content, '{"status":"declined"}');
+	}
+});
+
+test('a previewed entry that is not text never reaches the card or the book', async () => {
+	for (const preview of [
+		{ errors: [], entry: undefined },
+		{ errors: [], entry: null },
+		{ errors: [], entry: '' },
+		{ errors: [], entry: 5 },
+		{ entry: 'X' },
+		{ errors: 'bad', entry: 'X' },
+		undefined,
+	]) {
+		const book = fakeBook({ preview });
+		let asked = false;
+		const out = await runTool(propose, { book, confirm: async () => ((asked = true), true) });
+		assert.equal(out.isError, true, JSON.stringify(preview));
+		assert.equal(asked, false);
+		assert.equal(book.calls.some((c) => c[0] === 'record'), false);
+	}
+});
+
+test('a confirm that throws records nothing and reports an error', async () => {
+	const book = fakeBook();
+	const out = await runTool(propose, {
+		book,
+		confirm: async () => {
+			throw new Error('card closed');
+		},
+	});
+	assert.equal(out.isError, true);
+	assert.match(out.content, /card closed/);
+	assert.equal(book.calls.some((c) => c[0] === 'record'), false);
+});
+
+test('a missing confirm records nothing and reports an error', async () => {
+	const book = fakeBook();
+	const out = await runTool(propose, { book });
+	assert.equal(out.isError, true);
+	assert.equal(book.calls.some((c) => c[0] === 'record'), false);
+});
+
+test('preview receives the raw draft text', async () => {
+	const book = fakeBook();
+	await runTool(propose, { book, confirm: async () => false });
+	assert.deepEqual(book.calls[0], ['preview', 'raw draft']);
+});
+
+test('a recorded outcome survives truncation of a huge entry', async () => {
+	const book = fakeBook({ preview: { errors: [], entry: 'E'.repeat(100000) } });
+	const out = await runTool(propose, { book, confirm: async () => true });
+	assert.ok(out.content.length <= MAX_RESULT_CHARS);
+	const parsed = JSON.parse(out.content);
+	assert.equal(parsed.status, 'recorded');
+	assert.equal(parsed.truncated, true);
+});

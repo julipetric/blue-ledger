@@ -84,10 +84,18 @@ const HANDLERS = {
 	list_transactions: (input, { book }) => book.transactions(input),
 	run_query: ({ bql }, { book }) => book.query(bql),
 	async propose_transaction({ draft, summary }, { book, confirm }) {
-		const { errors, entry } = await book.preview(draft);
-		if (errors?.length) throw Object.assign(new Error(errors.join('; ')), { errors });
+		// Without a way to ask the person nothing may be recorded, so the gate runs first.
+		if (typeof confirm !== 'function') throw new Error('No confirmation is available; nothing was recorded.');
+		const { errors, entry } = (await book.preview(draft)) ?? {};
+		if (!Array.isArray(errors)) throw new Error('The validation gate gave no verdict; nothing was recorded.');
+		if (errors.length) throw Object.assign(new Error(errors.join('; ')), { errors });
+		if (typeof entry !== 'string' || entry.trim() === '') {
+			throw new Error('The validation gate returned no entry; nothing was recorded.');
+		}
 		// The text on the card is the text recorded: `record` receives the previewed entry.
-		if (!(await confirm({ entry, summary }))) return { status: 'declined' };
+		// Only an explicit `true` is a yes; any other answer declines.
+		const answer = await confirm({ entry, summary });
+		if (answer !== true) return { status: 'declined' };
 		await book.record(entry);
 		return { status: 'recorded', entry };
 	},
@@ -96,17 +104,19 @@ const HANDLERS = {
 /**
  * Serialises a tool result as JSON text of at most `MAX_RESULT_CHARS`. A longer result is
  * replaced by a JSON object holding a prefix of its text and `"truncated": true`, so the
- * model sees that the data is incomplete.
+ * model sees that the data is incomplete. A `status` string of the result survives the cut:
+ * it says whether an entry was recorded.
  * @param {unknown} value
  * @returns {string}
  */
 function serialise(value) {
 	const text = JSON.stringify(value) ?? 'null';
 	if (text.length <= MAX_RESULT_CHARS) return text;
+	const status = typeof value?.status === 'string' ? { status: value.status.slice(0, 100) } : {};
 	let keep = MAX_RESULT_CHARS;
 	// JSON escaping can lengthen the prefix, so shrink until the wrapper fits.
 	for (;;) {
-		const wrapped = JSON.stringify({ truncated: true, text: text.slice(0, keep) });
+		const wrapped = JSON.stringify({ truncated: true, ...status, text: text.slice(0, keep) });
 		if (wrapped.length <= MAX_RESULT_CHARS) return wrapped;
 		keep -= Math.max(1, wrapped.length - MAX_RESULT_CHARS);
 	}
