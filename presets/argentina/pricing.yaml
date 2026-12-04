@@ -1,0 +1,50 @@
+# Example price sources for the Argentine preset, read by scripts/fetch_prices.py.
+# The tickers and fund names below are placeholders: replace them with the instruments
+# you hold. Copy this file, point PRICING_FILE at the copy, and keep the copy out of
+# public repositories if it names your brokers or holdings.
+#
+# Supported sources (see the scripts/fetch_prices.py docstring for the full contract):
+#   data912      last price from a live panel: arg_cedears, arg_stocks, arg_bonds, ...
+#                  panel, symbol, and currency (default ARS)
+#   cafci        NAV of a fund from the CAFCI feed: category, fund (exact name), currency
+#   coingecko    USD price by CoinGecko id
+#   criptoya     ARS price averaged over exchanges, by coin
+#
+# Each commodity lists its sources in the order they are tried. When every source fails,
+# the last known price is carried forward and a STALE warning is printed.
+
+instruments:
+  # Foreign-equity certificate traded in pesos (CEDEAR panel).
+  ZZCED1:
+    - {source: data912, panel: arg_cedears, symbol: ZZCED1}
+
+  # Local equity traded in pesos.
+  ZZSTK1:
+    - {source: data912, panel: arg_stocks, symbol: ZZSTK1}
+
+  # Hard-dollar sovereign bond, quoted in dollars.
+  ZZBND1:
+    - {source: data912, panel: arg_bonds, symbol: ZZBND1D, currency: USD}
+
+  # CER-linked sovereign bond, quoted in pesos.
+  ZZCER1:
+    - {source: data912, panel: arg_bonds, symbol: ZZCER1}
+
+  # Peso money-market fund; the NAV comes from the CAFCI feed.
+  ZZMMARS:
+    - {source: cafci, category: mercadoDinero, fund: "Example Money Market Fund - Class A"}
+
+  # Dollar fund; the NAV comes from the CAFCI feed, in dollars.
+  ZZFUSD:
+    - {source: cafci, category: mercadoDinero, fund: "Example Dollar Money Market Fund - Class A", currency: USD}
+
+  # Crypto asset with a CoinGecko quote, falling back to an exchange average.
+  ZZCOIN:
+    - {source: coingecko, id: example-coin}
+    - {source: criptoya, coin: examplecoin}
+
+# Leveraged managed account tracked as net capital: one unit is worth one peso of net
+# capital. The value maps the parity commodity to that currency, and the price pipeline
+# writes its direct edges to every lens.
+parity_instruments:
+  ZZLEV: ARS

@@ -1,7 +1,7 @@
 [project]
 name = "blue-ledger"
 version = "0.1.0"
-description = "Beancount-backed investment tracker for the Argentine market, with four currency lenses, a web dashboard and an LLM agent"
+description = "Beancount-backed multi-currency investment tracker with configurable currency lenses, savings goals, a web dashboard and an LLM agent"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

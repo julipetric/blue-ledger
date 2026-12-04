@@ -1,6 +1,6 @@
 # Blue Ledger
 
-Beancount-backed investment tracker for the Argentine market with a web dashboard and an LLM
+Beancount-backed multi-currency investment tracker with a web dashboard and an LLM
 agent. The plan of record is `docs/ROADMAP.md`: work through its phases in order, check each
 phase's acceptance criteria before moving on, and stop only at the checkpoints it lists.
 

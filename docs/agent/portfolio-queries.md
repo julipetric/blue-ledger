@@ -4,14 +4,16 @@ This runbook describes how the agent answers questions about the portfolio, usin
 engine (`scripts/portfolio.py`) through the helper `scripts/ask_portfolio.py`, and ad-hoc
 beanquery for free-form questions.
 
-Covered: allocation by bucket, drift against plan rules, emergency-ladder progress, peso-cushion
-status, savings-milestone ETA, realized P/L by instrument, and value per lens.
+Covered: allocation by bucket, drift against plan rules, savings-goal progress and estimated
+time to each goal, and value per lens. Free-form beanquery covers everything else in the journal,
+such as realized gains by instrument or commissions paid.
 
 **Paths.** `LEDGER_FILE` names the root beancount file; when it is unset the engine reads the
 bundled demo, `demo/ledger/main.beancount`, valued on its last day (2026-11-30). `bean-check`
 and `bean-query` do not know that default, so the commands below use
-`"${LEDGER_FILE:-demo/ledger/main.beancount}"`. The plan and bucket definitions come from
-`PLAN_FILE` and `BUCKETS_FILE` (defaults `demo/plan.yaml` and `demo/buckets.yaml`).
+`"${LEDGER_FILE:-demo/ledger/main.beancount}"`. The plan, bucket definitions, lenses and price
+sources come from `PLAN_FILE`, `BUCKETS_FILE`, `LENSES_FILE` and `PRICING_FILE` (defaults
+`demo/plan.yaml`, `demo/buckets.yaml`, `demo/lenses.yaml` and `demo/pricing.yaml`).
 
 > **READ-ONLY. NEVER WRITES TO THE JOURNAL.**
 > The Q&A path is strictly read-only. The only way to record transactions is
@@ -31,7 +33,7 @@ User question
     |
     +--> Classify the pattern -> query type (section 2)
     |
-    +--> Is it in the reliable scope? (allocation / drift / ladder / milestones / buffer / assess)
+    +--> Is it in the reliable scope? (allocation / drift / goals / assess)
     |       `-> YES -> uv run python scripts/ask_portfolio.py <topic>
     |               |    -> the helper calls compute_* in portfolio.py
     |               `-> ANSWER: JSON with the exact number (same as the dashboard)
@@ -49,17 +51,18 @@ The agent never calls `record.py` in this flow. The ledger is loaded read-only
 
 ## 2. Question classification
 
-Topics accepted by the helper: `allocation | drift | ladder | milestones | buffer | assess`.
+Topics accepted by the helper: `allocation | drift | goals | assess`.
 
 | Question pattern | Type | Engine function | Scope |
 |------------------|------|-----------------|-------|
-| "What % do I hold in sovereign credit?" / "How is the portfolio split?" | Allocation by bucket | `compute_allocation` | reliable |
+| "What % do I hold in the bonds bucket?" / "How is the portfolio split?" | Allocation by bucket | `compute_allocation` | reliable |
 | "How far am I from the plan?" / "Am I within the ranges?" | Drift vs plan rules | `compute_drift` | reliable |
 | "Am I over the cap on a capped bucket?" | Drift: `max_pct` rule | `compute_drift` | reliable |
-| "Is the peso cushion within its band?" / "Is the peso cushion short?" | Peso cushion status | `compute_buffer_status` (topic `buffer`) | reliable |
-| "How is the emergency ladder doing?" / "How much is left for the core tier?" | Emergency ladder | `compute_ladder` | reliable |
-| "How far is the USD ladder from complete?" / "When do I fill the reserve?" | Milestones + ETA | `compute_milestones` | reliable |
+| "Is the euro reserve within its band?" / "Is it short?" | Drift: `amount_band` rule | `compute_drift` | reliable |
+| "How is the home deposit doing?" / "How much is left for the emergency fund?" | Savings goals | `compute_goals` | reliable |
+| "When do I reach the home deposit?" | Goal ETA (an estimate) | `compute_goals` | reliable |
 | "Give me an overall read of the portfolio" | Plan-grounded assessment | all of the above (`assess`) | reliable; see `docs/agent/advisor.md` |
+| "What is the portfolio worth in euros?" | Value per lens | `compute_allocation` / `compute_lens_totals` | reliable for the planning lens; other lenses via free-form beanquery |
 | "When did I buy X?" / "How much did I pay in commissions?" / "What transactions happened this month?" | Free-form journal query | ad-hoc beanquery | best effort |
 
 **Rule:** if a question can be answered with a `compute_*` function, use it. Otherwise fall back
@@ -68,12 +71,11 @@ to free-form beanquery (section 5).
 Per-broker totals are not an engine topic: use free-form beanquery (section 5).
 
 Plan concepts: **buckets** are defined in `buckets.yaml` (which accounts belong to which
-bucket); **drift rules** (`max_pct`, `pct_range`, `usd_band`), the **emergency ladder** tiers
-(`core`, `reserve`, `peso_buffer` in the demo) and the **milestones** (`core_funded`,
-`ladder_complete`) are defined in `plan.yaml`; the **peso cushion** is the ARS-denominated
-liquidity bucket (`peso_cushion`), measured in USD MEP against a floor and a cap. Rule, tier and
-milestone ids are whatever the plan declares; read them from the output rather than assuming
-them.
+bucket). In `plan.yaml`, **rules** have one of three kinds: `max_pct` (a cap on a bucket's share),
+`pct_range` (a target range for a share, directional) and `amount_band` (a floor and a cap on a
+bucket's value). **Goals** are named amounts funded in list order, each counting the accounts
+listed for it. The **planning lens** is the currency the plan is measured in. Rule, bucket and
+goal ids are whatever the plan declares; read them from the output rather than assuming them.
 
 ---
 
@@ -84,22 +86,22 @@ the helper takes only the topic name.
 
 | Type | Slots |
 |------|-------|
-| Allocation, drift, ladder, milestones, buffer, assess | none |
+| Allocation, drift, goals, assess | none |
 | Free-form | the question as valid beanquery SQL |
 
-The ETA is always an **estimate**: it divides the remaining gap by the monthly savings rate
-`savings_rate_usd_mo` from `plan.yaml`. To test another rate, change that key in the plan (with
-the user's confirmation); the helper has no rate option.
+The goal ETA is always an **estimate**: the gaps of the goal and every earlier goal, divided by
+`savings_per_month` from `plan.yaml`. To test another rate, change that key in the plan (with the
+user's confirmation); the helper has no rate option.
 
 ---
 
 ## 4. Copy-paste invocations
 
-The JSON below is real output on the bundled demo (numbers rounded for display; the
-`description` and `label` texts and the per-tier `note` are omitted from some examples). Bucket
-names come from `buckets.yaml` and thresholds from `plan.yaml`.
+The JSON below is real output on the bundled demo (numbers rounded for display; `description`
+and `label` texts are omitted from some examples). Bucket names come from `buckets.yaml` and
+thresholds from `plan.yaml`. Amounts are in the planning lens named in `_meta.lens` or `lens`.
 
-### 4.1 Allocation: "what % do I hold in sovereign credit?"
+### 4.1 Allocation: "what % do I hold in the bonds bucket?"
 
 ```bash
 uv run python scripts/ask_portfolio.py allocation
@@ -109,23 +111,25 @@ uv run python scripts/ask_portfolio.py allocation
 {
   "topic": "allocation",
   "buckets": {
-    "local_equity":     { "label": "Local equity",     "usd": 2281.10, "pct": 8.46 },
-    "cash":             { "label": "Operating cash",   "usd": 2064.28, "pct": 7.65 },
-    "usd_ladder":       { "label": "USD ladder",       "usd": 4187.55, "pct": 15.52 },
-    "global_equity":    { "label": "Global equity",    "usd": 8492.87, "pct": 31.48 },
-    "sovereign_credit": { "label": "Sovereign credit", "usd": 7719.85, "pct": 28.62 },
-    "peso_cushion":     { "label": "Peso cushion",     "usd": 2229.06, "pct": 8.26 }
+    "global_equity":   { "label": "Global equity",       "value": 15223.00, "pct": 30.82 },
+    "dollar_reserve":  { "label": "Dollar reserve",      "value": 14237.32, "pct": 28.82 },
+    "bonds":           { "label": "Bonds and credit",    "value": 12945.72, "pct": 26.21 },
+    "european_equity": { "label": "European equity",     "value": 4283.90,  "pct": 8.67 },
+    "euro_reserve":    { "label": "Euro reserve",        "value": 1714.59,  "pct": 3.47 },
+    "cash":            { "label": "Operating cash",      "value": 994.08,   "pct": 2.01 }
   },
   "_meta": {
-    "net_total_usd": 26974.71,
-    "gross_total_usd": 26974.71,
-    "leverage_usd": 0.0,
+    "lens": "USD",
+    "net_total": 49398.62,
+    "gross_total": 49398.62,
+    "leverage": 0.0,
     "valuation_date": "2026-11-30"
   }
 }
 ```
 
-Answer from `buckets.<bucket>.pct`.
+Answer from `buckets.<bucket>.pct` (share of the net portfolio) or `buckets.<bucket>.value`
+(amount in `_meta.lens`).
 
 ### 4.2 Drift: "am I over a cap?" / "how far am I from the plan?"
 
@@ -137,15 +141,15 @@ uv run python scripts/ask_portfolio.py drift
 {
   "topic": "drift",
   "rules": [
-    { "rule": "local_equity_cap", "kind": "max_pct", "bucket": "local_equity",
-      "actual_pct": 8.46, "threshold_pct": 6, "drift_pct": 2.46, "state": "alert",
-      "label": "Local equity: 8.5% (cap 6%)" },
-    { "rule": "sovereign_range", "kind": "pct_range", "bucket": "sovereign_credit",
-      "actual_pct": 28.62, "target_low": 15, "target_high": 20, "drift_pct": 8.62, "state": "soft",
-      "label": "Sovereign credit: 28.6% (target 15-20%)" },
-    { "rule": "peso_cushion_band", "kind": "usd_band", "bucket": "peso_cushion",
-      "actual_usd": 2229.06, "floor_usd": 1000, "cap_usd": 2500, "suspended": false,
-      "state": "ok", "label": "Peso cushion: US$2,229 (band US$1,000-US$2,500)" }
+    { "rule": "europe_equity_cap", "kind": "max_pct", "bucket": "european_equity",
+      "actual_pct": 8.67, "threshold_pct": 8, "drift_pct": 0.67, "state": "alert",
+      "label": "European equity: 8.7% (cap 8%)" },
+    { "rule": "bonds_range", "kind": "pct_range", "bucket": "bonds",
+      "actual_pct": 26.21, "target_low": 15, "target_high": 20, "drift_pct": 6.21, "state": "soft",
+      "label": "Bonds and credit: 26.2% (target 15-20%)" },
+    { "rule": "euro_reserve_band", "kind": "amount_band", "bucket": "euro_reserve",
+      "actual": 1714.59, "floor": 1000, "cap": 5000, "suspended": false, "state": "ok",
+      "label": "Euro reserve: $1,715 (band $1,000-$5,000)" }
   ]
 }
 ```
@@ -156,89 +160,57 @@ Three rule kinds, each with its own fields and states:
 |--------|--------|--------|
 | `max_pct` | `actual_pct`, `threshold_pct`, `drift_pct` | `ok`, `alert` (above the cap) |
 | `pct_range` | `actual_pct`, `target_low`, `target_high`, `drift_pct` | `ok` (inside the range), `soft` (outside it) |
-| `usd_band` | `actual_usd`, `floor_usd`, `cap_usd`, `suspended` | `ok`, `warn` (below the floor), `alert` (above the cap); always `ok` while `suspended` is `true` |
+| `amount_band` | `actual`, `floor`, `cap`, `suspended` | `ok`, `warn` (below the floor), `alert` (above the cap); always `ok` while `suspended` is `true` |
 
 A `pct_range` rule never reaches `"alert"`: it expresses direction toward a target range, not a
 hard limit. Its `drift_pct` is the distance to the nearest edge of the range (positive above,
 negative below, `0` inside).
 
-### 4.3 Ladder: "how is the emergency ladder doing?"
+An `amount_band` rule reads the bucket's value in the planning lens. `floor` and `cap` are in the
+same lens and carry the lens symbol in `label`.
+
+### 4.3 Goals: "how is the home deposit doing?" / "when do I reach it?"
 
 ```bash
-uv run python scripts/ask_portfolio.py ladder
+uv run python scripts/ask_portfolio.py goals
 ```
 
 ```json
 {
-  "topic": "ladder",
-  "tiers": {
-    "core":        { "name": "Core safety",    "kind": "target", "current_usd": 3105.89, "target_usd": 3000.0,
-                     "gap_usd": 0.0,     "pct_filled": 100.0, "suspended": false },
-    "reserve":     { "name": "Dollar reserve", "kind": "target", "current_usd": 1081.66, "target_usd": 8000.0,
-                     "gap_usd": 6918.34, "pct_filled": 13.5,  "suspended": false },
-    "peso_buffer": { "name": "Peso buffer",    "kind": "cap",    "current_usd": 2229.06, "target_usd": 2500.0,
-                     "gap_usd": 270.94,  "pct_filled": 89.2,  "suspended": false }
-  }
+  "topic": "goals",
+  "lens": "USD",
+  "savings_per_month": 800.0,
+  "goals": [
+    { "id": "emergency", "name": "Emergency fund", "amount": 6000.0, "current": 7395.37,
+      "gap": 0.0, "pct_filled": 100.0, "done": true, "eta_months": null,
+      "accounts": ["Assets:Broker:Gamma:MMUSD"], "note": "Same-day money. Funded first." },
+    { "id": "home", "name": "Home deposit", "amount": 25000.0, "current": 6841.94,
+      "gap": 18158.06, "pct_filled": 27.4, "done": false, "eta_months": 22.7,
+      "accounts": ["Assets:Broker:Alpha:MMUSD", "Assets:Broker:Gamma:FixedTerm:USD"],
+      "note": "Held in money markets and term deposits until it is spent." }
+  ],
+  "note": "Months are estimates from the monthly savings rate, not dates."
 }
 ```
 
-Each tier also carries a `note` string from the plan (omitted above). Tiers are listed in the
-order the plan funds them.
+Goals are listed in plan order, which is also the funding order. `current` is the planning-lens
+value of the goal's accounts; `gap` is `amount` minus `current`, never below zero.
 
-- `kind: "target"` tiers (`core`, `reserve`) have a level to reach, held in dollar instruments.
-- `kind: "cap"` tiers (`peso_buffer`) are operational pesos valued in USD at the MEP lens;
-  `target_usd` is a ceiling, not a goal. When the rule guarding it is suspended, `suspended` is
-  `true` and `gap_usd` is `0.0`: report only the balance.
+> **An estimate, not a date.** `eta_months` is the time until the goal is funded if all savings
+> go to the goals in order, at `savings_per_month`. It is `null` when the goal is `done` or when
+> `savings_per_month` is zero.
 
-### 4.4 Milestones: "how far is the USD ladder from complete?"
+### 4.4 Value per lens: "what is the portfolio worth in euros?"
+
+The engine values every holding in every lens declared in `LENSES_FILE`, and
+`scripts/lens_check.py` prints that table:
 
 ```bash
-uv run python scripts/ask_portfolio.py milestones
+uv run python scripts/lens_check.py
 ```
 
-```json
-{
-  "topic": "milestones",
-  "milestones": {
-    "core_funded":     { "name": "Core funded", "tiers": ["core"], "gap_usd": 0.0,
-                         "eta_months": 0.0, "savings_rate_usd_mo": 450.0,
-                         "is_estimate": true, "done": true },
-    "ladder_complete": { "name": "USD ladder complete", "tiers": ["core", "reserve"], "gap_usd": 6918.34,
-                         "eta_months": 15.4, "savings_rate_usd_mo": 450.0,
-                         "is_estimate": true, "done": false }
-  },
-  "note": "ETAs are estimates from the monthly savings rate, not dates."
-}
-```
-
-> **An estimate, not a date.** `is_estimate` is always `true`. `eta_months` is `null` when the
-> plan's `savings_rate_usd_mo` is zero and the gap is open.
-
-A milestone's `gap_usd` is the sum of the gaps of the tiers it lists; `done` is `true` when that
-gap is zero.
-
-### 4.5 Peso cushion: "is the peso cushion where it should be?"
-
-```bash
-uv run python scripts/ask_portfolio.py buffer
-```
-
-```json
-{
-  "topic": "buffer",
-  "status": "OK",
-  "actual_usd": 2229.06,
-  "floor_usd": 1000,
-  "cap_usd": 2500,
-  "suspended": false,
-  "bucket": "peso_cushion",
-  "label": "Peso cushion: US$2,229 - OK (OK: US$1,000-US$2,500)"
-}
-```
-
-`status` is `SHORT` below the floor, `OK` inside the band (or while the band is suspended) and
-`ALERT` above the cap. It reports the same figure as the cushion's `usd_band` drift rule
-(`ok` = `OK`, `warn` = `SHORT`, `alert` = `ALERT`).
+The helper answers in the planning lens only. For another declared lens, use the free-form query
+in section 5 with `CONVERT(..., 'EUR', <date>)`, or read the dashboard's lens board.
 
 ---
 
@@ -266,8 +238,9 @@ uv run bean-query "${LEDGER_FILE:-demo/ledger/main.beancount}" \
   "SELECT account, SUM(position) WHERE account ~ '^Income:Capital-Gains' GROUP BY account"
 ```
 
-**Limitation:** beanquery answers in each instrument's own currency (ARS or USD). To compare in a
-single lens, prefer `compute_allocation`, which already converts.
+**Limitation:** beanquery answers in each instrument's own currency (USD or EUR, or any other
+currency the ledger uses). To compare in a single lens, prefer `compute_allocation`, which already
+converts.
 
 ---
 
@@ -277,20 +250,17 @@ single lens, prefer `compute_allocation`, which already converts.
 # Allocation by bucket:
 uv run python scripts/ask_portfolio.py allocation
 
-# Drift vs plan rules (caps, target ranges, USD bands):
+# Drift vs plan rules (caps, target ranges, amount bands):
 uv run python scripts/ask_portfolio.py drift
 
-# Emergency ladder tiers:
-uv run python scripts/ask_portfolio.py ladder
-
-# Milestones: USD gap plus estimated ETA:
-uv run python scripts/ask_portfolio.py milestones
-
-# Peso cushion status (SHORT / OK / ALERT):
-uv run python scripts/ask_portfolio.py buffer
+# Savings goals: progress and estimated months:
+uv run python scripts/ask_portfolio.py goals
 
 # Plan-grounded assessment payload (see docs/agent/advisor.md):
 uv run python scripts/ask_portfolio.py assess
+
+# Value in every declared lens, with consistency assertions:
+uv run python scripts/lens_check.py
 
 # Free-form ad-hoc query:
 uv run bean-query "${LEDGER_FILE:-demo/ledger/main.beancount}" "<SQL>"

@@ -62,7 +62,7 @@ Source: the private repo named in `CLAUDE.local.md`. Port **code only**, never d
   - Commodity colors and labels hard-coded in the holdings view → a `display:` section in
     `buckets.yaml`.
   - Free-text notes in the ladder view → `plan.yaml`.
-  - The leveraged managed-account special case (an opaque ARS-parity unit with direct price
+  - The leveraged managed-account special case (an opaque parity unit with direct price
     edges to every lens) → a generic, config-driven "parity instruments" list; the price
     pipeline emits their bridges from config.
   - Comments that describe the owner's positions or people → rewritten as rules about the
@@ -83,16 +83,16 @@ against any ledger given by env vars.
 - `scripts/generate_demo.py --seed 42` writes `demo/`: `ledger/` (accounts + yearly journals),
   `prices/`, `plan.yaml`, `buckets.yaml`, `snapshots/portfolio_log.jsonl`, FX and
   contributions CSVs. Output is committed.
-- Range 2023-01-01 → 2026-11-30. Three generic brokers. Instrument classes: hard-dollar
-  sovereign bond, CER-linked bond, local equity, foreign-equity CEDEAR, ARS money-market fund,
-  USD fund, fixed-term deposit, one leveraged parity instrument.
-- Prices by seeded random walk per instrument; MEP and CCL follow an ARS devaluation trend with
-  a realistic gap between them; CER tracks a synthetic inflation path; the informal-dollar
-  series is synthetic too.
+- Range 2023-01-01 → 2026-11-30. Three generic brokers. Instrument classes: hard-currency
+  sovereign bond, inflation-linked bond, local equity, foreign equity, local-currency
+  money-market fund, dollar fund, fixed-term deposit, one leveraged parity instrument.
+- Prices by seeded random walk per instrument; the exchange-rate lenses follow a trend with a
+  realistic gap between them; the inflation index tracks a synthetic path; the cash benchmark's
+  rate history is synthetic too.
 - Activity covers all 8 transaction types (buy, FIFO sell with auto capital gain, transfer,
   fund subscription, redemption, FX conversion, dividend, yield accrual) and monthly
   contributions.
-- The plan has targets that produce at least one drift breach and one ladder milestone in
+- The plan has targets that produce at least one drift breach and one savings goal in
   progress, so every view has something to show.
 
 **Done when:** generation is byte-for-byte reproducible; `bean-check demo/ledger/main.beancount`
@@ -153,7 +153,7 @@ this engine as a dependency) changes real books: propose the exact diff and wait
 
 ## Phase 7 — Agent tool layer and MCP server
 
-- `agent/tools.py`: `get_snapshot`, `query` (allocation / drift / ladder / milestones /
+- `agent/tools.py`: `get_snapshot`, `query` (allocation / drift / goals /
   assess), `preview_transaction` (validate a draft, return the entry and any loader errors),
   `record_transaction` (validate again and persist).
 - Storage backends behind one interface: `LocalStore` (files), `GitHubStore` (reads via the
@@ -180,7 +180,7 @@ the owner sets the key, the demo model and the spend cap.
 
 ## Phase 9 — Portfolio polish
 
-- English README: what it is, architecture diagram, the four lenses, the validation gate,
+- English README: what it is, architecture diagram, the currency lenses, the validation gate,
   screenshots, a GIF of a trade recorded through the chat, live demo link, self-hosting guide.
 
 ---
