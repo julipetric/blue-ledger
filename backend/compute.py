@@ -37,7 +37,7 @@ async def _read_document(request: Request):
             raise HTTPException(status_code=413, detail=["the document is larger than 64 KiB"])
     try:
         return json.loads(body)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise HTTPException(status_code=422, detail=["the body is not valid JSON"]) from exc
 
 

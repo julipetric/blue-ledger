@@ -312,3 +312,77 @@ def test_environment_fallbacks(clean_env):
     assert config.supabase_anon_key() == "b"
     clean_env.setenv("SUPABASE_ANON_KEY", "a")
     assert config.supabase_anon_key() == "a"
+
+
+# ─── Malformed documents ──────────────────────────────────────────────────────
+
+SUBSTITUTES = ([], {}, None, "x", -1, 10**400, True)
+
+
+def _paths(node, prefix=()):
+    """Every path into a JSON value, containers and leaves alike."""
+    yield prefix
+    if isinstance(node, dict):
+        for key, child in node.items():
+            yield from _paths(child, (*prefix, key))
+    elif isinstance(node, list):
+        for index, child in enumerate(node):
+            yield from _paths(child, (*prefix, index))
+
+
+def _substituted(document, path, value):
+    if not path:
+        return value
+    result = copy.deepcopy(document)
+    parent = result
+    for step in path[:-1]:
+        parent = parent[step]
+    parent[path[-1]] = value
+    return result
+
+
+def test_no_wrong_json_type_escapes_validation_as_another_exception(demo_data, accounts, doc):
+    checked = 0
+    for path in _paths(doc):
+        for value in SUBSTITUTES:
+            candidate = _substituted(doc, path, value)
+            try:
+                settings.validate_document(candidate, demo_data.cfg, accounts)
+            except settings.SettingsError:
+                pass
+            checked += 1
+    assert checked > 500
+
+
+@pytest.mark.parametrize("patch", [
+    {"benchmark": []},
+    {"benchmark": {}},
+    {"planning_lens": []},
+    {"rules": [{"id": "r", "kind": "max_pct", "bucket": [], "cap_pct": 10}]},
+    {"rules": [{"id": "r", "kind": [], "bucket": "core"}]},
+    {"targets": {"core": {"phase": "grow", "after_goal": []}}},
+    {"targets": {"core": {"phase": "grow", "rule": {}}}},
+    {"targets": {"core": {"phase": []}}},
+    {"savings_per_month": 10**400},
+    {"lenses": [[]]},
+])
+def test_unhashable_and_huge_values_are_rejected_with_messages(demo_data, accounts, doc, patch):
+    assert rejected({**doc, **patch}, demo_data, accounts)
+
+
+@pytest.mark.parametrize("patch", [
+    {"benchmark": []},
+    {"rules": [{"id": "r", "kind": [], "bucket": "core"}]},
+    {"targets": {"core": {"phase": "grow", "after_goal": []}}},
+    {"savings_per_month": 10**400},
+])
+def test_compute_answers_422_for_malformed_values(client, doc, patch):
+    response = client.post("/api/compute", json={**doc, **patch})
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], list) and response.json()["detail"]
+
+
+def test_deeply_nested_json_is_422(client):
+    body = b"[" * 30000
+    response = client.post("/api/compute", content=body, headers={"content-type": "application/json"})
+    assert response.status_code == 422
