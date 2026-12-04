@@ -10,13 +10,14 @@ commentary, and **never issues buy or sell signals**.
 > `docs/agent/conversational-entry.md`.
 
 **Relation to the query runbook:** `docs/agent/portfolio-queries.md` covers factual questions
-("how much do I hold in sovereign credit?"). This runbook covers *interpreting* those numbers against
+("how much do I hold in the bonds bucket?"). This runbook covers *interpreting* those numbers against
 the plan and giving non-directive advisory commentary.
 
 **Paths.** `LEDGER_FILE` names the root beancount file; when it is unset the engine reads the
-bundled demo, `demo/ledger/main.beancount`, valued on its last day (2026-11-30). The plan and
-buckets come from `PLAN_FILE` and `BUCKETS_FILE` (defaults `demo/plan.yaml` and
-`demo/buckets.yaml`). `bean-check` does not know the default, so the command in section 7 uses
+bundled demo, `demo/ledger/main.beancount`, valued on its last day (2026-11-30). The plan, buckets,
+lenses and price sources come from `PLAN_FILE`, `BUCKETS_FILE`, `LENSES_FILE` and `PRICING_FILE`
+(defaults `demo/plan.yaml`, `demo/buckets.yaml`, `demo/lenses.yaml` and `demo/pricing.yaml`).
+`bean-check` does not know the default, so the command in section 7 uses
 `"${LEDGER_FILE:-demo/ledger/main.beancount}"`.
 
 ---
@@ -26,18 +27,25 @@ buckets come from `PLAN_FILE` and `BUCKETS_FILE` (defaults `demo/plan.yaml` and
 The agent works in two complementary modes:
 
 - **Plan-grounded mode.** Interprets the distance between the current state and the user's plan.
-  It does not recompute anything: it consumes the outputs of `compute_allocation`,
-  `compute_drift`, `compute_ladder` and `compute_milestones` as they are (the `buffer` topic
-  adds `compute_buffer_status` for the peso cushion on its own). It does no arithmetic
-  of its own.
+  It does not recompute anything: it consumes the outputs of `compute_allocation`, `compute_drift`
+  and `compute_goals` as they are (the `assess` topic runs all three). It does no arithmetic of its
+  own.
 - **Exploratory mode.** Brainstorming about strategy, asset classes or instruments that could
   feed future plan changes. The current portfolio is a contextual anchor, not a boundary for the
   conversation.
 
+**Terms used below.**
+- *Planning lens*: the currency the plan is measured in (`plan.yaml` `planning_lens`). Every amount in
+  the payload is in this lens, and `allocation_meta.lens` names it. The demo uses USD.
+- *Rule*: an entry in `plan.yaml` `rules`. Its kind is `max_pct` (a cap), `pct_range` (a target
+  range, directional) or `amount_band` (a floor and a cap on a money amount).
+- *Goal*: an entry in `plan.yaml` `goals`. Goals are funded in list order and each one counts the
+  planning-lens value of its accounts.
+
 **In scope:**
-- Drift against the plan's rules (capped buckets, target-range buckets, the peso cushion band).
-- Emergency-ladder progress (every tier in the plan) and milestone ETAs.
-- Concise bullets, reported in the USD MEP lens.
+- Drift against the plan's rules (capped buckets, target-range buckets, amount bands).
+- Savings-goal progress (every goal in the plan) and the estimated months to each open goal.
+- Concise bullets, reported in the planning lens.
 - Soft "consider..." commentary when something drifts.
 - Discussion of ideas, asset classes and investment concepts, always framed as inputs that could
   feed a change to `plan.yaml`, never as directives.
@@ -68,7 +76,7 @@ The agent enters plan-grounded mode when the user says things like:
 | "review the portfolio" | General assessment |
 
 **Rule:** if the phrase asks for a global interpretation of the portfolio (not a single factual
-question such as "how much do I hold in sovereign credit?"), enter plan-grounded mode. For single
+question such as "how much do I hold in the bonds bucket?"), enter plan-grounded mode. For single
 factual questions, use `docs/agent/portfolio-queries.md`.
 
 ### Exploratory mode
@@ -99,19 +107,17 @@ uv run python scripts/ask_portfolio.py assess
     +--> portfolio.load_data()                           [read-only, in-process]
     |       |- loader.load_file($LEDGER_FILE)             beancount (demo/ledger/main.beancount if unset)
     |       |- yaml.safe_load(PLAN_FILE)                  plan.yaml
-    |       `- yaml.safe_load(BUCKETS_FILE)               buckets.yaml
+    |       |- yaml.safe_load(BUCKETS_FILE)               buckets.yaml
+    |       `- lenses.load()                              LENSES_FILE
     |
-    +--> compute_allocation(entries, options, plan, buckets)
-    |       -> {bucket -> {usd, pct, label}}, plus _meta
+    +--> compute_allocation(entries, options, plan, buckets, cfg)
+    |       -> {bucket -> {value, pct, label}}, plus _meta (lens, valuation_date, net_total, gross_total, leverage)
     |
-    +--> compute_drift(allocation, plan)
-    |       -> one entry per plan rule: max_pct / pct_range / usd_band
+    +--> compute_drift(allocation, plan, cfg)
+    |       -> one entry per plan rule: max_pct / pct_range / amount_band
     |
-    +--> compute_ladder(entries, options, plan)
-    |       -> {tier_id -> current / target / gap / pct_filled / kind / suspended}
-    |
-    `--> compute_milestones(ladder, plan)
-            -> {milestone_id -> gap_usd + eta_months (estimate) + done}
+    `--> compute_goals(entries, options, plan, cfg)
+            -> {lens, savings_per_month, goals: [{id, current, gap, pct_filled, done, eta_months, ...}]}
                 |
                 v
         JSON payload (stdout)
@@ -123,11 +129,17 @@ uv run python scripts/ask_portfolio.py assess
         The user decides; if they want to trade -> docs/agent/conversational-entry.md
 ```
 
-The payload keys are `topic`, `description`, `allocation`, `allocation_meta`, `drift_rules`,
-`ladder` and `milestones`. Rule ids, tier ids and milestone ids come from `plan.yaml`; the demo
-uses rules `local_equity_cap`, `sovereign_range` and `peso_cushion_band`, tiers `core`,
-`reserve` and `peso_buffer`, and milestones `core_funded` and `ladder_complete`. Read the ids
-from the payload instead of assuming them.
+The payload keys of `assess` are `topic`, `description`, `allocation`, `allocation_meta`,
+`drift_rules` and `goals`. Bucket names, rule ids and goal ids come from the configuration files;
+the demo uses buckets `global_equity`, `european_equity`, `bonds`, `dollar_reserve`,
+`euro_reserve` and `cash`, rules `europe_equity_cap`, `bonds_range` and `euro_reserve_band`, and
+goals `emergency` and `home`. Read the ids from the payload instead of assuming them.
+
+The `targets` section of `plan.yaml` (phase, notes) is not part of the payload. Read it from
+`plan.yaml` when a narration cites a target note.
+
+The other topics answer narrower questions with the same engine: `allocation`, `drift` and
+`goals`. Their output is described in `docs/agent/portfolio-queries.md`.
 
 ---
 
@@ -138,15 +150,15 @@ from the payload instead of assuming them.
 Always narrate in this order:
 
 1. **Hard breach**: `state: "alert"` on a `max_pct` rule (a capped bucket exceeds its cap).
-2. **Peso cushion out of band**: on the `usd_band` rule, `state: "warn"` (below `floor_usd`,
-   underfunded) or `state: "alert"` (above `cap_usd`, overfunded).
+2. **Amount band out of range**: on an `amount_band` rule, `state: "warn"` (below `floor`,
+   underfunded) or `state: "alert"` (above `cap`, overfunded).
 3. **Notable soft drift**: `state: "soft"` on a `pct_range` rule with `drift_pct` beyond roughly
-   3 percentage points in either direction (for example a sovereign bucket at 28.6% against a
+   3 percentage points in either direction (for example a bonds bucket at 26.2% against a
    15-20% target).
-4. **Ladder**: progress through the tiers and the milestone ETAs.
+4. **Goals**: progress through each goal and the estimated months to the open ones.
 5. **The rest**: one line for the rules and buckets within tolerance (`state: "ok"`).
 
-If there are no breaches, start directly with the ladder and notable soft drift.
+If there are no breaches, start directly with the goals and notable soft drift.
 
 ### 4.2 Mandatory bullets
 
@@ -155,22 +167,22 @@ Every assessment covers:
 - **Drift / rules** (`drift_rules` in the payload; each entry has `rule`, `kind`, `bucket`,
   `state`, `label`):
   - Capped bucket (`kind: "max_pct"`): `actual_pct` against `threshold_pct` (the plan's
-    `cap_pct`) and `drift_pct`.
+    `cap_pct`) and `drift_pct`. `state` is `"ok"` or `"alert"`.
   - Target-range bucket (`kind: "pct_range"`): `actual_pct` against `target_low` to
-    `target_high` (the plan's `target_pct_low` / `target_pct_high`) and `drift_pct`.
-  - Peso cushion (`kind: "usd_band"`): `actual_usd` against `floor_usd` and `cap_usd`. With
-    `suspended: true` the band does not apply: report only the balance and that the band is
-    suspended.
-- **Ladder** (`ladder` in the payload, keyed by tier id):
-  - `kind: "target"` tiers (`core`, `reserve`): `current_usd` / `target_usd` / `gap_usd` /
-    `pct_filled`.
-  - `kind: "cap"` tiers (`peso_buffer`): `current_usd` / `target_usd` (a ceiling) / `gap_usd` /
-    `pct_filled`. With `suspended: true`, only `current_usd`.
-- **Milestones** (`milestones` in the payload, keyed by milestone id): `gap_usd` and
-  `eta_months` (always flagged as an estimate, at `savings_rate_usd_mo`). A milestone with
-  `done: true` is reported as reached, with no ETA.
+    `target_high` (the plan's `target_pct_low` / `target_pct_high`) and `drift_pct`. `state` is
+    `"ok"` or `"soft"`.
+  - Amount band (`kind: "amount_band"`): `actual` against `floor` and `cap`. With `suspended: true`
+    the band does not apply: report only the balance and that the band is suspended. `state` is
+    `"ok"`, `"warn"` or `"alert"`.
+- **Goals** (`goals.goals` in the payload, in plan order):
+  - `current` / `amount` / `pct_filled` / `gap`.
+  - `done: true`: reported as reached, with no ETA.
+  - Otherwise `eta_months` (always flagged as an estimate, at `goals.savings_per_month`).
+  - `eta_months` for a goal counts the gaps of that goal and every earlier one, so a later goal
+    cannot finish before an earlier one.
 
-**Format:** concise bullets, numbers in USD MEP plus percentages, no prose paragraphs.
+**Format:** concise bullets, numbers in the planning lens (`allocation_meta.lens`) plus percentages,
+no prose paragraphs.
 **Grounding:** every number quoted comes from the engine output, never from memory or hard-coded
 values. Cite the plan key in parentheses where relevant.
 
@@ -180,11 +192,11 @@ values. Cite the plan key in parentheses where relevant.
 
 | Allowed | Forbidden |
 |---------|-----------|
-| "You hold 28.6% in sovereign credit; the plan says 15-20%." | "Sell Y bonds at price Z." |
+| "You hold 26.2% in bonds and credit; the plan says 15-20%." | "Sell Y bonds at price Z." |
 | "Soft drift of +X pp; consider whether to steer new contributions toward other buckets." | "Place the order on Alpha today." |
-| "The plan's note for this bucket is to reduce by withdrawing from the leveraged account, not by selling at a loss (`targets.sovereign_credit.note`)." | "If MEP is at 1,430, sell at..." |
-| "The peso cushion sits near the top of its band; you could review it if you want to free USD for the reserve tier." | "Redeem 200 units of FUSD." |
-| "Short-duration bond ETFs could fit your ladder bucket; shall we explore it for `plan.yaml`?" | Any mention of a specific quantity or price. |
+| "The plan's note for this bucket is to reduce by directing new money elsewhere, not by selling at a loss (`targets.bonds.note`)." | "If EUR is at 1.10, sell at..." |
+| "The euro reserve sits near the top of its band; you could review it if you want to move the excess toward the home deposit goal." | "Redeem 200 units of the euro fund." |
+| "Short-duration bond ETFs could fit the bonds bucket; shall we explore it for `plan.yaml`?" | Any mention of a specific quantity or price. |
 | "That could feed an adjustment to the `global_equity` targets if we formalize it." | "Buy 50 units of X today." |
 | "Want me to go deeper on any point?" | Any timing or execution instruction. |
 
@@ -210,13 +222,12 @@ directive.
 ### Normal state (no breaches)
 
 ```
-Portfolio read as of [allocation_meta.valuation_date] (USD MEP):
+Portfolio read as of [allocation_meta.valuation_date] ([allocation_meta.lens]):
 
-EMERGENCY LADDER:
-- [core.name]: US$[current_usd] / US$[target_usd] - [pct_filled]% filled. Gap: US$[gap_usd].
-- [reserve.name]: US$[current_usd] / US$[target_usd] - [pct_filled]% filled. Gap: US$[gap_usd].
-  [ladder_complete.name] ETA: ~[eta_months] months at US$[savings_rate_usd_mo]/month (estimate).
-- [peso_buffer.name] (peso cushion): US$[current_usd] / US$[target_usd] ceiling - [pct_filled]% filled.
+SAVINGS GOALS:
+- [goal.name]: [lens symbol][goal.current] / [lens symbol][goal.amount] - [goal.pct_filled]% filled.
+  Gap: [lens symbol][goal.gap].
+- [next goal.name] ETA: ~[goal.eta_months] months at [lens symbol][goals.savings_per_month]/month (estimate).
 
 NOTABLE DRIFT:
 - [bucket label]: [actual_pct]% - plan says [target_low]-[target_high]% (soft drift +[drift_pct] pp).
@@ -224,7 +235,7 @@ NOTABLE DRIFT:
 
 THE REST IS IN ORDER:
 - Capped bucket: [actual_pct]% (plan cap: [threshold_pct]%) - OK.
-- Peso cushion: US$[actual_usd] (band US$[floor_usd]-US$[cap_usd]) - OK.
+- Amount band [bucket label]: [lens symbol][actual] (band [lens symbol][floor]-[lens symbol][cap]) - OK.
 - Other buckets within targets.
 
 Want me to go deeper on any point?
@@ -233,35 +244,35 @@ Want me to go deeper on any point?
 ### Hard cap breached
 
 ```
-Portfolio read as of [allocation_meta.valuation_date] (USD MEP):
+Portfolio read as of [allocation_meta.valuation_date] ([allocation_meta.lens]):
 
 HARD BREACH:
 - [bucket label]: [actual_pct]% - exceeds the plan cap ([threshold_pct]%, rules.<rule id>.cap_pct).
   Breach +[drift_pct] pp. Worth reviewing the position against the plan's rules.
 
-EMERGENCY LADDER:
+SAVINGS GOALS:
 [same format]
 
 Want me to go deeper on any point?
 ```
 
-### Peso cushion out of band
+### Amount band out of range
 
 ```
-PESO CUSHION BELOW ITS BAND (state "warn"):
-- Peso cushion: US$[actual_usd] - under the floor of US$[floor_usd] (rules.<rule id>.floor_usd).
-  Consider whether it needs refilling with spare pesos.
+AMOUNT BAND BELOW ITS RANGE (state "warn"):
+- [bucket label]: [lens symbol][actual] - under the floor of [lens symbol][floor] (rules.<rule id>.floor).
+  Consider whether it needs topping up from new savings.
 
-PESO CUSHION ABOVE ITS BAND (state "alert"):
-- Peso cushion: US$[actual_usd] - above the cap of US$[cap_usd] (rules.<rule id>.cap_usd).
-  Consider whether to move the excess into USD toward the reserve tier.
+AMOUNT BAND ABOVE ITS RANGE (state "alert"):
+- [bucket label]: [lens symbol][actual] - above the cap of [lens symbol][cap] (rules.<rule id>.cap).
+  Consider whether to move the excess toward a goal or another bucket.
 ```
 
 ---
 
 ## 6. Worked example
 
-The figures are the synthetic demo (`demo/`), valued on 2026-11-30.
+The figures are the synthetic demo (`demo/`), valued on 2026-11-30 in USD.
 
 **User:** "assess my portfolio"
 
@@ -271,41 +282,36 @@ uv run python scripts/ask_portfolio.py assess
 ```
 
 **Summarized payload (fields relevant to the narration; the real payload also carries each
-bucket's `label`, each rule's `label` and each tier's `name` and `note`):**
+rule's `label` and each bucket's `label`):**
 ```json
 {
   "topic": "assess",
   "allocation": {
-    "local_equity":     { "usd": 2281.10, "pct": 8.46 },
-    "cash":             { "usd": 2064.28, "pct": 7.65 },
-    "usd_ladder":       { "usd": 4187.55, "pct": 15.52 },
-    "global_equity":    { "usd": 8492.87, "pct": 31.48 },
-    "sovereign_credit": { "usd": 7719.85, "pct": 28.62 },
-    "peso_cushion":     { "usd": 2229.06, "pct": 8.26 }
+    "global_equity":   { "value": 15223.00, "pct": 30.82 },
+    "dollar_reserve":  { "value": 14237.32, "pct": 28.82 },
+    "bonds":           { "value": 12945.72, "pct": 26.21 },
+    "european_equity": { "value": 4283.90,  "pct": 8.67 },
+    "euro_reserve":    { "value": 1714.59,  "pct": 3.47 },
+    "cash":            { "value": 994.08,   "pct": 2.01 }
   },
-  "allocation_meta": { "net_total_usd": 26974.71, "gross_total_usd": 26974.71,
-                       "leverage_usd": 0.0, "valuation_date": "2026-11-30" },
+  "allocation_meta": { "lens": "USD", "net_total": 49398.62, "gross_total": 49398.62,
+                       "leverage": 0.0, "valuation_date": "2026-11-30" },
   "drift_rules": [
-    { "rule": "local_equity_cap", "kind": "max_pct", "bucket": "local_equity",
-      "actual_pct": 8.46, "threshold_pct": 6, "drift_pct": 2.46, "state": "alert" },
-    { "rule": "sovereign_range", "kind": "pct_range", "bucket": "sovereign_credit",
-      "actual_pct": 28.62, "target_low": 15, "target_high": 20, "drift_pct": 8.62, "state": "soft" },
-    { "rule": "peso_cushion_band", "kind": "usd_band", "bucket": "peso_cushion",
-      "actual_usd": 2229.06, "floor_usd": 1000, "cap_usd": 2500, "suspended": false, "state": "ok" }
+    { "rule": "europe_equity_cap", "kind": "max_pct", "bucket": "european_equity",
+      "actual_pct": 8.67, "threshold_pct": 8, "drift_pct": 0.67, "state": "alert" },
+    { "rule": "bonds_range", "kind": "pct_range", "bucket": "bonds",
+      "actual_pct": 26.21, "target_low": 15, "target_high": 20, "drift_pct": 6.21, "state": "soft" },
+    { "rule": "euro_reserve_band", "kind": "amount_band", "bucket": "euro_reserve",
+      "actual": 1714.59, "floor": 1000, "cap": 5000, "suspended": false, "state": "ok" }
   ],
-  "ladder": {
-    "core":        { "kind": "target", "current_usd": 3105.89, "target_usd": 3000.0,
-                     "gap_usd": 0.0,     "pct_filled": 100.0, "suspended": false },
-    "reserve":     { "kind": "target", "current_usd": 1081.66, "target_usd": 8000.0,
-                     "gap_usd": 6918.34, "pct_filled": 13.5,  "suspended": false },
-    "peso_buffer": { "kind": "cap",    "current_usd": 2229.06, "target_usd": 2500.0,
-                     "gap_usd": 270.94,  "pct_filled": 89.2,  "suspended": false }
-  },
-  "milestones": {
-    "core_funded":     { "gap_usd": 0.0,     "eta_months": 0.0,  "savings_rate_usd_mo": 450.0,
-                         "is_estimate": true, "done": true },
-    "ladder_complete": { "gap_usd": 6918.34, "eta_months": 15.4, "savings_rate_usd_mo": 450.0,
-                         "is_estimate": true, "done": false }
+  "goals": {
+    "lens": "USD", "savings_per_month": 800.0,
+    "goals": [
+      { "id": "emergency", "name": "Emergency fund", "amount": 6000.0, "current": 7395.37,
+        "gap": 0.0, "pct_filled": 100.0, "done": true, "eta_months": null },
+      { "id": "home", "name": "Home deposit", "amount": 25000.0, "current": 6841.94,
+        "gap": 18158.06, "pct_filled": 27.4, "done": false, "eta_months": 22.7 }
+    ]
   }
 }
 ```
@@ -314,29 +320,28 @@ bucket's `label`, each rule's `label` and each tier's `name` and `note`):**
 
 ---
 
-Portfolio read as of 2026-11-30 (USD MEP), net portfolio US$26,975:
+Portfolio read as of 2026-11-30 (USD), net portfolio $49,399:
 
 **HARD BREACH:**
-- Local equity: 8.5% - above the plan cap of 6% (`rules.local_equity_cap.cap_pct`), +2.5 pp.
+- European equity: 8.7% - above the plan cap of 8% (`rules.europe_equity_cap.cap_pct`), +0.7 pp.
   Worth reviewing the position against the plan's rules.
 
 **DRIFTING FROM THE PLAN (SOFT DRIFT):**
-- Sovereign credit: 28.6% - plan says 15-20% (`rules.sovereign_range`), soft drift +8.6 pp. The
-  plan's note is to reduce by withdrawing from the leveraged account, not by selling at a loss
-  (`targets.sovereign_credit.note`). Consider steering new contributions toward other buckets when
-  it suits you.
+- Bonds and credit: 26.2% - plan says 15-20% (`rules.bonds_range`), soft drift +6.2 pp. The
+  plan's note is to reduce by directing new money elsewhere, not by selling at a loss
+  (`targets.bonds.note`). Consider steering new contributions toward other buckets when it suits you.
 
-**EMERGENCY LADDER:**
-- Core safety: US$3,106 / US$3,000 - 100% filled. Core funded.
-- Dollar reserve: US$1,082 / US$8,000 - 14% filled. Gap: US$6,918.
-  USD ladder complete ETA: ~15.4 months at US$450/month (estimate).
-- Peso buffer: US$2,229 / US$2,500 ceiling - 89% filled.
+**SAVINGS GOALS:**
+- Emergency fund: $7,395 / $6,000 - 100% filled. Reached.
+- Home deposit: $6,842 / $25,000 - 27% filled. Gap: $18,158.
+  Estimated ~22.7 months at $800/month.
 
 **RULES IN NORMAL STATE:**
-- Peso cushion: US$2,229, inside its band of US$1,000-US$2,500 (`rules.peso_cushion_band`) - OK.
+- Euro reserve: $1,715, inside its band of $1,000-$5,000 (`rules.euro_reserve_band`) - OK.
 
 **THE REST IS IN ORDER:**
-- Global equity (31.5%), USD ladder (15.5%) and operating cash (7.7%) have no rule in the plan.
+- Global equity (30.8%), dollar reserve (28.8%) and operating cash (2.0%) have no rule in the plan
+  beyond their targets.
 
 Want me to go deeper on any point?
 
@@ -345,7 +350,7 @@ Want me to go deeper on any point?
 **Why this narration complies:**
 - It cites plan figures (`cap_pct`, the target range, the band) from the payload.
 - It leads with the hard breach, then the notable drift, before what is fine.
-- The sovereign bucket is narrated only as "soft drift", never as an alert or hard breach.
+- The bonds bucket is narrated only as "soft drift", never as an alert or hard breach.
 - It uses "consider... when it suits you": soft framing, not a directive.
 - It closes with a question that defers to the user.
 - It contains no forbidden token: no quantity, price, or trading instruction.
@@ -361,20 +366,18 @@ uv run python scripts/ask_portfolio.py assess
 # Per-topic commands (factual questions; see docs/agent/portfolio-queries.md):
 uv run python scripts/ask_portfolio.py allocation
 uv run python scripts/ask_portfolio.py drift
-uv run python scripts/ask_portfolio.py ladder
-uv run python scripts/ask_portfolio.py milestones
-uv run python scripts/ask_portfolio.py buffer
+uv run python scripts/ask_portfolio.py goals
 
 # Check that the ledger loads cleanly:
 uv run bean-check "${LEDGER_FILE:-demo/ledger/main.beancount}"
 
-# Four-lens snapshot:
+# Lens consistency across every declared lens:
 uv run python scripts/lens_check.py
 ```
 
-For single factual questions (how much do I hold in sovereign credit? what is the gap in the
-reserve tier?), see `docs/agent/portfolio-queries.md` section 4 (per-topic invocations) and
-section 5 (free-form beanquery).
+For single factual questions (how much do I hold in the bonds bucket? how far is the home
+deposit from its target?), see `docs/agent/portfolio-queries.md` section 4 (per-topic invocations)
+and section 5 (free-form beanquery).
 
 ---
 
@@ -383,8 +386,8 @@ section 5 (free-form beanquery).
 | Concept | Plan-grounded | Exploratory | Trading signal (FORBIDDEN) |
 |---------|---------------|-------------|----------------------------|
 | Agent role | Interpret the state against the current plan | Brainstorm ideas; inputs for a future plan | Issue a buy / sell / redeem instruction |
-| Allowed examples | "Soft drift +4 pp; consider steering contributions elsewhere" | "Short-duration bond ETFs could fit the reserve tier; shall we add it to the plan?" | "Sell 50 bonds" / "Buy X units" |
-| Price | Never mentioned | Never mentioned | Forbidden (for example "at a 1,500 MEP") |
+| Allowed examples | "Soft drift +4 pp; consider steering contributions elsewhere" | "Short-duration bond ETFs could fit the bonds bucket; shall we add it to the plan?" | "Sell 50 bonds" / "Buy X units" |
+| Price | Never mentioned | Never mentioned | Forbidden (for example "at a 1.10 EUR rate") |
 | Quantity | Never mentioned | Never mentioned | Forbidden (for example "100 units") |
 | Basis | plan.yaml -> compute_* -> payload | Current portfolio as anchor; ideas framed as inputs to plan.yaml | Market opinion or own logic with no anchor |
 | Who decides | Always the user | Always the user; if the idea matures, edit plan.yaml | N/A: the agent does not decide |
