@@ -23,8 +23,9 @@ and corrected to the usage the upstream reports when the stream ends. Prices com
 CHAT_PRICE_INPUT and CHAT_PRICE_OUTPUT (USD per million tokens); cache writes cost 1.25 times
 the input price and cache reads 0.1 times. The worst case counts every byte of the request as
 an input token (a token is at least one byte) and MAX_TOKENS output tokens. A request the
-upstream rejects with an HTTP status has generated nothing and gives its reservation back; a
-stream that ends any other way than `message_stop` keeps its full reservation.
+upstream rejects with an HTTP status, or that fails locally before anything is sent, has
+generated nothing and gives its reservation back; a connection failure or a stream that ends
+any other way than `message_stop` keeps its full reservation.
 
 Errors have the Messages API shape `{"type": "error", "error": {"type", "message"}}`. Text
 from the upstream is never passed on: the client gets a generic message and the details (status,
@@ -135,13 +136,18 @@ def _has_cache_control(value: Any) -> bool:
 
 
 def _valid_block(block: Any, tool_names: frozenset[str]) -> bool:
-    if not isinstance(block, dict) or block.get("type") not in BLOCK_TYPES:
+    if not isinstance(block, dict):
         return False
-    kind = block["type"]
+    kind = block.get("type")
+    # Values come from the client: test their type before any membership test, since a JSON
+    # list or object is unhashable.
+    if not isinstance(kind, str) or kind not in BLOCK_TYPES:
+        return False
     if kind == "text":
         return isinstance(block.get("text"), str)
     if kind == "tool_use":
-        return (isinstance(block.get("id"), str) and block.get("name") in tool_names
+        name = block.get("name")
+        return (isinstance(block.get("id"), str) and isinstance(name, str) and name in tool_names
                 and isinstance(block.get("input"), dict))
     if kind == "tool_result":
         return isinstance(block.get("tool_use_id"), str) and isinstance(block.get("content", ""), str)
@@ -161,7 +167,7 @@ def validate_messages(payload: Any, tool_names: frozenset[str]) -> list[dict[str
     for message in messages:
         if not isinstance(message, dict) or set(message) != {"role", "content"}:
             return None
-        if message["role"] not in ROLES:
+        if not isinstance(message["role"], str) or message["role"] not in ROLES:
             return None
         content = message["content"]
         if isinstance(content, str):
@@ -174,6 +180,10 @@ def validate_messages(payload: Any, tool_names: frozenset[str]) -> list[dict[str
             return None
         if message["role"] == "user" and not (blocks and all(b["type"] == "tool_result" for b in blocks)):
             questions += 1
+    # The conversation ends with a user message: an assistant-final body is a prefill, which
+    # would let a client steer the reply. The proxy offers no server tools, so the API never
+    # ends a turn with `pause_turn`, and a continuation that ends with the assistant is never
+    # needed on this path.
     if questions > MAX_QUESTIONS or messages[-1]["role"] != "user":
         return None
     return messages
@@ -253,6 +263,10 @@ def _log_failure(exc: BaseException) -> None:
         log.error("chat upstream failure: %s", type(exc).__name__)
 
 
+def _reject_constant(name: str) -> None:
+    raise ValueError(f"non-finite number {name}")
+
+
 def _frame(name: str, data: str) -> str:
     return f"event: {name}\ndata: {data}\n\n"
 
@@ -306,7 +320,8 @@ async def chat_messages(request: Request):
     if body is None:
         return _error(413, "request_too_large", f"the request is larger than {MAX_BODY // 1024} KiB")
     try:
-        payload = json.loads(body)
+        # NaN and Infinity are not JSON; the SDK cannot serialize them into a request.
+        payload = json.loads(body, parse_constant=_reject_constant)
     except (ValueError, RecursionError):
         return _error(422, "invalid_request_error", INVALID)
     messages = validate_messages(payload, _assets()[2])
@@ -322,13 +337,20 @@ async def chat_messages(request: Request):
     kwargs = _request_kwargs(config.chat_model(), messages)
     client = upstream()
     stream = None
+    sent = False
+    # A reservation is given back only when the request certainly generated nothing: the
+    # upstream answered with an HTTP status error, or building the request failed locally
+    # (ValueError or TypeError before anything was sent). Connection errors and timeouts keep
+    # it, because the request may have reached the API and been billed.
     try:
         stream = await client.beta.messages.create(**kwargs)
+        sent = True
         events = stream.__aiter__()
         first = await anext(events)
     except BaseException as exc:
         await _close(*(r for r in (stream, client) if r is not None))
-        if isinstance(exc, anthropic.APIStatusError):
+        local = not sent and isinstance(exc, (ValueError, TypeError))
+        if isinstance(exc, anthropic.APIStatusError) or local:
             await run_in_threadpool(reservation.release)
         if not isinstance(exc, Exception):
             raise

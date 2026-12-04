@@ -177,7 +177,7 @@ def test_503_unless_key_cap_prices_and_redis_are_all_set(client, fake, monkeypat
         monkeypatch.setenv("CHAT_DAILY_USD_CAP", "plenty")
     else:
         monkeypatch.setenv("CHAT_PRICE_INPUT", "-1")
-    # An oversized body is answered 503, not 413: configuration is checked before the body is read.
+    # Configuration is checked before the body is read, so even an oversized body is answered 503.
     response = client.post("/api/chat/v1/messages", content=b"x" * (chat.MAX_BODY + 1))
     assert_error(response, 503, "api_error")
     assert_error(post(client, conversation()), 503, "api_error")
@@ -281,6 +281,14 @@ REFUSED = {
     "unknown role": {"messages": [{"role": "tool", "content": "x"}]},
     "empty content list": {"messages": [user([])]},
     "extra message key": {"messages": [{"role": "user", "content": "x", "name": "y"}]},
+    "role as a list": {"messages": [{"role": [], "content": "x"}]},
+    "role as an object": {"messages": [{"role": {}, "content": "x"}]},
+    "block type as a list": {"messages": [user([{"type": [], "text": "x"}])]},
+    "block type as an object": {"messages": [user([{"type": {}}])]},
+    "tool name as a list": {"messages": [user("hi"), {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "tu_1", "name": [], "input": {}}]}, user([tool_result()])]},
+    "tool name as an object": {"messages": [user("hi"), {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "tu_1", "name": {}, "input": {}}]}, user([tool_result()])]},
     "ends with the assistant": {"messages": [user("hi"), {"role": "assistant", "content": "x"}]},
 }
 
@@ -561,3 +569,37 @@ def test_a_redis_failure_while_reserving_spend_is_503(client, fake, monkeypatch,
     monkeypatch.setattr(kv, "_client", SpendFails())
     assert_error(post(client, conversation()), 503, "api_error")
     assert fake.calls == []
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_non_finite_numbers_are_422_and_reserve_nothing(client, fake, server, constant):
+    raw = ('{"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": '
+           '[{"type": "tool_use", "id": "tu_1", "name": "get_view", "input": {"x": %s}}]}, '
+           '{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "tu_1", "content": "{}"}]}]}'
+           % constant)
+    response = client.post("/api/chat/v1/messages", content=raw, headers={"content-type": "application/json"})
+    assert_error(response, 422, "invalid_request_error")
+    assert fake.calls == [] and int(server.get(SPEND_KEY) or 0) == 0
+
+
+@pytest.mark.parametrize("error", [ValueError("Out of range float values are not JSON compliant"),
+                                   TypeError("not serializable")])
+def test_a_request_that_fails_locally_before_sending_releases_its_reservation(client, fake, server, error):
+    fake.create_error = error
+    assert_error(post(client, conversation()), 502, "api_error")
+    assert int(server.get(SPEND_KEY)) == 0
+
+
+def test_a_value_error_after_the_request_was_sent_keeps_its_reservation(client, fake, server):
+    class Garbled(FakeStream):
+        async def _iterate(self):
+            raise ValueError("bad event")
+            yield  # pragma: no cover
+
+    async def create(**kwargs):
+        fake.calls.append(kwargs)
+        return Garbled([])
+
+    fake.beta.messages.create = create
+    assert_error(post(client, conversation()), 502, "api_error")
+    assert int(server.get(SPEND_KEY)) > 0
