@@ -1,10 +1,17 @@
 <script>
-	// Page shell: demo banner (static build), header with the section tabs and the theme
-	// switch, then the page. The static build always shows the synthetic dataset, so it says so.
+	// Page shell: demo banner, header with the section tabs, the account menu and the theme
+	// switch, a strip for what changes the numbers on screen (saved settings, an expired
+	// session, unavailable accounts), then the page. The page area is keyed by the data
+	// revision, so a new account or new settings re-mount the open page with fresh data.
 	import '$lib/styles/app.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { DATA_MODE } from '$lib/api.js';
+	import { auth, account, initAuth, isSignedIn, loadAccount } from '$lib/auth.svelte.js';
+	import { settingsState, savedDocument, resetDocument } from '$lib/settings.svelte.js';
+	import { revision } from '$lib/revision.svelte.js';
+	import AccountMenu from '$lib/components/AccountMenu.svelte';
+	import Onboarding from '$lib/components/Onboarding.svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.svelte.js';
 
 	let { children } = $props();
@@ -14,10 +21,25 @@
 		{ href: '/holdings', label: 'Holdings' },
 		{ href: '/allocation', label: 'Allocation' },
 		{ href: '/alerts', label: 'Alerts' },
-		{ href: '/goals', label: 'Goals' }
+		{ href: '/goals', label: 'Goals' },
+		{ href: '/settings', label: 'Settings' },
+		{ href: '/journal', label: 'Journal', ownBookOnly: true }
 	];
 
-	onMount(initTheme);
+	onMount(() => {
+		initTheme();
+		initAuth();
+		savedDocument();
+	});
+
+	$effect(() => {
+		if (auth.ready && isSignedIn()) loadAccount();
+	});
+
+	let ownBook = $derived(isSignedIn() && !!account.book);
+	let tabs = $derived(TABS.filter((t) => !t.ownBookOnly || ownBook));
+	let needsOnboarding = $derived(isSignedIn() && !auth.expired && account.loaded && !account.book);
+	let recomputed = $derived(!ownBook && settingsState.custom && settingsState.status === 'applied');
 
 	const isCurrent = (href) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
@@ -27,7 +49,7 @@
 	<title>Blue Ledger</title>
 </svelte:head>
 
-{#if DATA_MODE === 'static'}
+{#if DATA_MODE === 'static' && !ownBook}
 	<p class="demo-banner">
 		Synthetic demo data. Every broker, instrument and amount on these pages is fictional.
 	</p>
@@ -44,22 +66,56 @@
 			Blue Ledger
 		</a>
 		<nav aria-label="Sections">
-			{#each TABS as tab}
+			{#each tabs as tab}
 				<a href={tab.href} aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
 			{/each}
 		</nav>
-		<button class="theme-switch" type="button" onclick={toggleTheme}>
-			{theme.current === 'dark' ? 'Light theme' : 'Dark theme'}
-		</button>
+		<div class="tools">
+			<AccountMenu />
+			<button class="theme-switch" type="button" onclick={toggleTheme}>
+				{theme.current === 'dark' ? 'Light theme' : 'Dark theme'}
+			</button>
+		</div>
 	</div>
 </header>
 
 <main>
-	{@render children()}
+	{#if auth.expired}
+		<p class="notice alert strip" role="alert">
+			Your session expired. <a href="/login">Sign in again</a> to see your portfolio.
+		</p>
+	{/if}
+	{#if account.unavailable}
+		<p class="notice strip" role="status">Accounts are unavailable right now. The pages show the demo portfolio.</p>
+	{/if}
+	{#if settingsState.status === 'rejected'}
+		<div class="notice alert strip" role="alert">
+			<p>The settings saved in this browser were rejected, so the pages show the demo.</p>
+			<ul>
+				{#each settingsState.messages as message}<li>{message}</li>{/each}
+			</ul>
+			<p><button class="btn small" type="button" onclick={() => resetDocument({ remount: true })}>Reset demo</button></p>
+		</div>
+	{:else if settingsState.status === 'unreachable' && settingsState.custom}
+		<p class="notice strip" role="status">
+			Your saved settings cannot be applied because the compute service is not reachable from here. The pages
+			show the demo data.
+			<a href="/settings">Open settings</a>
+		</p>
+	{:else if recomputed}
+		<p class="notice strip" role="status">
+			These views are recomputed with the settings saved in this browser.
+			<a href="/settings">Edit settings</a>
+		</p>
+	{/if}
+	{#if needsOnboarding}<Onboarding />{/if}
+	{#key revision.n}
+		{@render children()}
+	{/key}
 </main>
 
 <footer>
-	<p>Plain-text books kept with beancount, valued through four currency lenses.</p>
+	<p>Plain-text books kept with beancount, valued in the currencies you choose.</p>
 </footer>
 
 <style>
@@ -98,6 +154,7 @@
 		font-weight: 700;
 		letter-spacing: -0.02em;
 		text-decoration: none;
+		white-space: nowrap;
 	}
 
 	.wordmark svg {
@@ -147,8 +204,21 @@
 		border-bottom-color: var(--accent);
 	}
 
-	.theme-switch {
+	.tools {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		min-width: 0;
+		max-width: 100%;
 		margin-left: auto;
+	}
+
+	.strip {
+		max-width: none;
+		margin-bottom: var(--space-5);
+	}
+
+	.theme-switch {
 		margin-bottom: var(--space-3);
 		padding: var(--space-1) var(--space-3);
 		border: var(--rule-width) solid var(--rule-strong);
@@ -157,6 +227,7 @@
 		color: var(--ink-soft);
 		font: inherit;
 		font-size: var(--step--1);
+		white-space: nowrap;
 		cursor: pointer;
 	}
 
@@ -164,7 +235,9 @@
 		color: var(--ink);
 	}
 
-	@media (min-width: 52rem) {
+	/* The tabs share the row with the wordmark and the account controls only where all seven
+	   fit; below that width they sit on a row of their own, so none is cut off. */
+	@media (min-width: 90rem) {
 		.masthead-inner {
 			flex-wrap: nowrap;
 		}

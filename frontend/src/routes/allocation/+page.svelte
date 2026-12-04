@@ -1,11 +1,11 @@
 <script>
 	// Allocation: the share of each plan bucket on one scale, with the plan's rule for the
 	// bucket drawn on it (a cap as a line, a target range as a band), then the split by broker.
-	// Shares and rule states come from the API; this view only draws them. USD bands measure
-	// dollars, not shares, so they are stated in words beside the bar.
+	// Shares and rule states come from the API; this view only draws them. Amount bands measure
+	// money, not shares, so they are stated in words beside the bar.
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
-	import { usd, pct, points, longDate, bucketLabel, ruleState } from '$lib/format.js';
+	import { money, amount, pct, points, longDate, bucketLabel, ruleState, lensOf } from '$lib/format.js';
 	import Status from '$lib/components/Status.svelte';
 
 	let d = $state(null);
@@ -20,6 +20,7 @@
 	});
 
 	let meta = $derived(d?.allocation._meta);
+	let lens = $derived(d ? lensOf(d.display, meta.lens) : null);
 
 	let buckets = $derived(
 		Object.entries(d?.allocation ?? {})
@@ -48,20 +49,20 @@
 
 	let brokers = $derived(
 		Object.entries(d?.holdings.by_broker ?? {})
-			.filter(([, b]) => b.usd > 0)
-			.sort(([, a], [, b]) => b.usd - a.usd)
+			.filter(([, b]) => b.value > 0)
+			.sort(([, a], [, b]) => b.value - a.value)
 	);
-	let brokerTotal = $derived(brokers.reduce((s, [, b]) => s + b.usd, 0));
+	let brokerTotal = $derived(brokers.reduce((s, [, b]) => s + b.value, 0));
 
 	function ruleText(r) {
 		if (r.kind === 'max_pct') return `Cap ${pct(r.threshold_pct, 0)}`;
 		if (r.kind === 'pct_range') return `Target ${r.target_low}–${r.target_high}%`;
 		if (r.suspended) return 'Band suspended';
-		return `Keep ${usd(r.floor_usd)}–${usd(r.cap_usd)}`;
+		return `Keep ${money(r.floor, lens)}–${money(r.cap, lens)}`;
 	}
 
 	function driftText(r) {
-		if (r.kind === 'usd_band' || r.state === 'ok' || r.suspended) return '';
+		if (r.kind === 'amount_band' || r.state === 'ok' || r.suspended) return '';
 		return points(r.drift_pct);
 	}
 </script>
@@ -78,10 +79,10 @@
 	<div class="page-head">
 		<h1>Allocation</h1>
 		<p>
-			{usd(meta.net_total_usd)} in MEP dollars on {longDate(meta.valuation_date)}, split by
+			{money(meta.net_total, lens)} in {lens.label} on {longDate(meta.valuation_date)}, split by
 			the buckets of the plan.
-			{#if meta.leverage_usd > 0}
-				Gross {usd(meta.gross_total_usd)} less {usd(meta.leverage_usd)} borrowed.
+			{#if meta.leverage > 0}
+				Gross {money(meta.gross_total, lens)} less {money(meta.leverage, lens)} borrowed.
 			{/if}
 		</p>
 	</div>
@@ -108,7 +109,7 @@
 					</div>
 					<div class="figures" role="cell">
 						<strong>{pct(b.pct)}</strong>
-						<span class="muted">{usd(b.usd)}</span>
+						<span class="muted">{money(b.value, lens)}</span>
 					</div>
 					<div class="bar-cell" role="cell">
 						<div class="lane">
@@ -153,14 +154,14 @@
 		<p class="muted">Every account at each broker, cash included.</p>
 		<table class="ledger">
 			<thead>
-				<tr><th>Broker</th><th class="num">US$</th><th class="num">Share</th><th class="bar-col"><span class="sr-only">Share bar</span></th></tr>
+				<tr><th>Broker</th><th class="num">{lens.symbol}</th><th class="num">Share</th><th class="bar-col"><span class="sr-only">Share bar</span></th></tr>
 			</thead>
 			<tbody>
 				{#each brokers as [name, b] (name)}
-					{@const share = (b.usd / brokerTotal) * 100}
+					{@const share = (b.value / brokerTotal) * 100}
 					<tr>
 						<td>{name}</td>
-						<td class="num">{usd(b.usd, '')}</td>
+						<td class="num">{amount(b.value)}</td>
 						<td class="num">{pct(share)}</td>
 						<td class="bar-col"><div class="track"><div class="fill" style="width: {share}%"></div></div></td>
 					</tr>

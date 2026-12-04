@@ -1,0 +1,8 @@
+beancount>=3
+beanquery
+fastapi
+pyyaml
+holidays
+psycopg[binary]>=3.2
+redis>=5
+pyjwt[crypto]>=2.8

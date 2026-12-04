@@ -9,20 +9,20 @@ from beancount.core import data as bdata
 from scripts import config, record
 
 VALID_BUY = """\
-2026-11-30 * "Buy GLBX on Alpha" ^buy
-  Assets:Broker:Alpha:GLBX                 2 GLBX {7000.00 ARS}
+2026-11-30 * "Buy WRLD on Alpha" ^buy
+  Assets:Broker:Alpha:WRLD                 2 WRLD {100.00 USD}
   Equity:Funding:Alpha
 """
 
 UNBALANCED = """\
 2026-11-30 * "Unbalanced"
-  Assets:Broker:Alpha:GLBX                 2 GLBX {7000.00 ARS}
-  Equity:Funding:Alpha                     5.00 ARS
+  Assets:Broker:Alpha:WRLD                 2 WRLD {100.00 USD}
+  Equity:Funding:Alpha                     5.00 USD
 """
 
 UNKNOWN_ACCOUNT = """\
 2026-11-30 * "Unknown account"
-  Assets:Broker:Zeta:GLBX                  2 GLBX {7000.00 ARS}
+  Assets:Broker:Zeta:WRLD                  2 WRLD {100.00 USD}
   Equity:Funding:Alpha
 """
 
@@ -69,8 +69,8 @@ def test_appended_entry_is_part_of_the_loaded_ledger(draft, ledger_copy):
     record.main([str(draft(VALID_BUY))])
     entries, _, _ = loader.load_file(str(ledger_copy / "ledger" / "main.beancount"))
     narrations = [e.narration for e in entries if isinstance(e, bdata.Transaction)]
-    assert narrations.count("Buy GLBX on Alpha") >= 1
-    assert any(e.narration == "Buy GLBX on Alpha" and e.date.isoformat() == "2026-11-30"
+    assert narrations.count("Buy WRLD on Alpha") >= 1
+    assert any(e.narration == "Buy WRLD on Alpha" and e.date.isoformat() == "2026-11-30"
                for e in entries if isinstance(e, bdata.Transaction))
 
 
@@ -129,14 +129,14 @@ def same_day_sell_of_a_lot_the_existing_sell_consumes(entries):
     """
     sell = next(
         e for e in entries
-        if isinstance(e, bdata.Transaction) and e.narration == "Sell GLBX on Alpha" and e.date.year == 2026
+        if isinstance(e, bdata.Transaction) and e.narration == "Sell WRLD on Alpha" and e.date.year == 2026
     )
     first = sell.postings[0]
     cost = first.cost
     return sell.date.isoformat(), (
         f'{sell.date} * "Sell one unit of a lot consumed the same day"\n'
-        f"  Assets:Broker:Alpha:GLBX                 -1 GLBX {{{cost.number} {cost.currency}, {cost.date}}} @ 7000.00 ARS\n"
-        f"  Equity:Funding:Alpha                     7000.00 ARS\n"
+        f"  Assets:Broker:Alpha:WRLD                 -1 WRLD {{{cost.number} {cost.currency}, {cost.date}}} @ 100.00 USD\n"
+        f"  Equity:Funding:Alpha                     100.00 USD\n"
         f"  Income:Capital-Gains\n"
     )
 
@@ -193,9 +193,9 @@ def test_final_position_failure_rolls_the_journal_back(entries, year_path, ledge
 def test_fifo_sell_spanning_several_lots_validates(ledger_copy):
     """A `{}` sell that consumes more than one lot is booked with the ledger's FIFO method."""
     lines = [
-        '2026-11-30 * "Sell GLBX on Alpha" ^sell',
-        "  Assets:Broker:Alpha:GLBX                 -60 GLBX {} @ 7000.00 ARS",
-        "  Equity:Funding:Alpha                     420000.00 ARS",
+        '2026-11-30 * "Sell WRLD on Alpha" ^sell',
+        "  Assets:Broker:Alpha:WRLD                 -30 WRLD {} @ 100.00 USD",
+        "  Equity:Funding:Alpha                     3000.00 USD",
         "  Income:Capital-Gains",
     ]
     text = chr(10).join(lines) + chr(10)

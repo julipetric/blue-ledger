@@ -7,48 +7,76 @@ from decimal import Decimal
 
 import pytest
 
-from scripts import pricebook
+from scripts import config, lenses, pricebook
 
 MEP, CCL, FACTOR = Decimal("1000"), Decimal("1250"), Decimal("0.5")
 
+PRESET = lenses.load(config.REPO_ROOT / "presets" / "argentina" / "lenses.yaml")
+DOLLARS = lenses.parse({
+    "base": "USD", "planning": "USD",
+    "lenses": [
+        {"id": "USD", "kind": "base"},
+        {"id": "EUR", "kind": "rate"},
+        {"id": "GBP", "kind": "rate"},
+        {"id": "USD_REAL", "kind": "real", "base_date": "2023-01-01", "index_base": 300},
+    ],
+    "benchmarks": [{"id": "inflation", "kind": "inflation"}],
+})
+
 
 def edges(parity=None):
-    return pricebook.bridge_prices(MEP, CCL, FACTOR, parity)
+    return pricebook.bridge_prices(PRESET, {"USDMEP": MEP, "USDCCL": CCL}, FACTOR, parity)
+
+
+def table(result):
+    return {(commodity, currency): amount for commodity, amount, currency in result}
 
 
 # ─── bridge_prices ───────────────────────────────────────────────────────────
 
 
-def test_bridge_edges_without_parity():
-    assert edges() == [
-        ("USDMEP", Decimal("1000.00"), "ARS"),
-        ("USDCCL", Decimal("1250.00"), "ARS"),
-        ("USD", Decimal("1.00"), "USDMEP"),
-        ("USD", Decimal("1.00"), "USDCCL"),
-        ("USD", Decimal("1000.00"), "ARS"),
-        ("USD", Decimal("500.000000"), "ARS_REAL"),
-        ("ARS", Decimal("0.500000"), "ARS_REAL"),
-    ]
+def test_argentine_edges_reach_every_lens():
+    found = table(edges({"LEVAR": "ARS", "FEEU": "USD"}))
+    expected = {
+        ("USDMEP", "ARS"): "1000", ("USDCCL", "ARS"): "1250",
+        ("USDMEP", "USDCCL"): "0.8", ("USDMEP", "ARS_REAL"): "500",
+        ("USD", "USDMEP"): "1", ("USD", "USDCCL"): "1", ("USD", "ARS"): "1000", ("USD", "ARS_REAL"): "500",
+        ("ARS", "ARS_REAL"): "0.5",
+        ("LEVAR", "ARS"): "1", ("LEVAR", "USDMEP"): "0.001", ("LEVAR", "USDCCL"): "0.0008",
+        ("LEVAR", "ARS_REAL"): "0.5",
+        ("FEEU", "USDMEP"): "1", ("FEEU", "USDCCL"): "1", ("FEEU", "ARS"): "1000", ("FEEU", "ARS_REAL"): "500",
+    }
+    for pair, amount in expected.items():
+        assert found[pair] == Decimal(amount), pair
 
 
-def test_ars_parity_instrument_gets_an_edge_to_every_lens():
-    extra = [e for e in edges({"LEVAR": "ARS"}) if e[0] == "LEVAR"]
-    assert extra == [
-        ("LEVAR", Decimal("1.00"), "ARS"),
-        ("LEVAR", Decimal("0.00100000"), "USDMEP"),
-        ("LEVAR", Decimal("0.00080000"), "USDCCL"),
-        ("LEVAR", Decimal("0.500000"), "ARS_REAL"),
-    ]
+def test_each_pair_is_written_in_one_direction_only():
+    pairs = [frozenset((c, to)) for c, _, to in edges({"LEVAR": "ARS"})]
+    assert len(pairs) == len(set(pairs))
+    assert all(len(pair) == 2 for pair in pairs)
 
 
-def test_usd_parity_instrument_gets_an_edge_to_every_lens():
-    extra = [e for e in edges({"PUSD": "USD"}) if e[0] == "PUSD"]
-    assert extra == [
-        ("PUSD", Decimal("1.00"), "USDMEP"),
-        ("PUSD", Decimal("1.00"), "USDCCL"),
-        ("PUSD", Decimal("1000.00"), "ARS"),
-        ("PUSD", Decimal("500.000000"), "ARS_REAL"),
-    ]
+def test_dollar_base_edges():
+    found = table(pricebook.bridge_prices(DOLLARS, {"EUR": Decimal("1.10"), "GBP": Decimal("1.25")}, Decimal("0.9")))
+    assert found[("EUR", "USD")] == Decimal("1.10")
+    assert found[("USD", "USD_REAL")] == Decimal("0.9")
+    assert found[("EUR", "USD_REAL")] == Decimal("0.99")
+    assert found[("EUR", "GBP")] == Decimal("0.88")
+    assert len(found) == 6
+
+
+def test_amounts_keep_between_two_and_eight_decimals():
+    found = table(edges({"LEVAR": "ARS"}))
+    assert str(found[("USDMEP", "ARS")]) == "1000.00"
+    assert str(found[("LEVAR", "USDMEP")]) == "0.001"
+    third = table(pricebook.bridge_prices(DOLLARS, {"EUR": Decimal("1"), "GBP": Decimal("3")}, Decimal("1")))
+    assert str(third[("EUR", "GBP")]) == "0.33333333"
+
+
+def test_without_a_real_factor_there_are_no_real_lens_edges():
+    cfg = lenses.parse({"base": "USD", "lenses": [{"id": "USD", "kind": "base"}, {"id": "EUR", "kind": "rate"}],
+                        "benchmarks": [{"id": "cash", "kind": "cash"}]})
+    assert pricebook.bridge_prices(cfg, {"EUR": Decimal("1.1")}, None) == [("EUR", Decimal("1.10"), "USD")]
 
 
 def test_parity_instruments_are_emitted_in_name_order():
@@ -56,8 +84,8 @@ def test_parity_instruments_are_emitted_in_name_order():
     assert names.index("AAA") < names.index("ZZZ")
 
 
-def test_parity_with_an_unknown_unit_is_rejected():
-    with pytest.raises(ValueError, match="unit must be ARS or USD"):
+def test_parity_with_a_unit_that_is_not_money_is_rejected():
+    with pytest.raises(ValueError, match="X: unit"):
         edges({"X": "EUR"})
 
 
@@ -137,25 +165,26 @@ def test_price_line_format():
 
 
 def test_same_day_is_zero_business_days():
-    assert pricebook.business_days_since(date(2024, 5, 31), date(2024, 5, 31)) == 0
+    assert pricebook.business_days_since(date(2024, 5, 31), date(2024, 5, 31), "US") == 0
 
 
 def test_weekends_do_not_count():
     # Friday to Monday: only Monday counts.
-    assert pricebook.business_days_since(date(2024, 5, 31), date(2024, 6, 3)) == 1
-    assert pricebook.business_days_since(date(2024, 6, 1), date(2024, 6, 2)) == 0
+    assert pricebook.business_days_since(date(2024, 5, 31), date(2024, 6, 3), "US") == 1
+    assert pricebook.business_days_since(date(2024, 6, 1), date(2024, 6, 2), "US") == 0
 
 
-def test_argentine_holidays_do_not_count():
-    # 2024-05-01 (Wednesday) is Labour Day.
-    assert pricebook.business_days_since(date(2024, 4, 30), date(2024, 5, 1)) == 0
-    assert pricebook.business_days_since(date(2024, 4, 30), date(2024, 5, 2)) == 1
-    assert date(2024, 5, 1) in pricebook.AR_HOLIDAYS
+def test_holidays_of_the_market_calendar_do_not_count():
+    # 2026-11-26 is Thanksgiving in the US; 2026-11-23 is a holiday in Argentina.
+    assert pricebook.business_days_since(date(2026, 11, 25), date(2026, 11, 26), "US") == 0
+    assert pricebook.business_days_since(date(2026, 11, 25), date(2026, 11, 26), "AR") == 1
+    assert pricebook.business_days_since(date(2026, 11, 20), date(2026, 11, 23), "AR") == 0
+    assert pricebook.business_days_since(date(2026, 11, 20), date(2026, 11, 23), "US") == 1
 
 
 def test_is_stale_uses_the_threshold():
     friday = date(2024, 5, 31)
-    assert pricebook.is_stale(friday, date(2024, 6, 4)) is False   # 2 business days
-    assert pricebook.is_stale(friday, date(2024, 6, 5)) is True    # 3 business days
-    assert pricebook.is_stale(friday, date(2024, 6, 5), threshold=3) is False
-    assert pricebook.is_stale(friday, friday, threshold=0) is False
+    assert pricebook.is_stale(friday, date(2024, 6, 4), "US") is False   # 2 business days
+    assert pricebook.is_stale(friday, date(2024, 6, 5), "US") is True    # 3 business days
+    assert pricebook.is_stale(friday, date(2024, 6, 5), "US", threshold=3) is False
+    assert pricebook.is_stale(friday, friday, "US", threshold=0) is False

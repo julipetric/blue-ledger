@@ -1,0 +1,35 @@
+{
+ "lens": "USD",
+ "savings_per_month": 800.0,
+ "goals": [
+  {
+   "id": "emergency",
+   "name": "Emergency fund",
+   "amount": 6000.0,
+   "current": 7395.37,
+   "gap": 0.0,
+   "pct_filled": 100.0,
+   "done": true,
+   "eta_months": null,
+   "accounts": [
+    "Assets:Broker:Gamma:MMUSD"
+   ],
+   "note": "Same-day money. Funded first."
+  },
+  {
+   "id": "home",
+   "name": "Home deposit",
+   "amount": 25000.0,
+   "current": 6841.94,
+   "gap": 18158.06,
+   "pct_filled": 27.4,
+   "done": false,
+   "eta_months": 22.7,
+   "accounts": [
+    "Assets:Broker:Alpha:MMUSD",
+    "Assets:Broker:Gamma:FixedTerm:USD"
+   ],
+   "note": "Held in money markets and term deposits until it is spent."
+  }
+ ]
+}

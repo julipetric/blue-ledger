@@ -1,82 +1,37 @@
 """FastAPI app serving the engine's JSON.
 
-Every route calls scripts/portfolio.py in-process, so the API returns exactly what the CLI,
-the static export and the agent compute. Routes are read-only; journal writes go through
-the validation gate (scripts/record.py).
+Every route builds a view of scripts/views.py in-process, so the API returns exactly what
+the CLI, the static export and the agent compute. Journal writes go through the validation
+gate (scripts/record.py); no route writes a journal.
 
 `ROUTES` maps each endpoint name to the function that builds its body. The static export
 (scripts/export_static.py) writes one JSON file per entry, so the static build and the
 live API serve the same names.
 
 Bind uvicorn to 127.0.0.1 when serving real books: the API exposes the whole portfolio.
-API routes are registered before the static mount, which is a catch-all for "/".
+The signed-in routes (backend/me.py) and the settings routes (backend/compute.py) are registered before the generic GET routes, which
+share their paths. API routes are registered before the static mount, which is a catch-all for "/".
 """
 
 from __future__ import annotations
 
 import os
+from functools import partial
 from typing import Callable
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
-from scripts import portfolio
+from backend.compute import router as compute_router
+from backend.me import router as me_router
+from scripts import views
 
 app = FastAPI(title="Blue Ledger API", version="0.1.0")
 
+app.include_router(me_router)
+app.include_router(compute_router)
 
-def _loaded(fn: Callable) -> Callable[[], object]:
-    """Wrap fn(entries, options, plan, buckets) so it loads the data itself."""
-    def run():
-        return fn(*portfolio.load_data())
-    return run
-
-
-def _snapshot(entries, options, plan, buckets):
-    allocation = portfolio.compute_allocation(entries, options, plan, buckets)
-    return {
-        "summary": portfolio.compute_summary(entries, options),
-        "lens_totals": portfolio.compute_lens_totals(entries, options),
-        "allocation": allocation,
-        "drift": portfolio.compute_drift(allocation, plan),
-        "holdings": portfolio.compute_holdings(entries, options, buckets),
-        "ladder": portfolio.compute_ladder(entries, options, plan),
-    }
-
-
-def _drift(entries, options, plan, buckets):
-    return portfolio.compute_drift(portfolio.compute_allocation(entries, options, plan, buckets), plan)
-
-
-def _milestones(entries, options, plan, buckets):
-    return portfolio.compute_milestones(portfolio.compute_ladder(entries, options, plan), plan)
-
-
-def _buffer(entries, options, plan, buckets):
-    return portfolio.compute_buffer_status(portfolio.compute_allocation(entries, options, plan, buckets), plan)
-
-
-def _targets(entries, options, plan, buckets):
-    allocation = portfolio.compute_allocation(entries, options, plan, buckets)
-    milestones = portfolio.compute_milestones(portfolio.compute_ladder(entries, options, plan), plan)
-    return portfolio.compute_targets_progress(allocation, plan, milestones)
-
-
-ROUTES: dict[str, Callable[[], object]] = {
-    "snapshot": _loaded(_snapshot),
-    "holdings": _loaded(lambda e, o, p, b: portfolio.compute_holdings(e, o, b)),
-    "holdings/treemap": _loaded(lambda e, o, p, b: portfolio.compute_treemap(e, o)),
-    "holdings/history": _loaded(lambda e, o, p, b: portfolio.compute_holdings_history(e, o)),
-    "allocation": _loaded(portfolio.compute_allocation),
-    "drift": _loaded(_drift),
-    "ladder": _loaded(lambda e, o, p, b: portfolio.compute_ladder(e, o, p)),
-    "milestones": _loaded(_milestones),
-    "buffer": _loaded(_buffer),
-    "targets": _loaded(_targets),
-    "display": _loaded(lambda e, o, p, b: portfolio.compute_display(b, p, portfolio.load_pricing())),
-    "history": lambda: portfolio.read_snapshot_log(),
-    "benchmark": lambda: portfolio.compute_benchmark(),
-}
+ROUTES: dict[str, Callable[[], object]] = {name: partial(views.route, name) for name in views.NAMES}
 
 
 def _register(name: str, fn: Callable[[], object]) -> None:

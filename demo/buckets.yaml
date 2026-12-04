@@ -6,67 +6,67 @@ buckets:
     type: equity
     color: '#3b82f6'
     accounts:
-    - Assets:Broker:Alpha:GLBX
-    - Assets:Broker:Beta:GLBX
-  local_equity:
-    label: Local equity
+    - Assets:Broker:Alpha:WRLD
+    - Assets:Broker:Beta:WRLD
+  european_equity:
+    label: European equity
     type: equity
     color: '#8b5cf6'
     accounts:
-    - Assets:Broker:Alpha:ANDES
-  sovereign_credit:
-    label: Sovereign credit
-    type: sovereign
+    - Assets:Broker:Alpha:EURX
+  bonds:
+    label: Bonds and credit
+    type: fixed_income
     color: '#f59e0b'
     accounts:
-    - Assets:Broker:Beta:HDB30
-    - Assets:Broker:Beta:TXC27
-    - Assets:Broker:Beta:LEVAR
-  peso_cushion:
-    label: Peso cushion
-    type: fund_ars
-    color: '#10b981'
-    accounts:
-    - Assets:Broker:Gamma:MMARS
-    - Assets:Broker:Gamma:FixedTerm:ARS
-  usd_ladder:
-    label: USD ladder
-    type: fund_usd
+    - Assets:Broker:Beta:GOVB
+    - Assets:Broker:Beta:EUCB
+    - Assets:Broker:Beta:LEVUSD
+  dollar_reserve:
+    label: Dollar reserve
+    type: money_market
     color: '#06b6d4'
     accounts:
-    - Assets:Broker:Gamma:FUSD
-    - Assets:Broker:Alpha:FUSD
+    - Assets:Broker:Gamma:MMUSD
+    - Assets:Broker:Alpha:MMUSD
+    - Assets:Broker:Gamma:FixedTerm:USD
+  euro_reserve:
+    label: Euro reserve
+    type: money_market
+    color: '#10b981'
+    accounts:
+    - Assets:Broker:Gamma:MMEUR
   cash:
     label: Operating cash
     type: cash
     color: '#94a3b8'
     accounts:
-    - Assets:Broker:Alpha:Cash:ARS
     - Assets:Broker:Alpha:Cash:USD
-    - Assets:Broker:Beta:Cash:ARS
+    - Assets:Broker:Alpha:Cash:EUR
     - Assets:Broker:Beta:Cash:USD
-    - Assets:Broker:Gamma:Cash:ARS
+    - Assets:Broker:Beta:Cash:EUR
     - Assets:Broker:Gamma:Cash:USD
+    - Assets:Broker:Gamma:Cash:EUR
 display:
   commodities:
-    GLBX:
-      label: Global index CEDEAR
+    WRLD:
+      label: World equity fund
       color: '#3b82f6'
-    ANDES:
-      label: Local equity
+    EURX:
+      label: European equity fund
       color: '#8b5cf6'
-    HDB30:
-      label: Hard-dollar bond
+    GOVB:
+      label: Government bond fund
       color: '#f59e0b'
-    TXC27:
-      label: CER-linked bond
+    EUCB:
+      label: Euro corporate bond
       color: '#f97316'
-    LEVAR:
+    LEVUSD:
       label: Leveraged account
       color: '#ef4444'
-    MMARS:
-      label: Peso money market
-      color: '#10b981'
-    FUSD:
-      label: Dollar fund
+    MMUSD:
+      label: Dollar money market
       color: '#06b6d4'
+    MMEUR:
+      label: Euro money market
+      color: '#10b981'

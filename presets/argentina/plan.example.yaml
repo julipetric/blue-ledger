@@ -1,0 +1,67 @@
+# Example plan for the Argentine preset: PLAN_FILE points at a copy of this file.
+# Every amount is in the planning lens (USDMEP, dollars at the MEP rate). The bucket ids
+# (global_equity, local_equity, sovereign_bonds, dollar_cash) come from buckets.yaml; the
+# figures are round and illustrative. See scripts/portfolio.py for the rule kinds.
+planning_lens: USDMEP
+lenses:
+  - USDMEP
+  - USDCCL
+  - ARS_REAL
+  - ARS
+benchmark: blue
+savings_per_month: 600
+goals:                       # funded in this order
+  - id: emergency
+    name: Emergency fund
+    amount: 6000
+    accounts:
+      - Assets:Broker:Gamma:MMUSD
+    note: Six months of expenses, available the same day.
+  - id: home
+    name: Home deposit
+    amount: 25000
+    accounts:
+      - Assets:Broker:Alpha:MMUSD
+      - Assets:Broker:Gamma:FixedTerm:USD
+    note: Held in dollar money-market funds and term deposits until it is spent.
+rules:
+  - id: local_equity_cap
+    kind: max_pct
+    bucket: local_equity
+    cap_pct: 10
+    note: Local equity stays a satellite position.
+  - id: sovereign_range
+    kind: pct_range
+    bucket: sovereign_bonds
+    target_pct_low: 15
+    target_pct_high: 25
+    note: 'Direction, not a limit: reduce sovereign exposure over time.'
+  - id: cash_buffer_band
+    kind: amount_band
+    bucket: dollar_cash
+    floor: 500
+    cap: 2000
+    suspended: false
+    note: Enough dollars for the next few months of expenses; above the cap, move the excess into the home deposit goal.
+targets:
+  global_equity:
+    phase: grow
+    after_goal: home
+    note: Main growth engine once the home deposit is complete.
+  sovereign_bonds:
+    phase: reduce
+    start_pct: 30
+    target_pct_low: 15
+    target_pct_high: 25
+    note: Reduce by directing new money elsewhere, not by selling at a loss.
+  dollar_cash:
+    phase: operational
+    rule: cash_buffer_band
+    note: Sized in the planning lens at the day's rate.
+  local_equity:
+    phase: monitor
+    cap_pct: 10
+    note: Only the cap matters.
+notes:
+  - Goals are funded in order: the emergency fund, then the home deposit.
+  - Goal ETAs divide the remaining gap by the monthly savings; they are estimates.

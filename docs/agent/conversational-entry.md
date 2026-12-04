@@ -1,18 +1,19 @@
 # Conversational Entry — Agent Runbook
 
-This runbook describes how the agent turns a natural-language statement ("I bought 100 ANDES at
-3,450 on Alpha") into a balanced beancount entry, validates it against the full ledger, and
+This runbook describes how the agent turns a natural-language statement ("I bought 10 WRLD at
+107.08 USD on Alpha") into a balanced beancount entry, validates it against the full ledger, and
 appends it to the journal only when validation passes.
 
 Covered transaction types (eight): buy, sell (automatic capital gain), transfer between brokers,
 fund subscription, fund redemption, FX conversion, dividend, and yield accrual. New instruments
 and new accounts are onboarded through the structural flow in section 6.
 
-All examples use synthetic names: brokers Alpha, Beta, Gamma; instruments HDB30 (hard-dollar
-sovereign bond, priced in USD), TXC27 (CER-linked sovereign bond, priced in ARS), ANDES (local
-equity, ARS), GLBX (foreign-equity CEDEAR, ARS), MMARS (ARS money-market fund), FUSD (USD fund),
-a fixed-term deposit held as ARS in `Assets:Broker:Gamma:FixedTerm:ARS`, and LEVAR (an ARS-parity
-unit of a leveraged managed account; 1 LEVAR = 1 ARS of net capital). Amounts are illustrative.
+All examples use the synthetic demo (`demo/`): brokers Alpha, Beta, Gamma; the planning lens is
+USD, with EUR as a second currency. Instruments: WRLD (world equity fund, priced in USD), EURX
+(European equity fund, priced in EUR), GOVB (government bond fund, USD), EUCB (euro corporate bond,
+EUR), MMUSD (dollar money-market fund), MMEUR (euro money-market fund), LEVUSD (a leveraged managed
+account; 1 LEVUSD = 1 USD of net capital, a parity unit), and a fixed-term deposit held in
+`Assets:Broker:Gamma:FixedTerm:USD`. Amounts are illustrative.
 
 The agent replies in the user's language. Everything written to files is English.
 
@@ -66,18 +67,18 @@ append.
 
 ## 2. Verb classification: verb to transaction type
 
-The user may write in English or Argentine Spanish. The Spanish verbs below are common input.
+The user may write in any language. The English verbs below are the reference forms.
 
 | Verb / expression | Type |
 |-------------------|------|
-| bought / buy / "compre", "compré" | Buy |
-| sold / sell / "vendi", "vendí" | Sell |
-| transferred / moved / "transferi", "pasé", "moví" | Transfer between brokers |
-| subscribed / put into a fund / "suscribi", "suscribí", "puse en" | Fund subscription |
-| redeemed / withdrew from a fund / "rescate", "rescaté", "saqué del fondo" | Fund redemption |
-| converted / exchanged / "converti", "convertí", "cambié" | FX conversion |
-| received a dividend / "cobré dividendos" | Dividend |
-| accrued / yielded / "devengó", "rindió" | Yield accrual |
+| bought / buy | Buy |
+| sold / sell | Sell |
+| transferred / moved (between brokers) | Transfer between brokers |
+| subscribed / put money into a fund | Fund subscription |
+| redeemed / withdrew from a fund | Fund redemption |
+| converted / exchanged | FX conversion |
+| received a dividend / coupon | Dividend |
+| accrued / yielded / credited interest | Yield accrual |
 
 ---
 
@@ -87,13 +88,13 @@ The user may write in English or Argentine Spanish. The Spanish verbs below are 
 
 | Type | Required slots |
 |------|----------------|
-| Buy | instrument, quantity, price, broker, currency (ARS/USD), commission (included or separate?) |
-| Sell | instrument, quantity, price, broker, currency (ARS/USD) |
+| Buy | instrument, quantity, price, broker, currency, commission (included or separate?) |
+| Sell | instrument, quantity, price, broker, currency |
 | Transfer | instrument, quantity, source broker, destination broker |
-| Fund subscription | fund, amount (ARS or USD), NAV of the day, broker |
+| Fund subscription | fund, amount and currency, NAV of the day, broker |
 | Fund redemption | fund, units (or approximate amount), NAV of the day, broker |
-| FX conversion | amount, source currency (ARS/USD), lens (MEP/CCL), broker |
-| Dividend | instrument, amount received, currency (ARS/USD), broker, date |
+| FX conversion | amount and currency given, amount and currency received, rate, broker |
+| Dividend | instrument, amount received, currency, broker, date |
 | Yield accrual | fund or deposit, amount or units credited, NAV of the day (when credited in units), broker |
 
 **Rule:** if exactly one slot is missing or ambiguous, ask ONE clarifying question before
@@ -102,7 +103,7 @@ the exchange rate.
 
 **Example clarifying questions:**
 - "Which broker was the purchase on: Alpha, Beta or Gamma?"
-- "Is the price in ARS or USD? If USD, do we use MEP or CCL?"
+- "Was the price in USD or EUR?"
 - "Does that price include the commission, or should I record it separately?"
 
 ---
@@ -123,23 +124,31 @@ subscriptions and redemptions, and dividends and yield.
   Equity:Funding:<Broker>                                           ; amount-less: beancount balances it
 ```
 
-**Example: "bought 100 ANDES at 3,450 ARS on Alpha":**
+**Example: "bought 10 WRLD at 107.08 USD on Alpha, no separate commission":**
 
 ```beancount
-2026-11-30 * "Buy ANDES on Alpha" ^buy
-  Assets:Broker:Alpha:ANDES         100 ANDES {3450.00 ARS}
+2026-11-30 * "Buy WRLD on Alpha" ^buy
+  Assets:Broker:Alpha:WRLD          10 WRLD {107.08 USD}
   Equity:Funding:Alpha
 ```
 
-If ANDES is not declared, run the new-instrument flow (section 6) before drafting.
+If WRLD is not declared, run the new-instrument flow (section 6) before drafting.
 
 **With a separate commission:**
 
 ```beancount
-2026-11-30 * "Buy ANDES on Alpha" ^buy
-  Assets:Broker:Alpha:ANDES         100 ANDES {3450.00 ARS}
-  Expenses:Commissions              1200.00 ARS
-  Equity:Funding:Alpha                                              ; amount-less: covers cost plus commission
+2026-11-30 * "Buy WRLD on Alpha" ^buy
+  Assets:Broker:Alpha:WRLD          10 WRLD {107.08 USD}
+  Expenses:Commissions              4.25 USD
+  Equity:Funding:Alpha                                              ; amount-less: covers cost plus commission (-1075.05 USD)
+```
+
+**Example: "bought 2 EURX at 80.88 EUR on Alpha":**
+
+```beancount
+2026-11-30 * "Buy EURX on Alpha" ^buy
+  Assets:Broker:Alpha:EURX          2 EURX {80.88 EUR}
+  Equity:Funding:Alpha                                              ; balances in EUR
 ```
 
 ### 4.2 Sell with automatic capital gain: "sold <qty> <TICKER> at <price> on <Broker>"
@@ -163,13 +172,13 @@ If ANDES is not declared, run the new-instrument flow (section 6) before draftin
 the purchase and the sale fall on the same day, date the sale on the next day, or confirm that an
 earlier lot exists in the same account.
 
-**Example: "sold 10 ANDES at 4,200 ARS on Alpha" (the oldest lot, 12 ANDES, cost 3,440.29 ARS):**
+**Example: "sold 4 WRLD at 109.01 USD on Alpha" (the oldest lot, 6 WRLD, cost 105.34 USD):**
 
 ```beancount
-2026-11-30 * "Sell ANDES on Alpha" ^sell
-  Assets:Broker:Alpha:ANDES        -10 ANDES {} @ 4200.00 ARS
-  Equity:Funding:Alpha           42000.00 ARS                           ; 10 x 4200
-  Income:Capital-Gains                                                  ; beancount computes: 42000 - (10 x 3440.29) = 7597.10 ARS
+2026-11-30 * "Sell WRLD on Alpha" ^sell
+  Assets:Broker:Alpha:WRLD         -4 WRLD {} @ 109.01 USD
+  Equity:Funding:Alpha            436.04 USD                            ; 4 x 109.01
+  Income:Capital-Gains                                                  ; beancount computes: 436.04 - (4 x 105.34) = 14.68 USD
 ```
 
 Beancount books the gain as a negative `Income:Capital-Gains` amount (a gain is negative income).
@@ -189,16 +198,16 @@ order and the cost matches the lot that left. Read both values from the lot bein
 its `cost_number` and `cost_date` with `bean-query`. The quantity must not exceed that single
 lot; move several lots with one transaction per lot.
 
-**Example: "moved 2 GLBX from Alpha to Beta" (oldest Alpha lot: cost 2,763.66 ARS, acquired
-2023-06-05):**
+**Example: "moved 3 WRLD from Alpha to Beta" (oldest Alpha lot: cost 81.83 USD, acquired
+2023-01-05):**
 
 ```beancount
-2026-11-30 * "Transfer GLBX Alpha to Beta" ^transfer
-  Assets:Broker:Alpha:GLBX         -2 GLBX {}
-  Assets:Broker:Beta:GLBX           2 GLBX {2763.66 ARS, 2023-06-05}
+2026-11-30 * "Transfer WRLD Alpha to Beta" ^transfer
+  Assets:Broker:Alpha:WRLD         -3 WRLD {}
+  Assets:Broker:Beta:WRLD           3 WRLD {81.83 USD, 2023-01-05}
 ```
 
-The destination account (`Assets:Broker:Beta:GLBX`) must be declared. If it is not, run the
+The destination account (`Assets:Broker:Beta:WRLD`) must be declared. If it is not, run the
 structural flow (section 6) for the destination account.
 
 ---
@@ -217,51 +226,44 @@ cash genuinely moves.
 units = amount / NAV_of_the_day
 ```
 
-Use **6 decimals**. ARS-denominated funds can have a NAV above 100,000 per unit while USD funds
-can have a NAV below 1 per unit; six decimals preserves precision for both.
+Use **6 decimals**. A fund in a high-denomination currency can have a NAV well above 100 per unit,
+while a fund in a low-denomination currency can have a NAV near 1; six decimals preserves precision
+for both.
 
 **Spoken name to commodity mapping.** Marketing names differ from official fund names, so the
 mapping is explicit. Ask for the exact fund name when the spoken name is ambiguous or absent:
 
 | Spoken name | Commodity | Account |
 |-------------|-----------|---------|
-| "the ARS money-market fund" on Gamma | MMARS | `Assets:Broker:Gamma:MMARS` |
-| "the USD fund" on Alpha | FUSD | `Assets:Broker:Alpha:FUSD` |
-| "the USD fund" on Gamma | FUSD | `Assets:Broker:Gamma:FUSD` |
+| "the dollar money-market fund" on Alpha | MMUSD | `Assets:Broker:Alpha:MMUSD` |
+| "the dollar money-market fund" on Gamma | MMUSD | `Assets:Broker:Gamma:MMUSD` |
+| "the euro money-market fund" on Gamma | MMEUR | `Assets:Broker:Gamma:MMEUR` |
 
-**Template, ARS fund:**
+**Template:**
 
 ```beancount
 2026-11-30 * "Subscribe <fund> on <Broker>" ^fund-sub
-  Assets:Broker:<Broker>:<COMMODITY>   <amount>/<NAV> <COMMODITY> {<NAV> ARS}
-  Assets:Broker:<Broker>:Cash:ARS     -<amount> ARS
+  Assets:Broker:<Broker>:<COMMODITY>   <amount>/<NAV> <COMMODITY> {<NAV> <CCY>}
+  Assets:Broker:<Broker>:Cash:<CCY>   -<amount> <CCY>
 ```
 
-**Example: "subscribed 50,000 ARS to MMARS on Gamma, NAV 816.00 ARS":**
+**Example: "subscribed 201.60 USD to MMUSD on Alpha, NAV 1.148689 USD":**
 
 ```beancount
-2026-11-30 * "Subscribe MMARS on Gamma" ^fund-sub
-  Assets:Broker:Gamma:MMARS            61.274510 MMARS {816.00 ARS}
-  Assets:Broker:Gamma:Cash:ARS        -50000.00 ARS
+2026-11-30 * "Subscribe MMUSD on Alpha" ^fund-sub
+  Assets:Broker:Alpha:MMUSD            175.504423 MMUSD {1.148689 USD}
+  Assets:Broker:Alpha:Cash:USD        -201.60 USD
 ```
 
-*Derivation: 50,000 / 816.00 = 61.274510 units (6 decimals); 61.274510 x 816.00 = 50,000.00 ARS
+*Derivation: 201.60 / 1.148689 = 175.504423 units (6 decimals); 175.504423 x 1.148689 = 201.60 USD
 within the balancing tolerance.*
 
-**Template, USD fund:**
+**Example: "subscribed 58.56 EUR to MMEUR on Gamma, NAV 1.094620 EUR":**
 
 ```beancount
-2026-11-30 * "Subscribe <fund> on <Broker>" ^fund-sub
-  Assets:Broker:<Broker>:<COMMODITY>   <amount>/<NAV> <COMMODITY> {<NAV> USD}
-  Assets:Broker:<Broker>:Cash:USD     -<amount> USD
-```
-
-**Example: "subscribed 200 USD to FUSD on Alpha, NAV 1.016 USD":**
-
-```beancount
-2026-11-30 * "Subscribe FUSD on Alpha" ^fund-sub
-  Assets:Broker:Alpha:FUSD             196.850394 FUSD {1.016000 USD}
-  Assets:Broker:Alpha:Cash:USD        -200.00 USD
+2026-11-30 * "Subscribe MMEUR on Gamma" ^fund-sub
+  Assets:Broker:Gamma:MMEUR            53.498018 MMEUR {1.094620 EUR}
+  Assets:Broker:Gamma:Cash:EUR        -58.56 EUR
 ```
 
 ### 4b.2 Fund redemption: "redeemed <units or amount> of <fund> on <Broker>"
@@ -285,81 +287,81 @@ the subscription, `Income:Capital-Gains` absorbs the difference (amount-less, au
 **Date constraint:** the same-day FIFO rule applies. A subscription and its redemption cannot be
 dated the same day.
 
-**Example: "redeemed 50 MMARS on Gamma at NAV 800.00 ARS" (the oldest lot was subscribed at
-651.89 ARS):**
+**Example: "redeemed 50 MMUSD on Alpha at NAV 1.160000 USD" (the oldest lot was subscribed at
+1.148689 USD):**
 
 ```beancount
-2026-11-30 * "Redeem MMARS on Gamma" ^fund-redeem
-  Assets:Broker:Gamma:MMARS           -50.000000 MMARS {} @ 800.00 ARS
-  Assets:Broker:Gamma:Cash:ARS         40000.00 ARS                    ; 50 x 800.00
-  Income:Capital-Gains                                                 ; beancount computes: 40000.00 - (50 x 651.89) = 7405.50 ARS
+2026-11-30 * "Redeem MMUSD on Alpha" ^fund-redeem
+  Assets:Broker:Alpha:MMUSD           -50.000000 MMUSD {} @ 1.160000 USD
+  Assets:Broker:Alpha:Cash:USD         58.00 USD                       ; 50 x 1.16
+  Income:Capital-Gains                                                 ; beancount computes: 58.00 - (50 x 1.148689) = 0.57 USD
 ```
 
 **Lot selection note:** `{}` always takes the oldest lot first. To redeem a specific lot, state its
 cost and acquisition date (`{<subscription NAV> <CCY>, <acquisition date>}`) instead of `{}`.
 
-### 4b.3 FX conversion: "converted <amount> ARS to USD (MEP/CCL) on <Broker>"
+### 4b.3 FX conversion: "exchanged <amount> <CCY> to <CCY> on <Broker>"
 
 An FX conversion swaps cash: one currency leaves and the other arrives at the stated rate. Cash
 accounts are used because the cash genuinely moves.
 
-**An FX entry always carries a price annotation (`@ <rate> ARS`) on its USD leg.** Without it the
-entry has two currencies and no price, and beancount rejects it as unbalanced. The USD amount
-and the rate are the inputs; the ARS leg is their product, written exactly (`USD x rate`).
+**The price annotation sits on the leg that is received.** Its rate is the amount of the paid
+currency per unit of the received currency. The paid leg is written so that the received amount
+times the rate equals it exactly. Without the annotation the entry has two currencies and no price,
+and beancount rejects it as unbalanced.
 
-**The lens is mandatory; never assume it.** The agent must ask MEP or CCL when the user does not
-say. The lens names the market the rate was taken from: the rate on the entry is that market's
-rate, and the narration records the lens (`(MEP)` or `(CCL)`). Silently picking the wrong lens
-records a rate from the wrong market, which is hard to detect later.
+**The rate is never assumed.** Ask for it when the user does not give it. It is the rate the
+broker executed at, so the narration records the broker and the currency pair.
 
-**Template, ARS to USD:**
-
-```beancount
-2026-11-30 * "FX ARS to USD (<lens>) on <Broker>" ^fx
-  Assets:Broker:<Broker>:Cash:ARS   -<USD amount x rate> ARS
-  Assets:Broker:<Broker>:Cash:USD    <USD amount> USD @ <rate> ARS
-```
-
-**Example: "converted 142,000 ARS to USD at MEP on Alpha, rate 1,420 ARS/USD":**
+**Template, paying USD and receiving EUR:**
 
 ```beancount
-2026-11-30 * "FX ARS to USD (MEP) on Alpha" ^fx
-  Assets:Broker:Alpha:Cash:ARS   -142000.00 ARS
-  Assets:Broker:Alpha:Cash:USD       100.00 USD @ 1420.00 ARS
+2026-11-30 * "Exchange USD to EUR on <Broker>" ^fx
+  Assets:Broker:<Broker>:Cash:USD   -<received EUR x rate> USD
+  Assets:Broker:<Broker>:Cash:EUR    <received EUR> EUR @ <rate> USD
 ```
 
-*Derivation: 142,000 / 1,420 = 100.00 USD. When the user gives the ARS amount, divide it by the
-rate and round the USD amount to cents; then recompute the ARS leg as USD x rate so the two legs
-agree exactly.*
-
-**Template, USD to ARS:**
+**Example: "exchanged 105 USD to EUR on Beta at 1.0500 USD per EUR, received 100.00 EUR":**
 
 ```beancount
-2026-11-30 * "FX USD to ARS (<lens>) on <Broker>" ^fx
-  Assets:Broker:<Broker>:Cash:USD   -<USD amount> USD @ <rate> ARS
-  Assets:Broker:<Broker>:Cash:ARS    <USD amount x rate> ARS
+2026-11-30 * "Exchange USD to EUR on Beta" ^fx
+  Assets:Broker:Beta:Cash:USD      -105.00 USD
+  Assets:Broker:Beta:Cash:EUR       100.00 EUR @ 1.0500 USD
 ```
 
-**Example: "converted 100 USD to ARS at CCL on Beta, rate 1,450 ARS/USD":**
+*Derivation: 100.00 x 1.0500 = 105.00 USD. When the user gives the paid amount, divide it by the
+rate and round the received amount to cents; then recompute the paid leg as received x rate so the
+two legs agree exactly.*
+
+**Template, paying EUR and receiving USD:**
 
 ```beancount
-2026-11-30 * "FX USD to ARS (CCL) on Beta" ^fx
-  Assets:Broker:Beta:Cash:USD   -100.00 USD @ 1450.00 ARS
-  Assets:Broker:Beta:Cash:ARS  145000.00 ARS
+2026-11-30 * "Exchange EUR to USD on <Broker>" ^fx
+  Assets:Broker:<Broker>:Cash:EUR   -<received USD x rate> EUR
+  Assets:Broker:<Broker>:Cash:USD    <received USD> USD @ <rate> EUR
 ```
 
-**Wrong form (rejected with `Transaction does not balance`):** the same two legs with no
-`@ <rate> ARS` annotation.
+**Example: "exchanged EUR to 105.00 USD on Gamma at 0.9500 EUR per USD":**
+
+```beancount
+2026-11-30 * "Exchange EUR to USD on Gamma" ^fx
+  Assets:Broker:Gamma:Cash:EUR      -99.75 EUR
+  Assets:Broker:Gamma:Cash:USD      105.00 USD @ 0.9500 EUR
+```
+
+**Wrong form (rejected with `Transaction does not balance`):** the same two legs with no price
+annotation.
 
 ```beancount
 ; REJECTED: two currencies and no price
-2026-11-30 * "FX USD to ARS (CCL) on Beta" ^fx
-  Assets:Broker:Beta:Cash:USD   -100.00 USD
-  Assets:Broker:Beta:Cash:ARS  145000.00 ARS
+2026-11-30 * "Exchange USD to EUR on Beta" ^fx
+  Assets:Broker:Beta:Cash:USD      -105.00 USD
+  Assets:Broker:Beta:Cash:EUR       100.00 EUR
 ```
 
-The lens commodities are ARS, ARS_REAL (inflation-adjusted through CER), USDMEP and USDCCL. USD
-cash bridges to them through price edges, so a USD cash balance is valued in every lens.
+The valuation lenses (USD, EUR, GBP and the inflation-adjusted USD in the demo) are the currencies
+the holdings are reported in. Cash in USD or EUR bridges to every declared lens through price
+edges, so a cash balance is valued in every lens.
 
 ---
 
@@ -375,35 +377,27 @@ coupon). Do not confuse it with:
 - `Income:Capital-Gains`: gain realized in a SALE (FIFO disposal) or a fund redemption.
 - `Income:Yield`: interest accrued or distributed by a fund or deposit.
 
-**Template, ARS dividend:**
+**Template:**
 
 ```beancount
 2026-11-30 * "Dividend <TICKER> on <Broker>" ^dividend
-  Assets:Broker:<Broker>:Cash:ARS   <amount> ARS     ; cash credited
-  Income:Dividends                                    ; income (amount-less)
+  Assets:Broker:<Broker>:Cash:<CCY>   <amount> <CCY>     ; cash credited
+  Income:Dividends                                        ; income (amount-less)
 ```
 
-**Template, USD dividend:**
+**Example: "received 3.20 USD dividend from WRLD on Alpha":**
 
 ```beancount
-2026-11-30 * "Dividend <TICKER> on <Broker>" ^dividend
-  Assets:Broker:<Broker>:Cash:USD   <amount> USD     ; cash credited
-  Income:Dividends                                    ; income (amount-less)
-```
-
-**Example: "received 1,500 ARS of dividend from ANDES on Alpha":**
-
-```beancount
-2026-11-30 * "Dividend ANDES on Alpha" ^dividend
-  Assets:Broker:Alpha:Cash:ARS  1500.00 ARS
+2026-11-30 * "Dividend WRLD on Alpha" ^dividend
+  Assets:Broker:Alpha:Cash:USD   3.20 USD
   Income:Dividends
 ```
 
-**Example: "received 3.20 USD from HDB30 on Beta":**
+**Example: "received 1.50 EUR coupon from EUCB on Beta":**
 
 ```beancount
-2026-11-30 * "Dividend HDB30 on Beta" ^dividend
-  Assets:Broker:Beta:Cash:USD   3.20 USD
+2026-11-30 * "Coupon EUCB on Beta" ^dividend
+  Assets:Broker:Beta:Cash:EUR    1.50 EUR
   Income:Dividends
 ```
 
@@ -413,14 +407,14 @@ agent confirms the net amount received before drafting.
 ### 4c.2 Yield accrual: "<fund> accrued / yielded / credited interest"
 
 A yield-bearing product credits its return in one of three forms:
-1. **Additional units** (more units at the NAV of the day): common in money-market funds that
-   reinvest automatically.
+1. **Additional units** (more units at the NAV of the day): common in funds that reinvest
+   automatically.
 2. **Cash**: the fund or deposit distributes the return as a payment to a cash account.
-3. **Parity units**: a managed account whose unit is worth exactly 1 ARS (LEVAR) credits its
-   monthly result as new units priced `@ 1.00 ARS`.
+3. **Parity units**: a managed account whose unit is worth exactly 1 unit of its currency
+   (LEVUSD) credits its monthly result as new units priced `@ 1.00 USD`.
 
 Interest on a fixed-term deposit is credited straight to the deposit account
-(`Assets:Broker:Gamma:FixedTerm:ARS`), which is a balance in ARS.
+(`Assets:Broker:Gamma:FixedTerm:USD`), which is a balance in USD.
 
 **Form A, additional units (reinvested accrual):**
 
@@ -440,49 +434,49 @@ Use 6 decimals for units.
   Income:Yield                                          ; income (amount-less)
 ```
 
-**Form C, parity units (LEVAR):**
+**Form C, parity units (LEVUSD):**
 
 ```beancount
 2026-11-30 * "Leveraged account monthly result" ^yield
-  Assets:Broker:<Broker>:<PARITY>   <units> <PARITY> @ 1.00 ARS   ; 1 unit = 1 ARS of net capital
-  Income:Yield                                                    ; income (amount-less)
+  Assets:Broker:<Broker>:<PARITY>   <units> <PARITY> @ 1.00 <CCY>   ; 1 unit = 1 unit of net capital
+  Income:Yield                                                      ; income (amount-less)
 ```
 
 **Selection rule:** "I was credited X units" selects Form A. "I was credited $Y" or "it paid $Y
 of interest" selects Form B. A monthly result on a parity account selects Form C. If it is
 unclear, ask before drafting.
 
-**Example: "MMARS on Gamma accrued 1.25 units at NAV 832.00 ARS":**
+**Example: "MMEUR on Gamma accrued 1.250000 units at NAV 1.100000 EUR":**
 
 ```beancount
-2026-11-30 * "Yield MMARS on Gamma" ^yield
-  Assets:Broker:Gamma:MMARS   1.250000 MMARS {832.00 ARS}
+2026-11-30 * "Yield MMEUR on Gamma" ^yield
+  Assets:Broker:Gamma:MMEUR   1.250000 MMEUR {1.100000 EUR}
   Income:Yield
 ```
 
-*Derivation: 1.250000 x 832.00 = 1,040.00 ARS of income (auto-balanced).*
+*Derivation: 1.250000 x 1.100000 = 1.375 EUR of income (auto-balanced).*
 
-**Example: "FUSD on Alpha yielded 0.85 USD in interest":**
+**Example: "MMUSD on Alpha paid 11.20 USD of interest in cash":**
 
 ```beancount
-2026-11-30 * "Yield FUSD on Alpha" ^yield
-  Assets:Broker:Alpha:Cash:USD   0.85 USD
+2026-11-30 * "Yield MMUSD on Alpha" ^yield
+  Assets:Broker:Alpha:Cash:USD   11.20 USD
   Income:Yield
 ```
 
-**Example: "the Gamma fixed-term deposit credited 17,500 ARS of interest":**
+**Example: "the Gamma fixed-term deposit credited 11.20 USD of interest":**
 
 ```beancount
-2026-11-30 * "Fixed-term interest on Gamma" ^yield
-  Assets:Broker:Gamma:FixedTerm:ARS   17500.00 ARS
+2026-11-30 * "Term deposit interest on Gamma" ^yield
+  Assets:Broker:Gamma:FixedTerm:USD   11.20 USD
   Income:Yield
 ```
 
-**Example: "the leveraged account on Beta gained 66,000 ARS this month":**
+**Example: "the leveraged account on Beta gained 80.95 USD this month":**
 
 ```beancount
 2026-11-30 * "Leveraged account monthly result" ^yield
-  Assets:Broker:Beta:LEVAR   66000.00 LEVAR @ 1.00 ARS
+  Assets:Broker:Beta:LEVUSD   80.95 LEVUSD @ 1.00 USD
   Income:Yield
 ```
 
@@ -503,12 +497,12 @@ accounts: they stand for the broker's untracked settlement cash.
 | `Equity:Funding:Gamma` | Gamma |
 
 **Cash accounts** exist only for cash-native operations (FX, fund subscriptions and redemptions,
-dividends and yield):
+dividends and yield). Each broker that holds them declares one per currency:
 
 | Cash account | Currency | Used for |
 |--------------|----------|----------|
-| `Assets:Broker:<Broker>:Cash:ARS` | ARS | fund subscription/redemption, FX, ARS dividends and yield |
-| `Assets:Broker:<Broker>:Cash:USD` | USD | fund subscription/redemption (USD), FX, USD dividends and yield |
+| `Assets:Broker:<Broker>:Cash:USD` | USD | fund subscription/redemption, FX, USD dividends and yield |
+| `Assets:Broker:<Broker>:Cash:EUR` | EUR | fund subscription/redemption, FX, EUR dividends and yield |
 
 **Other accounts:**
 
@@ -517,7 +511,7 @@ dividends and yield):
 | `Income:Capital-Gains` | Gain or loss realized in sells and fund redemptions (auto-balanced through FIFO) |
 | `Income:Dividends` | Cash dividend or coupon received from an instrument (amount-less) |
 | `Income:Yield` | Fund or deposit yield, as additional units or credited cash (amount-less) |
-| `Income:Contributions` | External money entering the portfolio (fresh deposits), in USD or ARS. Contributions are negative postings; a withdrawal is the reverse leg (positive amount). See the contribution shapes below |
+| `Income:Contributions` | External money entering the portfolio (fresh deposits). The leg is amount-less, so beancount posts it as the negative of the cash leg; a withdrawal is the reverse entry. See the contribution shapes below |
 | `Expenses:Commissions` | Broker commissions and fees |
 | `Equity:Reconciliation` | Visible plug that absorbs a reconciliation difference. It is never used as a funding leg |
 
@@ -527,7 +521,7 @@ in one of two places: `Equity:Funding:<Broker>` when it funds instrument buys, o
 
 ```beancount
 2026-11-30 * "Contribution: Alpha settlement" ^contribution
-  Equity:Funding:Alpha                 300000.00 ARS    ; will fund instrument buys
+  Equity:Funding:Alpha                 300.00 USD       ; will fund instrument buys
   Income:Contributions
 
 2026-11-30 * "Contribution: Alpha dollar savings" ^contribution
@@ -555,31 +549,28 @@ cannot draft the transaction directly. The process is:
 
 The agent proposes the block below and waits for the user to confirm before appending anything.
 
-**For an instrument priced in ARS** (local equities, CEDEARs, CER-linked bonds, e.g. ANDES):
+**For an instrument priced in USD** (for example an emerging-market equity fund, EMKT):
 
 ```beancount
 ; In <ledger dir>/accounts.beancount:
-2025-01-01 commodity ANDES
-2025-01-01 open Assets:Broker:Alpha:ANDES ANDES
+2025-01-01 commodity EMKT
+  name: "Emerging-market equity fund"
+2025-01-01 open Assets:Broker:Alpha:EMKT EMKT
 
 ; In PRICES_DIR/<year>.beancount (demo: demo/prices/2026.beancount):
-2026-11-30 price ANDES  3450.00 ARS   ; ARS resolves in every lens through the existing bridges
+2026-11-30 price EMKT  41.20 USD      ; USD resolves in every lens through the existing bridges
 ```
 
-**For an instrument priced in USD** (e.g. the hard-dollar bond HDB30):
+**For an instrument priced in EUR** (for example the European equity fund, EURX):
 
 ```beancount
-; In <ledger dir>/accounts.beancount:
-2025-01-01 commodity HDB30
-2025-01-01 open Assets:Broker:Beta:HDB30 HDB30
-
 ; In PRICES_DIR/<year>.beancount (demo: demo/prices/2026.beancount):
-2026-11-30 price HDB30  0.6900 USD    ; USD resolves in every lens through the USD bridges
+2026-11-30 price EURX  77.46 EUR      ; EUR resolves in every lens through the existing bridges
 ```
 
-**Parity instruments** (such as LEVAR, where 1 unit = 1 ARS of net capital) are declared under
+**Parity instruments** (such as LEVUSD, where 1 unit = 1 USD of net capital) are declared under
 `parity_instruments:` in the pricing file (`PRICING_FILE`, default `demo/pricing.yaml`), for
-example `LEVAR: ARS`; the price pipeline (`scripts/fetch_prices.py`) then emits their price edges
+example `LEVUSD: USD`; the price pipeline (`scripts/fetch_prices.py`) then emits their price edges
 to every lens. The agent proposes that entry together with the `commodity` and `open` lines.
 
 **A complete price path is mandatory.** An instrument without a `price` directive in
@@ -638,11 +629,11 @@ directive dated on the transaction day.
 
 | bean-check error | Likely cause | Fix |
 |------------------|--------------|-----|
-| `Transaction does not balance` | Wrong amount on a leg, `{}` missing on a sell, or an FX entry without `@ <rate> ARS` | Leave `Equity:Funding` amount-less on buys; on sells put `{}` on the instrument leg and give the funding leg the explicit proceeds; on FX put the rate on the USD leg |
+| `Transaction does not balance` | Wrong amount on a leg, `{}` missing on a sell, or an FX entry without the `@ <rate>` annotation | Leave `Equity:Funding` amount-less on buys; on sells put `{}` on the instrument leg and give the funding leg the explicit proceeds; on FX put the rate on the received leg |
 | `Account X is not open` | New account not declared | Structural flow (section 6) |
 | Booking failed (FIFO) | Quantity sold exceeds the available position, or the only lot is dated the same day | Check the quantity against the current position; check lot dates |
 | `Commodity X not declared` | New instrument without `commodity` | Structural flow (section 6) |
-| Missing price | A lens (USDMEP/USDCCL) has no current price | Add the day's price to `PRICES_DIR/<year>.beancount` |
+| Missing price | A lens has no current price for an instrument or currency | Add the day's price to `PRICES_DIR/<year>.beancount` |
 
 ---
 

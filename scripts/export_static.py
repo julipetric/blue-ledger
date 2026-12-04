@@ -6,8 +6,8 @@ serves, and written to <out>/<name>.json (default out: frontend/static/data). Th
 frontend in static mode reads /data/<name>.json, so the static site and the live API
 expose the same names and the same bodies.
 
-Output is deterministic for a fixed dataset: keys keep the engine's order (ladder tiers
-and milestones are ordered), and numbers are written as Python prints them.
+Output is deterministic for a fixed dataset: keys keep the engine's order (goals and
+rules follow the plan), and numbers are written as Python prints them.
 
 Usage:
     uv run python scripts/export_static.py [--out frontend/static/data]

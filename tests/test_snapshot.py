@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -13,20 +14,20 @@ from scripts import config, portfolio, snapshot
 
 @pytest.fixture
 def pinned_today(monkeypatch):
-    monkeypatch.setattr(snapshot, "art_today", lambda: config.DEMO_END)
+    monkeypatch.setattr(snapshot, "market_today", lambda cfg=None: config.DEMO_END)
 
 
 def record_line(**fields) -> str:
-    return json.dumps({"date": "2024-01-05", "total_usd_mep": 1.0, "total_ars": 2.0, "source": "pipeline", **fields})
+    return json.dumps({"date": "2024-01-05", "totals": {"USD": 1.0}, "source": "pipeline", **fields})
 
 
 # ─── Dates and lookups ───────────────────────────────────────────────────────
 
 
-def test_art_today_is_an_iso_date_in_buenos_aires():
-    today = snapshot.art_today()
+def test_market_today_is_an_iso_date_in_the_configured_timezone(cfg):
+    today = snapshot.market_today(cfg)
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", today)
-    assert today == datetime.now(tz=snapshot.ART).date().isoformat()
+    assert today == datetime.now(tz=ZoneInfo(cfg.timezone)).date().isoformat()
 
 
 def test_snapshot_exists_ignores_unparseable_lines(tmp_path):
@@ -54,11 +55,11 @@ def test_snapshot_exists_without_a_log(tmp_path):
 # ─── write_snapshot ──────────────────────────────────────────────────────────
 
 
-def test_write_snapshot_appends_the_record_of_its_date(tmp_path, pinned_today, entries, options):
+def test_write_snapshot_appends_the_record_of_its_date(tmp_path, pinned_today, entries, options, cfg):
     log = tmp_path / "sub" / "log.jsonl"
     assert snapshot.write_snapshot("2026-11-27", log) is True
     (line,) = log.read_text(encoding="utf-8").splitlines()
-    assert json.loads(line) == snapshot.make_record(entries, options, "2026-11-27")
+    assert json.loads(line) == snapshot.make_record(entries, options, cfg, "2026-11-27")
 
 
 def test_write_snapshot_is_idempotent(tmp_path, pinned_today):
@@ -69,7 +70,7 @@ def test_write_snapshot_is_idempotent(tmp_path, pinned_today):
     assert log.read_bytes() == first
 
 
-def test_write_snapshot_defaults_to_art_today(tmp_path, pinned_today):
+def test_write_snapshot_defaults_to_market_today(tmp_path, pinned_today):
     log = tmp_path / "log.jsonl"
     snapshot.write_snapshot(None, log)
     assert json.loads(log.read_text(encoding="utf-8"))["date"] == config.DEMO_END
@@ -85,25 +86,25 @@ def test_write_snapshot_rejects_a_future_date(tmp_path, pinned_today):
 # ─── make_record and the demo log ────────────────────────────────────────────
 
 
-def test_make_record_shape(entries, options):
-    rec = snapshot.make_record(entries, options, "2025-06-06")
-    assert set(rec) == {"date", "total_usd_mep", "total_ars", "source"}
+def test_make_record_totals_every_declared_lens(entries, options, cfg):
+    rec = snapshot.make_record(entries, options, cfg, "2025-06-06")
+    assert set(rec) == {"date", "totals", "source"}
     assert rec["source"] == "pipeline" and rec["date"] == "2025-06-06"
-    assert rec["total_usd_mep"] > 0 and rec["total_ars"] > rec["total_usd_mep"]
+    assert set(rec["totals"]) == set(cfg.ids)
+    assert rec["totals"]["USD"] > rec["totals"]["EUR"] > 0
 
 
-def test_totals_at_ignores_later_entries(entries, options):
-    early = snapshot.totals_at(entries, options, "2023-01-13")
-    late = snapshot.totals_at(entries, options, config.DEMO_END)
-    assert 0 < early["total_usd_mep"] < late["total_usd_mep"]
+def test_totals_at_ignores_later_entries(entries, options, cfg):
+    early = snapshot.totals_at(entries, options, cfg, "2023-01-13")
+    late = snapshot.totals_at(entries, options, cfg, config.DEMO_END)
+    assert 0 < early["USD"] < late["USD"]
 
 
-def test_demo_log_records_equal_make_record(entries, options):
+def test_demo_log_records_equal_make_record(entries, options, cfg):
     records = portfolio.read_snapshot_log()
     assert records and all(r["source"] == "pipeline" for r in records)
-    sample = [records[0], records[len(records) // 2], records[-1]]
-    for rec in sample:
-        assert snapshot.make_record(entries, options, rec["date"]) == rec
+    for rec in (records[0], records[len(records) // 2], records[-1]):
+        assert snapshot.make_record(entries, options, cfg, rec["date"]) == rec
 
 
 def test_demo_log_has_one_record_per_price_date_and_ends_on_the_valuation_date():
@@ -117,11 +118,11 @@ def test_demo_log_has_one_record_per_price_date_and_ends_on_the_valuation_date()
 
 
 @pytest.fixture
-def mixed_log(tmp_path, entries, options):
+def mixed_log(tmp_path, entries, options, cfg):
     """Log with a stale pipeline record, a correct one, an import record and unparseable lines."""
-    good = snapshot.make_record(entries, options, "2026-11-27")
+    good = snapshot.make_record(entries, options, cfg, "2026-11-27")
     lines = [
-        record_line(date="2026-11-20", total_usd_mep=1.0, total_ars=2.0),                       # stale
+        record_line(date="2026-11-20"),                                                           # stale
         json.dumps(good, indent=None).replace(", ", ",  "),                                       # correct, odd spacing
         record_line(date="2022-12-30", source="import"),                                          # import: never recomputed
         "{not json",                                                                               # malformed
@@ -133,18 +134,18 @@ def mixed_log(tmp_path, entries, options):
     return log, lines, good
 
 
-def test_refresh_rewrites_only_changed_pipeline_records(mixed_log, entries, options):
+def test_refresh_rewrites_only_changed_pipeline_records(mixed_log, entries, options, cfg):
     log, lines, _ = mixed_log
     changes = snapshot.refresh_snapshots(log)
 
     assert [c["date"] for c in changes] == ["2026-11-20"]
     new_lines = log.read_text(encoding="utf-8").split("\n")
-    expected = snapshot.make_record(entries, options, "2026-11-20")
+    expected = snapshot.make_record(entries, options, cfg, "2026-11-20")
     assert json.loads(new_lines[0]) == expected
     # Every other line, including unparseable and blank ones, survives byte for byte.
     assert new_lines[1:6] == lines[1:]
     assert new_lines[6] == ""
-    assert changes[0]["old_usd_mep"] == 1.0 and changes[0]["new_usd_mep"] == expected["total_usd_mep"]
+    assert changes[0]["old"] == {"USD": 1.0} and changes[0]["new"] == expected["totals"]
 
 
 def test_refresh_is_idempotent_and_leaves_a_clean_file_alone(mixed_log):

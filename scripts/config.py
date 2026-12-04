@@ -13,20 +13,29 @@ process sees the environment as it is when the value is needed.
 | LEDGER_FILE       | demo/ledger/main.beancount               | root beancount file               |
 | YEAR_FILE         | <ledger dir>/<valuation year>.beancount  | journal the validation gate appends to |
 | PRICES_DIR        | demo/prices                              | yearly price files (<year>.beancount) |
-| PLAN_FILE         | demo/plan.yaml                           | targets, rules, ladder, milestones |
+| LENSES_FILE       | demo/lenses.yaml                         | currency lenses and benchmarks    |
+| PLAN_FILE         | demo/plan.yaml                           | lens choices, goals, rules, targets |
 | BUCKETS_FILE      | demo/buckets.yaml                        | bucket membership and display     |
 | PRICING_FILE      | demo/pricing.yaml                        | price sources per commodity       |
 | CHECK_FILE        | demo/check.yaml                          | baselines for scripts/check.py    |
 | SNAPSHOT_LOG      | demo/snapshots/portfolio_log.jsonl       | daily totals                      |
-| FX_HISTORY_CSV    | demo/fx_history.csv                      | informal-dollar (blue) sell rate  |
-| CONTRIBUTIONS_CSV | demo/contributions.csv                   | cumulative ARS contributed        |
+| FX_HISTORY_CSV    | demo/fx_history.csv                      | rate history of a cash benchmark  |
+| CONTRIBUTIONS_CSV | demo/contributions.csv                   | cumulative base currency contributed |
 | PENDING_DIR       | pending                                  | draft scratch for the agent       |
 | VALUATION_DATE    | DEMO_END for the demo, else today        | date every valuation uses         |
+| CONFIG_WRITABLE   | unset                                    | `1` lets the API save settings    |
+| DATABASE_URL      | POSTGRES_URL, else unset                 | Postgres connection string        |
+| REDIS_URL         | KV_URL, else unset                       | Redis connection string           |
+| SUPABASE_URL      | NEXT_PUBLIC_SUPABASE_URL, else unset     | Supabase project URL              |
+| SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
+| SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
 """
 
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
 
@@ -63,6 +72,10 @@ def prices_file(year: int) -> Path:
     return prices_dir() / f"{year}.beancount"
 
 
+def lenses_file() -> Path:
+    return _path("LENSES_FILE", DEMO_DIR / "lenses.yaml")
+
+
 def plan_file() -> Path:
     return _path("PLAN_FILE", DEMO_DIR / "plan.yaml")
 
@@ -95,13 +108,69 @@ def pending_dir() -> Path:
     return _path("PENDING_DIR", REPO_ROOT / "pending")
 
 
+def config_writable() -> bool:
+    """Whether the API may save settings. Only an owner's own install enables it."""
+    return os.environ.get("CONFIG_WRITABLE") == "1"
+
+
+def _first_env(*names: str) -> str | None:
+    """The first of `names` that is set to a non-empty value."""
+    for name in names:
+        value = os.environ.get(name)
+        if value:
+            return value
+    return None
+
+
+def database_url() -> str | None:
+    return _first_env("DATABASE_URL", "POSTGRES_URL")
+
+
+def redis_url() -> str | None:
+    return _first_env("REDIS_URL", "KV_URL")
+
+
+def supabase_url() -> str | None:
+    return _first_env("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
+
+
+def supabase_anon_key() -> str | None:
+    return _first_env("SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY")
+
+
+def supabase_jwt_secret() -> str | None:
+    return _first_env("SUPABASE_JWT_SECRET")
+
+
+_valuation_override: ContextVar[str | None] = ContextVar("valuation_override", default=None)
+
+
+@contextmanager
+def valuation_as_of(day: str | date):
+    """Value everything computed inside the block at `day`, whatever the environment says.
+
+    The override lives in a context variable, so it is private to the calling thread or
+    task: concurrent requests, each valuing its own book on its own date, do not see each
+    other's value and the process environment is never touched.
+    """
+    token = _valuation_override.set(date.fromisoformat(str(day)).isoformat())
+    try:
+        yield
+    finally:
+        _valuation_override.reset(token)
+
+
 def valuation_date() -> str:
     """ISO date every valuation uses.
 
-    VALUATION_DATE when set. Otherwise, with LEDGER_FILE unset the engine reads the bundled
+    The date of an enclosing `valuation_as_of` block when there is one, else VALUATION_DATE
+    when set. Otherwise, with LEDGER_FILE unset the engine reads the bundled
     demo, a fixed dataset that ends on DEMO_END, and values it on that date so every
     output derived from it is reproducible. With a ledger of one's own, today.
     """
+    override = _valuation_override.get()
+    if override:
+        return override
     value = os.environ.get("VALUATION_DATE")
     if value:
         return date.fromisoformat(value).isoformat()

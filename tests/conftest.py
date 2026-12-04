@@ -15,12 +15,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts import config as engine_config, portfolio
+from scripts import config as engine_config, lenses, portfolio
 
 DATA_ENV_VARS = (
     "LEDGER_FILE", "YEAR_FILE", "PRICES_DIR", "PLAN_FILE", "BUCKETS_FILE", "PRICING_FILE",
     "CHECK_FILE", "SNAPSHOT_LOG", "FX_HISTORY_CSV", "CONTRIBUTIONS_CSV", "PENDING_DIR",
-    "VALUATION_DATE",
+    "VALUATION_DATE", "LENSES_FILE", "CONFIG_WRITABLE",
 )
 
 
@@ -79,13 +79,13 @@ def buckets(data):
 
 
 @pytest.fixture(scope="session")
-def allocation(entries, options, plan, buckets):
-    return portfolio.compute_allocation(entries, options, plan, buckets)
+def cfg():
+    return lenses.load()
 
 
 @pytest.fixture(scope="session")
-def ladder(entries, options, plan):
-    return portfolio.compute_ladder(entries, options, plan)
+def allocation(entries, options, plan, buckets, cfg):
+    return portfolio.compute_allocation(entries, options, plan, buckets, cfg)
 
 
 @pytest.fixture

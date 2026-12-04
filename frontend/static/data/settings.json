@@ -1,0 +1,202 @@
+{
+ "settings": {
+  "lenses": [
+   "USD",
+   "EUR",
+   "USD_REAL"
+  ],
+  "planning_lens": "USD",
+  "benchmark": "inflation",
+  "savings_per_month": 800,
+  "goals": [
+   {
+    "id": "emergency",
+    "name": "Emergency fund",
+    "amount": 6000,
+    "accounts": [
+     "Assets:Broker:Gamma:MMUSD"
+    ],
+    "note": "Same-day money. Funded first."
+   },
+   {
+    "id": "home",
+    "name": "Home deposit",
+    "amount": 25000,
+    "accounts": [
+     "Assets:Broker:Alpha:MMUSD",
+     "Assets:Broker:Gamma:FixedTerm:USD"
+    ],
+    "note": "Held in money markets and term deposits until it is spent."
+   }
+  ],
+  "rules": [
+   {
+    "id": "europe_equity_cap",
+    "kind": "max_pct",
+    "bucket": "european_equity",
+    "cap_pct": 8,
+    "note": "A single region stays a satellite position."
+   },
+   {
+    "id": "bonds_range",
+    "kind": "pct_range",
+    "bucket": "bonds",
+    "target_pct_low": 15,
+    "target_pct_high": 20,
+    "note": "Direction, not a limit: reduce credit exposure over time."
+   },
+   {
+    "id": "euro_reserve_band",
+    "kind": "amount_band",
+    "bucket": "euro_reserve",
+    "floor": 1000,
+    "cap": 5000,
+    "suspended": false,
+    "note": "Enough euros for upcoming European expenses; above the cap, move the excess to dollars."
+   }
+  ],
+  "targets": {
+   "global_equity": {
+    "phase": "grow",
+    "after_goal": "home",
+    "note": "Main growth engine once the home deposit is complete."
+   },
+   "bonds": {
+    "phase": "reduce",
+    "start_pct": 34,
+    "target_pct_low": 15,
+    "target_pct_high": 20,
+    "note": "Reduce by directing new money elsewhere, not by selling at a loss."
+   },
+   "euro_reserve": {
+    "phase": "operational",
+    "rule": "euro_reserve_band",
+    "note": "Sized in the planning currency at the day's rate."
+   },
+   "european_equity": {
+    "phase": "monitor",
+    "cap_pct": 8,
+    "note": "Only the cap matters."
+   }
+  },
+  "buckets": {
+   "global_equity": {
+    "label": "Global equity",
+    "type": "equity",
+    "color": "#3b82f6",
+    "accounts": [
+     "Assets:Broker:Alpha:WRLD",
+     "Assets:Broker:Beta:WRLD"
+    ]
+   },
+   "european_equity": {
+    "label": "European equity",
+    "type": "equity",
+    "color": "#8b5cf6",
+    "accounts": [
+     "Assets:Broker:Alpha:EURX"
+    ]
+   },
+   "bonds": {
+    "label": "Bonds and credit",
+    "type": "fixed_income",
+    "color": "#f59e0b",
+    "accounts": [
+     "Assets:Broker:Beta:GOVB",
+     "Assets:Broker:Beta:EUCB",
+     "Assets:Broker:Beta:LEVUSD"
+    ]
+   },
+   "dollar_reserve": {
+    "label": "Dollar reserve",
+    "type": "money_market",
+    "color": "#06b6d4",
+    "accounts": [
+     "Assets:Broker:Gamma:MMUSD",
+     "Assets:Broker:Alpha:MMUSD",
+     "Assets:Broker:Gamma:FixedTerm:USD"
+    ]
+   },
+   "euro_reserve": {
+    "label": "Euro reserve",
+    "type": "money_market",
+    "color": "#10b981",
+    "accounts": [
+     "Assets:Broker:Gamma:MMEUR"
+    ]
+   },
+   "cash": {
+    "label": "Operating cash",
+    "type": "cash",
+    "color": "#94a3b8",
+    "accounts": [
+     "Assets:Broker:Alpha:Cash:USD",
+     "Assets:Broker:Alpha:Cash:EUR",
+     "Assets:Broker:Beta:Cash:USD",
+     "Assets:Broker:Beta:Cash:EUR",
+     "Assets:Broker:Gamma:Cash:USD",
+     "Assets:Broker:Gamma:Cash:EUR"
+    ]
+   }
+  }
+ },
+ "choices": {
+  "lenses": [
+   {
+    "id": "USD",
+    "label": "US dollars",
+    "symbol": "$",
+    "kind": "base"
+   },
+   {
+    "id": "EUR",
+    "label": "Euros",
+    "symbol": "\u20ac",
+    "kind": "rate"
+   },
+   {
+    "id": "GBP",
+    "label": "Pounds sterling",
+    "symbol": "\u00a3",
+    "kind": "rate"
+   },
+   {
+    "id": "USD_REAL",
+    "label": "Dollars of Jan 2023",
+    "symbol": "$",
+    "kind": "real"
+   }
+  ],
+  "benchmarks": [
+   {
+    "id": "inflation",
+    "kind": "inflation",
+    "label": "US inflation"
+   },
+   {
+    "id": "cash",
+    "kind": "cash",
+    "label": "Uninvested cash"
+   }
+  ],
+  "accounts": [
+   "Assets:Broker:Alpha:Cash:EUR",
+   "Assets:Broker:Alpha:Cash:USD",
+   "Assets:Broker:Alpha:EURX",
+   "Assets:Broker:Alpha:MMUSD",
+   "Assets:Broker:Alpha:WRLD",
+   "Assets:Broker:Beta:Cash:EUR",
+   "Assets:Broker:Beta:Cash:USD",
+   "Assets:Broker:Beta:EUCB",
+   "Assets:Broker:Beta:GOVB",
+   "Assets:Broker:Beta:LEVUSD",
+   "Assets:Broker:Beta:WRLD",
+   "Assets:Broker:Gamma:Cash:EUR",
+   "Assets:Broker:Gamma:Cash:USD",
+   "Assets:Broker:Gamma:FixedTerm:USD",
+   "Assets:Broker:Gamma:MMEUR",
+   "Assets:Broker:Gamma:MMUSD"
+  ]
+ },
+ "writable": false
+}

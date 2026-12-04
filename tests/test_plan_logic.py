@@ -1,24 +1,27 @@
-"""Drift rules, cushion status, ladder, milestones and targets on small synthetic inputs."""
+"""Drift rules, savings goals and targets on small synthetic inputs."""
 
 from __future__ import annotations
 
 import pytest
+import yaml
 
-from scripts import portfolio
+from scripts import lenses, portfolio
+from tests import argentina
 
-LADDER_BUCKET = "Assets:Broker:Gamma:MMARS"
+CASH_USD = "Assets:Broker:Alpha:Cash:USD"
+CASH_ARS = "Assets:Broker:Alpha:Cash:ARS"
 
 
 def alloc(**buckets):
-    """Allocation dict from bucket=(usd, pct) pairs."""
-    return {name: {"usd": usd, "pct": pct, "label": name.title()} for name, (usd, pct) in buckets.items()}
+    """Allocation dict from bucket=(value, pct) pairs."""
+    return {name: {"value": value, "pct": pct, "label": name.title()} for name, (value, pct) in buckets.items()}
 
 
 # ─── Drift per rule kind ─────────────────────────────────────────────────────
 
 MAX_PCT = {"id": "cap", "kind": "max_pct", "bucket": "eq", "cap_pct": 6}
-PCT_RANGE = {"id": "range", "kind": "pct_range", "bucket": "sov", "target_pct_low": 15, "target_pct_high": 20}
-USD_BAND = {"id": "band", "kind": "usd_band", "bucket": "peso", "floor_usd": 1000, "cap_usd": 2500}
+PCT_RANGE = {"id": "range", "kind": "pct_range", "bucket": "bonds", "target_pct_low": 15, "target_pct_high": 20}
+BAND = {"id": "band", "kind": "amount_band", "bucket": "cash", "floor": 1000, "cap": 2500}
 
 
 @pytest.mark.parametrize("pct, state, drift", [(6.5, "alert", 0.5), (6.0, "ok", 0.0), (3.0, "ok", -3.0)])
@@ -32,20 +35,22 @@ def test_max_pct(pct, state, drift):
 
 @pytest.mark.parametrize("pct, drift", [(25, 5), (12, -3), (15, 0), (17.5, 0), (20, 0)])
 def test_pct_range_is_soft_outside_the_range_and_never_alerts(pct, drift):
-    result = portfolio.evaluate_rule(PCT_RANGE, alloc(sov=(100, pct)))
+    result = portfolio.evaluate_rule(PCT_RANGE, alloc(bonds=(100, pct)))
     assert result["drift_pct"] == drift
     assert result["state"] == ("ok" if drift == 0 else "soft")
-    assert result["state"] != "alert"
 
 
-@pytest.mark.parametrize("usd, state", [(500, "warn"), (1000, "ok"), (1800, "ok"), (2500, "ok"), (3000, "alert")])
-def test_usd_band(usd, state):
-    assert portfolio.evaluate_rule(USD_BAND, alloc(peso=(usd, 5)))["state"] == state
+@pytest.mark.parametrize("value, state", [(500, "warn"), (1000, "ok"), (1800, "ok"), (2500, "ok"), (3000, "alert")])
+def test_amount_band(value, state):
+    result = portfolio.evaluate_rule(BAND, alloc(cash=(value, 5)), "€")
+    assert result["state"] == state
+    assert (result["actual"], result["floor"], result["cap"]) == (value, 1000, 2500)
+    assert f"€{value:,.0f}" in result["label"]
 
 
-@pytest.mark.parametrize("usd", [100, 1800, 9000])
-def test_suspended_usd_band_is_always_ok(usd):
-    result = portfolio.evaluate_rule({**USD_BAND, "suspended": True}, alloc(peso=(usd, 5)))
+@pytest.mark.parametrize("value", [100, 1800, 9000])
+def test_suspended_amount_band_is_always_ok(value):
+    result = portfolio.evaluate_rule({**BAND, "suspended": True}, alloc(cash=(value, 5)))
     assert result["state"] == "ok"
     assert result["suspended"] is True
     assert "suspended" in result["label"]
@@ -53,7 +58,7 @@ def test_suspended_usd_band_is_always_ok(usd):
 
 def test_rule_on_missing_bucket_reads_zero():
     assert portfolio.evaluate_rule(MAX_PCT, {})["actual_pct"] == 0.0
-    assert portfolio.evaluate_rule(USD_BAND, {})["state"] == "warn"
+    assert portfolio.evaluate_rule(BAND, {})["state"] == "warn"
 
 
 def test_unknown_rule_kind_raises():
@@ -61,137 +66,81 @@ def test_unknown_rule_kind_raises():
         portfolio.evaluate_rule({"id": "x", "kind": "bogus", "bucket": "b"}, {})
 
 
-def test_compute_drift_keeps_plan_order():
-    plan = {"rules": [USD_BAND, MAX_PCT, PCT_RANGE]}
-    result = portfolio.compute_drift(alloc(eq=(1, 1), sov=(1, 1), peso=(1500, 1)), plan)
-    assert [r["rule"] for r in result] == ["band", "cap", "range"]
-    assert portfolio.compute_drift({}, {}) == []
+# ─── Goals ───────────────────────────────────────────────────────────────────
+#
+# The Argentine fixture holds 500 USD and 1,000,000 ARS in cash: 500 and 909.09 MEP dollars.
 
 
-# ─── Cushion status ──────────────────────────────────────────────────────────
+@pytest.fixture(scope="module")
+def ledger(tmp_path_factory):
+    env = argentina.build(tmp_path_factory.mktemp("goals"))
+    with pytest.MonkeyPatch.context() as patch:
+        for key, value in env.items():
+            patch.setenv(key, value)
+        entries, options = portfolio.load_ledger()
+        yield entries, options, lenses.load()
 
 
-@pytest.mark.parametrize("usd, status", [(500, "SHORT"), (1500, "OK"), (4000, "ALERT")])
-def test_buffer_status_scale(usd, status):
-    result = portfolio.compute_buffer_status(alloc(peso=(usd, 5)), {"rules": [USD_BAND]})
-    assert result["status"] == status
-    assert result["actual_usd"] == usd
-    assert (result["floor_usd"], result["cap_usd"]) == (1000, 2500)
-    assert result["bucket"] == "peso"
+@pytest.fixture(autouse=True)
+def valuation(monkeypatch):
+    monkeypatch.setenv("VALUATION_DATE", argentina.VALUATION)
 
 
-def test_buffer_status_suspended_is_ok_whatever_the_amount():
-    result = portfolio.compute_buffer_status(alloc(peso=(50, 1)), {"rules": [{**USD_BAND, "suspended": True}]})
-    assert result["status"] == "OK"
-    assert result["suspended"] is True
+def goals_of(ledger, goals, savings=100):
+    entries, options, cfg = ledger
+    return portfolio.compute_goals(entries, options, {"savings_per_month": savings, "goals": goals}, cfg)
 
 
-def test_buffer_status_picks_the_named_cushion_rule():
-    other = {**USD_BAND, "id": "other", "bucket": "usd", "floor_usd": 10, "cap_usd": 20}
-    plan = {"rules": [other, USD_BAND], "cushion_rule": "band"}
-    result = portfolio.compute_buffer_status(alloc(peso=(500, 1), usd=(15, 1)), plan)
-    assert result["bucket"] == "peso"
-    assert result["status"] == "SHORT"
+def goal(goal_id, amount, *accounts, **extra):
+    return {"id": goal_id, "amount": amount, "accounts": list(accounts), **extra}
 
 
-def test_buffer_status_without_a_band_rule():
-    result = portfolio.compute_buffer_status({}, {"rules": [MAX_PCT]})
-    assert result["status"] == "OK"
-    assert result["bucket"] is None
+def test_open_goals_estimate_the_gaps_of_this_and_earlier_goals(ledger):
+    result = goals_of(ledger, [goal("a", 800, CASH_USD, name="First"), goal("b", 1000, CASH_ARS)])
+    first, second = result["goals"]
+    assert result["savings_per_month"] == 100 and result["lens"] == "USDMEP"
+    assert (first["name"], first["current"], first["gap"], first["done"]) == ("First", 500.0, 300.0, False)
+    assert first["eta_months"] == 3.0
+    assert first["pct_filled"] == 62.5
+    assert second["name"] == "b"
+    assert second["gap"] == pytest.approx(90.91)
+    assert second["eta_months"] == 3.9
 
 
-# ─── Ladder ──────────────────────────────────────────────────────────────────
+def test_reached_goal_has_no_estimate_and_adds_no_gap(ledger):
+    first, second = goals_of(ledger, [goal("a", 400, CASH_USD), goal("b", 1000, CASH_ARS)])["goals"]
+    assert (first["done"], first["gap"], first["eta_months"], first["pct_filled"]) == (True, 0.0, None, 100.0)
+    assert second["eta_months"] == 0.9
 
 
-def test_ladder_target_tier(entries, options):
-    value = float(portfolio.query_account_values(entries, options)[LADDER_BUCKET])
-    plan = {"ladder": [{"id": "t", "name": "T", "accounts": [LADDER_BUCKET], "target_usd": value * 2}]}
-    tier = portfolio.compute_ladder(entries, options, plan)["t"]
-    assert tier["kind"] == "target"
-    assert tier["current_usd"] == pytest.approx(value, abs=0.01)
-    assert tier["gap_usd"] == pytest.approx(value, abs=0.01)
-    assert tier["pct_filled"] == pytest.approx(50.0, abs=0.1)
+@pytest.mark.parametrize("savings", [0, None])
+def test_without_savings_open_goals_have_no_estimate(ledger, savings):
+    (only,) = goals_of(ledger, [goal("a", 800, CASH_USD)], savings)["goals"]
+    assert only["eta_months"] is None and only["done"] is False
 
 
-def test_ladder_overfunded_tier_has_no_gap_and_caps_at_100(entries, options):
-    plan = {"ladder": [{"id": "t", "accounts": [LADDER_BUCKET], "target_usd": 1}]}
-    tier = portfolio.compute_ladder(entries, options, plan)["t"]
-    assert tier["gap_usd"] == 0.0
-    assert tier["pct_filled"] == 100.0
-    assert tier["name"] == "t"
+def test_account_without_balance_counts_zero(ledger):
+    (only,) = goals_of(ledger, [goal("a", 100, "Assets:Nowhere")])["goals"]
+    assert only["current"] == 0 and only["gap"] == 100
 
 
-def test_ladder_cap_tier_suspended_has_no_gap(entries, options):
-    tier = {"id": "buf", "accounts": [LADDER_BUCKET], "cap_usd": 1_000_000, "rule": "band"}
-    live = portfolio.compute_ladder(entries, options, {"ladder": [tier], "rules": [USD_BAND]})["buf"]
-    held = portfolio.compute_ladder(entries, options, {"ladder": [tier], "rules": [{**USD_BAND, "suspended": True}]})["buf"]
-    assert live["kind"] == "cap" and live["suspended"] is False
-    assert live["gap_usd"] > 0
-    assert held["suspended"] is True
-    assert held["gap_usd"] == 0.0
-    assert held["current_usd"] == live["current_usd"]
+def test_a_plan_without_goals_has_an_empty_list(ledger):
+    assert goals_of(ledger, [])["goals"] == []
 
 
-def test_ladder_account_without_balance_counts_zero(entries, options):
-    plan = {"ladder": [{"id": "t", "accounts": ["Assets:Nowhere"], "target_usd": 100}]}
-    tier = portfolio.compute_ladder(entries, options, plan)["t"]
-    assert tier["current_usd"] == 0 and tier["gap_usd"] == 100
-
-
-# ─── Milestones ──────────────────────────────────────────────────────────────
-
-LADDER = {"a": {"gap_usd": 300.0}, "b": {"gap_usd": 700.0}, "c": {"gap_usd": 0.0}}
-
-
-def milestone_plan(rate=100):
-    return {
-        "savings_rate_usd_mo": rate,
-        "milestones": [
-            {"id": "m1", "name": "First", "tiers": ["a", "b"]},
-            {"id": "m2", "tiers": ["c"]},
-            {"id": "m3", "tiers": ["a"]},
-        ],
-    }
-
-
-def test_milestone_gap_is_the_sum_of_tier_gaps():
-    result = portfolio.compute_milestones(LADDER, milestone_plan())
-    assert result["m1"]["gap_usd"] == 1000.0
-    assert result["m3"]["gap_usd"] == 300.0
-    assert result["m1"]["tiers"] == ["a", "b"]
-    assert result["m2"]["name"] == "m2"
-
-
-def test_milestone_eta_is_gap_over_rate_rounded():
-    result = portfolio.compute_milestones(LADDER, milestone_plan(rate=300))
-    assert result["m1"]["eta_months"] == round(1000 / 300, 1) == 3.3
-    assert result["m3"]["eta_months"] == 1.0
-
-
-def test_milestone_done_when_no_gap():
-    result = portfolio.compute_milestones(LADDER, milestone_plan())
-    assert result["m2"]["done"] is True and result["m2"]["eta_months"] == 0.0
-    assert result["m1"]["done"] is False
-
-
-def test_milestone_without_savings_rate_has_no_eta_unless_done():
-    result = portfolio.compute_milestones(LADDER, milestone_plan(rate=0))
-    assert result["m1"]["eta_months"] is None
-    assert result["m2"]["eta_months"] == 0.0
-
-
-def test_milestone_rate_override_wins_over_plan():
-    result = portfolio.compute_milestones(LADDER, milestone_plan(rate=100), monthly_savings_usd=500)
-    assert result["m1"]["savings_rate_usd_mo"] == 500
-    assert result["m1"]["eta_months"] == 2.0
-
-
-def test_milestones_are_always_flagged_as_estimates():
-    result = portfolio.compute_milestones(LADDER, milestone_plan())
-    assert all(m["is_estimate"] is True for m in result.values())
+def test_an_account_in_two_goals_is_rejected_on_load(tmp_path, monkeypatch):
+    env = argentina.build(tmp_path)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    plan = {"goals": [goal("a", 1, CASH_USD), goal("b", 1, CASH_USD)]}
+    (tmp_path / "plan.yaml").write_text(yaml.safe_dump(plan), encoding="utf-8")
+    with pytest.raises(RuntimeError, match=CASH_USD):
+        portfolio.load_data()
 
 
 # ─── Targets ─────────────────────────────────────────────────────────────────
+
+NO_GOALS = {"goals": []}
 
 
 def targets_plan(**targets):
@@ -200,68 +149,44 @@ def targets_plan(**targets):
 
 @pytest.mark.parametrize("pct, arrow", [(30, "down"), (10, "up"), (17, "check")])
 def test_reduce_target_arrow(pct, arrow):
-    plan = targets_plan(sov={"phase": "reduce", "start_pct": 30, "target_pct_low": 15, "target_pct_high": 20})
-    (entry,) = portfolio.compute_targets_progress(alloc(sov=(1, pct)), plan, {})
+    plan = targets_plan(bonds={"phase": "reduce", "start_pct": 30, "target_pct_low": 15, "target_pct_high": 20})
+    (entry,) = portfolio.compute_targets_progress(alloc(bonds=(1, pct)), plan, NO_GOALS)
     assert entry["arrow"] == arrow
     assert entry["arrow_color"] == portfolio.ARROW_GOOD
     assert entry["show_progress_bar"] is True
 
 
-def test_reduce_target_progress_bar():
-    plan = targets_plan(sov={"phase": "reduce", "start_pct": 40, "target_pct_low": 15, "target_pct_high": 20})
-    progress = lambda pct: portfolio.compute_targets_progress(alloc(sov=(1, pct)), plan, {})[0]["progress_toward_target"]  # noqa: E731
-    assert progress(40) == 0.0
-    assert progress(30) == 50.0
-    assert progress(20) == 100.0
-    assert progress(10) == 100.0
-    assert progress(45) == 0.0
+@pytest.mark.parametrize("pct, progress", [(40, 0.0), (30, 50.0), (20, 100.0), (10, 100.0), (45, 0.0)])
+def test_reduce_target_progress_bar(pct, progress):
+    plan = targets_plan(bonds={"phase": "reduce", "start_pct": 40, "target_pct_low": 15, "target_pct_high": 20})
+    (entry,) = portfolio.compute_targets_progress(alloc(bonds=(1, pct)), plan, NO_GOALS)
+    assert entry["progress_toward_target"] == progress
 
 
-def test_reduce_target_without_start_defaults_to_target_high():
-    plan = targets_plan(sov={"phase": "reduce", "target_pct_low": 15, "target_pct_high": 20})
-    (entry,) = portfolio.compute_targets_progress(alloc(sov=(1, 25)), plan, {})
-    assert entry["progress_toward_target"] == 0.0
-
-
-def test_grow_target_label_follows_the_milestone():
-    plan = targets_plan(eq={"phase": "grow", "after_milestone": "m"})
-    pending = portfolio.compute_targets_progress(alloc(eq=(1, 10)), plan, {"m": {"name": "Ladder done", "done": False}})[0]
-    reached = portfolio.compute_targets_progress(alloc(eq=(1, 10)), plan, {"m": {"name": "Ladder done", "done": True}})[0]
-    assert pending["phase_label"] == "grow · after Ladder done (pending)"
-    assert reached["phase_label"] == "grow · after Ladder done (reached)"
-    assert pending["arrow"] == "up" and pending["show_progress_bar"] is False
-
-
-def test_grow_target_without_milestone_uses_the_plain_label():
-    (entry,) = portfolio.compute_targets_progress(alloc(eq=(1, 10)), targets_plan(eq={"phase": "grow"}), {})
-    assert entry["phase_label"] == "grow"
+@pytest.mark.parametrize("done, word", [(False, "pending"), (True, "reached")])
+def test_grow_target_label_follows_its_goal(done, word):
+    plan = targets_plan(eq={"phase": "grow", "after_goal": "home"})
+    goals = {"goals": [{"id": "home", "name": "Home deposit", "done": done}]}
+    (entry,) = portfolio.compute_targets_progress(alloc(eq=(1, 10)), plan, goals)
+    assert entry["phase_label"] == f"grow · after Home deposit ({word})"
+    assert entry["arrow"] == "up" and entry["show_progress_bar"] is False
 
 
 def test_monitor_and_operational_targets():
     plan = {
-        "rules": [{**USD_BAND, "suspended": True}],
-        "targets": {
-            "eq": {"phase": "monitor", "cap_pct": 6},
-            "peso": {"phase": "operational", "rule": "band"},
-        },
+        "rules": [{**BAND, "suspended": True}],
+        "targets": {"eq": {"phase": "monitor", "cap_pct": 6}, "cash": {"phase": "operational", "rule": "band"}},
     }
-    eq, peso = portfolio.compute_targets_progress(alloc(eq=(50, 7.123), peso=(1234.567, 3)), plan, {})
+    eq, cash = portfolio.compute_targets_progress(alloc(eq=(50, 7.123), cash=(1234.567, 3)), plan, NO_GOALS)
     assert (eq["arrow"], eq["arrow_color"]) == ("none", portfolio.ARROW_NEUTRAL)
     assert eq["phase_label"] == "monitor · cap 6%"
-    assert eq["current_pct"] == 7.1 and eq["current_usd"] is None
-    assert peso["phase_label"] == "operational · band suspended"
-    assert peso["current_usd"] == 1234.57
-
-
-def test_operational_target_with_live_band_uses_the_generic_label():
-    plan = {"rules": [USD_BAND], "targets": {"peso": {"phase": "operational", "rule": "band"}}}
-    (entry,) = portfolio.compute_targets_progress(alloc(peso=(1, 1)), plan, {})
-    assert entry["phase_label"] == portfolio.PHASE_LABELS["operational"]
+    assert eq["current_pct"] == 7.1 and eq["current_value"] is None
+    assert cash["phase_label"] == "operational · band suspended"
+    assert cash["current_value"] == 1234.57
 
 
 def test_targets_keep_plan_order_and_display_names():
     plan = targets_plan(b={"phase": "grow"}, a={"phase": "grow"})
-    result = portfolio.compute_targets_progress(alloc(a=(1, 1)), plan, {})
+    result = portfolio.compute_targets_progress(alloc(a=(1, 1)), plan, NO_GOALS)
     assert [r["bucket"] for r in result] == ["b", "a"]
-    assert result[0]["display_name"] == "b"
-    assert result[1]["display_name"] == "A"
+    assert [r["display_name"] for r in result] == ["b", "A"]

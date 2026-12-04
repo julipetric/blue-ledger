@@ -6,3 +6,8 @@ pending/
 frontend/node_modules/
 frontend/build/
 frontend/.svelte-kit/
+
+# Not needed to build the site or run the function.
+tests/
+docs/
+.superpowers/

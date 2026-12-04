@@ -1,1232 +1,1238 @@
 [
  {
+  "date": "2023-01-01",
+  "portfolio": 0.0,
+  "benchmark": 0.0,
+  "gap": 0.0
+ },
+ {
   "date": "2023-01-06",
-  "portfolio_usd": 344.35,
-  "benchmark_usd": 332.48,
-  "gap_usd": 11.87
+  "portfolio": 925.4,
+  "benchmark": 930.49,
+  "gap": -5.09
  },
  {
   "date": "2023-01-13",
-  "portfolio_usd": 349.36,
-  "benchmark_usd": 332.48,
-  "gap_usd": 16.88
+  "portfolio": 929.88,
+  "benchmark": 931.58,
+  "gap": -1.7
  },
  {
   "date": "2023-01-20",
-  "portfolio_usd": 347.61,
-  "benchmark_usd": 332.48,
-  "gap_usd": 15.13
+  "portfolio": 928.95,
+  "benchmark": 932.65,
+  "gap": -3.7
  },
  {
   "date": "2023-01-27",
-  "portfolio_usd": 350.62,
-  "benchmark_usd": 332.48,
-  "gap_usd": 18.14
+  "portfolio": 936.57,
+  "benchmark": 933.7,
+  "gap": 2.87
  },
  {
   "date": "2023-02-03",
-  "portfolio_usd": 361.63,
-  "benchmark_usd": 332.48,
-  "gap_usd": 29.15
+  "portfolio": 949.03,
+  "benchmark": 934.74,
+  "gap": 14.29
  },
  {
   "date": "2023-02-10",
-  "portfolio_usd": 3145.19,
-  "benchmark_usd": 2927.98,
-  "gap_usd": 217.21
+  "portfolio": 4112.68,
+  "benchmark": 4102.68,
+  "gap": 10.0
  },
  {
   "date": "2023-02-17",
-  "portfolio_usd": 3166.35,
-  "benchmark_usd": 2927.98,
-  "gap_usd": 238.37
+  "portfolio": 4120.78,
+  "benchmark": 4107.07,
+  "gap": 13.71
  },
  {
   "date": "2023-02-24",
-  "portfolio_usd": 3130.18,
-  "benchmark_usd": 2927.98,
-  "gap_usd": 202.2
+  "portfolio": 4129.58,
+  "benchmark": 4111.4,
+  "gap": 18.18
  },
  {
   "date": "2023-03-03",
-  "portfolio_usd": 3106.7,
-  "benchmark_usd": 2927.98,
-  "gap_usd": 178.72
+  "portfolio": 4128.27,
+  "benchmark": 4115.65,
+  "gap": 12.62
  },
  {
   "date": "2023-03-10",
-  "portfolio_usd": 3395.56,
-  "benchmark_usd": 3244.04,
-  "gap_usd": 151.52
+  "portfolio": 4783.04,
+  "benchmark": 4774.08,
+  "gap": 8.96
  },
  {
   "date": "2023-03-17",
-  "portfolio_usd": 3291.54,
-  "benchmark_usd": 3244.04,
-  "gap_usd": 47.5
+  "portfolio": 4777.5,
+  "benchmark": 4778.83,
+  "gap": -1.33
  },
  {
   "date": "2023-03-24",
-  "portfolio_usd": 3246.11,
-  "benchmark_usd": 3244.04,
-  "gap_usd": 2.07
+  "portfolio": 4786.87,
+  "benchmark": 4783.48,
+  "gap": 3.39
  },
  {
   "date": "2023-03-31",
-  "portfolio_usd": 3340.31,
-  "benchmark_usd": 3244.04,
-  "gap_usd": 96.27
+  "portfolio": 4703.34,
+  "benchmark": 4788.06,
+  "gap": -84.72
  },
  {
   "date": "2023-04-07",
-  "portfolio_usd": 3652.11,
-  "benchmark_usd": 3611.04,
-  "gap_usd": 41.07
+  "portfolio": 5719.28,
+  "benchmark": 5792.53,
+  "gap": -73.25
  },
  {
   "date": "2023-04-14",
-  "portfolio_usd": 3684.93,
-  "benchmark_usd": 3611.04,
-  "gap_usd": 73.89
+  "portfolio": 5695.36,
+  "benchmark": 5797.84,
+  "gap": -102.48
  },
  {
   "date": "2023-04-21",
-  "portfolio_usd": 3685.62,
-  "benchmark_usd": 3611.04,
-  "gap_usd": 74.58
+  "portfolio": 5729.83,
+  "benchmark": 5803.03,
+  "gap": -73.2
  },
  {
   "date": "2023-04-28",
-  "portfolio_usd": 3817.36,
-  "benchmark_usd": 3611.04,
-  "gap_usd": 206.32
+  "portfolio": 5724.05,
+  "benchmark": 5808.12,
+  "gap": -84.07
  },
  {
   "date": "2023-05-05",
-  "portfolio_usd": 4036.57,
-  "benchmark_usd": 3959.81,
-  "gap_usd": 76.76
+  "portfolio": 6480.74,
+  "benchmark": 6585.02,
+  "gap": -104.28
  },
  {
   "date": "2023-05-12",
-  "portfolio_usd": 4042.99,
-  "benchmark_usd": 3959.81,
-  "gap_usd": 83.18
+  "portfolio": 6494.67,
+  "benchmark": 6590.54,
+  "gap": -95.87
  },
  {
   "date": "2023-05-19",
-  "portfolio_usd": 3898.6,
-  "benchmark_usd": 3959.81,
-  "gap_usd": -61.21
+  "portfolio": 6485.46,
+  "benchmark": 6595.94,
+  "gap": -110.48
  },
  {
   "date": "2023-05-26",
-  "portfolio_usd": 3914.81,
-  "benchmark_usd": 3959.81,
-  "gap_usd": -45.0
+  "portfolio": 6509.67,
+  "benchmark": 6601.2,
+  "gap": -91.53
  },
  {
   "date": "2023-06-02",
-  "portfolio_usd": 3996.88,
-  "benchmark_usd": 3959.81,
-  "gap_usd": 37.07
+  "portfolio": 6571.41,
+  "benchmark": 6606.35,
+  "gap": -34.94
  },
  {
   "date": "2023-06-09",
-  "portfolio_usd": 4268.63,
-  "benchmark_usd": 4254.13,
-  "gap_usd": 14.5
+  "portfolio": 7233.44,
+  "benchmark": 7308.31,
+  "gap": -74.87
  },
  {
   "date": "2023-06-16",
-  "portfolio_usd": 4221.08,
-  "benchmark_usd": 4254.13,
-  "gap_usd": -33.05
+  "portfolio": 7203.79,
+  "benchmark": 7313.72,
+  "gap": -109.93
  },
  {
   "date": "2023-06-23",
-  "portfolio_usd": 4206.05,
-  "benchmark_usd": 4254.13,
-  "gap_usd": -48.08
+  "portfolio": 7224.68,
+  "benchmark": 7318.99,
+  "gap": -94.31
  },
  {
   "date": "2023-06-30",
-  "portfolio_usd": 4319.68,
-  "benchmark_usd": 4254.13,
-  "gap_usd": 65.55
+  "portfolio": 7194.94,
+  "benchmark": 7324.12,
+  "gap": -129.18
  },
  {
   "date": "2023-07-07",
-  "portfolio_usd": 4597.4,
-  "benchmark_usd": 4575.42,
-  "gap_usd": 21.98
+  "portfolio": 8192.94,
+  "benchmark": 8312.0,
+  "gap": -119.06
  },
  {
   "date": "2023-07-14",
-  "portfolio_usd": 4520.79,
-  "benchmark_usd": 4575.42,
-  "gap_usd": -54.63
+  "portfolio": 8223.23,
+  "benchmark": 8317.7,
+  "gap": -94.47
  },
  {
   "date": "2023-07-21",
-  "portfolio_usd": 4535.97,
-  "benchmark_usd": 4575.42,
-  "gap_usd": -39.45
+  "portfolio": 8247.9,
+  "benchmark": 8323.4,
+  "gap": -75.5
  },
  {
   "date": "2023-07-28",
-  "portfolio_usd": 4548.35,
-  "benchmark_usd": 4575.42,
-  "gap_usd": -27.07
+  "portfolio": 8209.31,
+  "benchmark": 8329.09,
+  "gap": -119.78
  },
  {
   "date": "2023-08-04",
-  "portfolio_usd": 4782.91,
-  "benchmark_usd": 4575.42,
-  "gap_usd": 207.49
+  "portfolio": 8253.15,
+  "benchmark": 8334.75,
+  "gap": -81.6
  },
  {
   "date": "2023-08-11",
-  "portfolio_usd": 5033.28,
-  "benchmark_usd": 4883.42,
-  "gap_usd": 149.86
+  "portfolio": 9093.35,
+  "benchmark": 9155.66,
+  "gap": -62.31
  },
  {
   "date": "2023-08-18",
-  "portfolio_usd": 4976.43,
-  "benchmark_usd": 4883.42,
-  "gap_usd": 93.01
+  "portfolio": 9182.35,
+  "benchmark": 9161.85,
+  "gap": 20.5
  },
  {
   "date": "2023-08-25",
-  "portfolio_usd": 4907.25,
-  "benchmark_usd": 4883.42,
-  "gap_usd": 23.83
+  "portfolio": 9140.11,
+  "benchmark": 9168.02,
+  "gap": -27.91
  },
  {
   "date": "2023-09-01",
-  "portfolio_usd": 5287.05,
-  "benchmark_usd": 4883.42,
-  "gap_usd": 403.63
+  "portfolio": 9140.58,
+  "benchmark": 9174.19,
+  "gap": -33.61
  },
  {
   "date": "2023-09-08",
-  "portfolio_usd": 5572.43,
-  "benchmark_usd": 5192.07,
-  "gap_usd": 380.36
+  "portfolio": 9953.98,
+  "benchmark": 9975.43,
+  "gap": -21.45
  },
  {
   "date": "2023-09-15",
-  "portfolio_usd": 5499.84,
-  "benchmark_usd": 5192.07,
-  "gap_usd": 307.77
+  "portfolio": 9995.38,
+  "benchmark": 9982.1,
+  "gap": 13.28
  },
  {
   "date": "2023-09-22",
-  "portfolio_usd": 5420.26,
-  "benchmark_usd": 5192.07,
-  "gap_usd": 228.19
+  "portfolio": 10021.86,
+  "benchmark": 9988.74,
+  "gap": 33.12
  },
  {
   "date": "2023-09-29",
-  "portfolio_usd": 5675.1,
-  "benchmark_usd": 5192.07,
-  "gap_usd": 483.03
+  "portfolio": 10028.11,
+  "benchmark": 9995.38,
+  "gap": 32.73
  },
  {
   "date": "2023-10-06",
-  "portfolio_usd": 6008.76,
-  "benchmark_usd": 5590.09,
-  "gap_usd": 418.67
+  "portfolio": 10952.65,
+  "benchmark": 10923.52,
+  "gap": 29.13
  },
  {
   "date": "2023-10-13",
-  "portfolio_usd": 6038.29,
-  "benchmark_usd": 5590.09,
-  "gap_usd": 448.2
+  "portfolio": 10944.27,
+  "benchmark": 10930.72,
+  "gap": 13.55
  },
  {
   "date": "2023-10-20",
-  "portfolio_usd": 5987.83,
-  "benchmark_usd": 5590.09,
-  "gap_usd": 397.74
+  "portfolio": 10878.4,
+  "benchmark": 10937.91,
+  "gap": -59.51
  },
  {
   "date": "2023-10-27",
-  "portfolio_usd": 6001.96,
-  "benchmark_usd": 5590.09,
-  "gap_usd": 411.87
+  "portfolio": 10988.65,
+  "benchmark": 10945.08,
+  "gap": 43.57
  },
  {
   "date": "2023-11-03",
-  "portfolio_usd": 6481.18,
-  "benchmark_usd": 5590.09,
-  "gap_usd": 891.09
+  "portfolio": 11011.22,
+  "benchmark": 10952.23,
+  "gap": 58.99
  },
  {
   "date": "2023-11-10",
-  "portfolio_usd": 6993.33,
-  "benchmark_usd": 5976.74,
-  "gap_usd": 1016.59
+  "portfolio": 11856.64,
+  "benchmark": 11774.17,
+  "gap": 82.47
  },
  {
   "date": "2023-11-17",
-  "portfolio_usd": 6844.49,
-  "benchmark_usd": 5976.74,
-  "gap_usd": 867.75
+  "portfolio": 11836.17,
+  "benchmark": 11781.81,
+  "gap": 54.36
  },
  {
   "date": "2023-11-24",
-  "portfolio_usd": 6870.2,
-  "benchmark_usd": 5976.74,
-  "gap_usd": 893.46
+  "portfolio": 11880.56,
+  "benchmark": 11789.44,
+  "gap": 91.12
  },
  {
   "date": "2023-12-01",
-  "portfolio_usd": 7455.64,
-  "benchmark_usd": 5976.74,
-  "gap_usd": 1478.9
+  "portfolio": 11893.46,
+  "benchmark": 11797.04,
+  "gap": 96.42
  },
  {
   "date": "2023-12-08",
-  "portfolio_usd": 7764.51,
-  "benchmark_usd": 6306.51,
-  "gap_usd": 1458.0
+  "portfolio": 12734.42,
+  "benchmark": 12657.49,
+  "gap": 76.93
  },
  {
   "date": "2023-12-15",
-  "portfolio_usd": 6846.49,
-  "benchmark_usd": 6306.51,
-  "gap_usd": 539.98
+  "portfolio": 12759.08,
+  "benchmark": 12665.6,
+  "gap": 93.48
  },
  {
   "date": "2023-12-22",
-  "portfolio_usd": 6829.99,
-  "benchmark_usd": 6306.51,
-  "gap_usd": 523.48
+  "portfolio": 12805.05,
+  "benchmark": 12673.66,
+  "gap": 131.39
  },
  {
   "date": "2023-12-29",
-  "portfolio_usd": 7390.8,
-  "benchmark_usd": 6306.51,
-  "gap_usd": 1084.29
+  "portfolio": 12837.72,
+  "benchmark": 12681.7,
+  "gap": 156.02
  },
  {
   "date": "2024-01-05",
-  "portfolio_usd": 7862.09,
-  "benchmark_usd": 6747.03,
-  "gap_usd": 1115.06
+  "portfolio": 13881.31,
+  "benchmark": 13602.01,
+  "gap": 279.3
  },
  {
   "date": "2024-01-12",
-  "portfolio_usd": 7841.88,
-  "benchmark_usd": 6747.03,
-  "gap_usd": 1094.85
+  "portfolio": 13815.23,
+  "benchmark": 13610.57,
+  "gap": 204.66
  },
  {
   "date": "2024-01-19",
-  "portfolio_usd": 7816.22,
-  "benchmark_usd": 6747.03,
-  "gap_usd": 1069.19
+  "portfolio": 13722.2,
+  "benchmark": 13619.1,
+  "gap": 103.1
  },
  {
   "date": "2024-01-26",
-  "portfolio_usd": 7823.83,
-  "benchmark_usd": 6747.03,
-  "gap_usd": 1076.8
+  "portfolio": 13791.78,
+  "benchmark": 13627.61,
+  "gap": 164.17
  },
  {
   "date": "2024-02-02",
-  "portfolio_usd": 8090.75,
-  "benchmark_usd": 6747.03,
-  "gap_usd": 1343.72
+  "portfolio": 13743.87,
+  "benchmark": 13636.07,
+  "gap": 107.8
  },
  {
   "date": "2024-02-09",
-  "portfolio_usd": 8533.3,
-  "benchmark_usd": 7134.54,
-  "gap_usd": 1398.76
+  "portfolio": 14606.97,
+  "benchmark": 14507.94,
+  "gap": 99.03
  },
  {
   "date": "2024-02-16",
-  "portfolio_usd": 8566.83,
-  "benchmark_usd": 7134.54,
-  "gap_usd": 1432.29
+  "portfolio": 14743.47,
+  "benchmark": 14516.89,
+  "gap": 226.58
  },
  {
   "date": "2024-02-23",
-  "portfolio_usd": 8602.21,
-  "benchmark_usd": 7134.54,
-  "gap_usd": 1467.67
+  "portfolio": 14900.19,
+  "benchmark": 14525.8,
+  "gap": 374.39
  },
  {
   "date": "2024-03-01",
-  "portfolio_usd": 9055.56,
-  "benchmark_usd": 7134.54,
-  "gap_usd": 1921.02
+  "portfolio": 14907.03,
+  "benchmark": 14534.68,
+  "gap": 372.35
  },
  {
   "date": "2024-03-08",
-  "portfolio_usd": 9354.13,
-  "benchmark_usd": 7530.04,
-  "gap_usd": 1824.09
+  "portfolio": 15459.06,
+  "benchmark": 15408.19,
+  "gap": 50.87
  },
  {
   "date": "2024-03-15",
-  "portfolio_usd": 9281.75,
-  "benchmark_usd": 7530.04,
-  "gap_usd": 1751.71
+  "portfolio": 15544.09,
+  "benchmark": 15417.52,
+  "gap": 126.57
  },
  {
   "date": "2024-03-22",
-  "portfolio_usd": 9375.34,
-  "benchmark_usd": 7530.04,
-  "gap_usd": 1845.3
+  "portfolio": 15547.86,
+  "benchmark": 15426.82,
+  "gap": 121.04
  },
  {
   "date": "2024-03-29",
-  "portfolio_usd": 9769.93,
-  "benchmark_usd": 7530.04,
-  "gap_usd": 2239.89
+  "portfolio": 15401.78,
+  "benchmark": 15436.07,
+  "gap": -34.29
  },
  {
   "date": "2024-04-05",
-  "portfolio_usd": 10140.26,
-  "benchmark_usd": 7790.75,
-  "gap_usd": 2349.51
+  "portfolio": 16615.63,
+  "benchmark": 16410.32,
+  "gap": 205.31
  },
  {
   "date": "2024-04-12",
-  "portfolio_usd": 10167.78,
-  "benchmark_usd": 7790.75,
-  "gap_usd": 2377.03
+  "portfolio": 16444.75,
+  "benchmark": 16420.07,
+  "gap": 24.68
  },
  {
   "date": "2024-04-19",
-  "portfolio_usd": 10230.95,
-  "benchmark_usd": 7790.75,
-  "gap_usd": 2440.2
+  "portfolio": 16558.91,
+  "benchmark": 16429.8,
+  "gap": 129.11
  },
  {
   "date": "2024-04-26",
-  "portfolio_usd": 10180.03,
-  "benchmark_usd": 7790.75,
-  "gap_usd": 2389.28
+  "portfolio": 16515.56,
+  "benchmark": 16439.49,
+  "gap": 76.07
  },
  {
   "date": "2024-05-03",
-  "portfolio_usd": 10233.71,
-  "benchmark_usd": 7790.75,
-  "gap_usd": 2442.96
+  "portfolio": 16586.16,
+  "benchmark": 16449.14,
+  "gap": 137.02
  },
  {
   "date": "2024-05-10",
-  "portfolio_usd": 10651.24,
-  "benchmark_usd": 8195.64,
-  "gap_usd": 2455.6
+  "portfolio": 17397.14,
+  "benchmark": 17176.6,
+  "gap": 220.54
  },
  {
   "date": "2024-05-17",
-  "portfolio_usd": 10537.97,
-  "benchmark_usd": 8195.64,
-  "gap_usd": 2342.33
+  "portfolio": 17325.12,
+  "benchmark": 17186.58,
+  "gap": 138.54
  },
  {
   "date": "2024-05-24",
-  "portfolio_usd": 10611.72,
-  "benchmark_usd": 8195.64,
-  "gap_usd": 2416.08
+  "portfolio": 17305.0,
+  "benchmark": 17196.54,
+  "gap": 108.46
  },
  {
   "date": "2024-05-31",
-  "portfolio_usd": 10472.3,
-  "benchmark_usd": 8195.64,
-  "gap_usd": 2276.66
+  "portfolio": 17238.67,
+  "benchmark": 17206.46,
+  "gap": 32.21
  },
  {
   "date": "2024-06-07",
-  "portfolio_usd": 10042.26,
-  "benchmark_usd": 8626.84,
-  "gap_usd": 1415.42
+  "portfolio": 17554.76,
+  "benchmark": 18015.26,
+  "gap": -460.5
  },
  {
   "date": "2024-06-14",
-  "portfolio_usd": 10006.05,
-  "benchmark_usd": 8626.84,
-  "gap_usd": 1379.21
+  "portfolio": 17641.2,
+  "benchmark": 18025.59,
+  "gap": -384.39
  },
  {
   "date": "2024-06-21",
-  "portfolio_usd": 10048.8,
-  "benchmark_usd": 8626.84,
-  "gap_usd": 1421.96
+  "portfolio": 17564.16,
+  "benchmark": 18035.89,
+  "gap": -471.73
  },
  {
   "date": "2024-06-28",
-  "portfolio_usd": 10222.58,
-  "benchmark_usd": 8626.84,
-  "gap_usd": 1595.74
+  "portfolio": 17611.03,
+  "benchmark": 18046.18,
+  "gap": -435.15
  },
  {
   "date": "2024-07-05",
-  "portfolio_usd": 10882.96,
-  "benchmark_usd": 9107.13,
-  "gap_usd": 1775.83
+  "portfolio": 18750.07,
+  "benchmark": 18811.41,
+  "gap": -61.34
  },
  {
   "date": "2024-07-12",
-  "portfolio_usd": 10811.81,
-  "benchmark_usd": 9107.13,
-  "gap_usd": 1704.68
+  "portfolio": 18749.94,
+  "benchmark": 18822.1,
+  "gap": -72.16
  },
  {
   "date": "2024-07-19",
-  "portfolio_usd": 10860.92,
-  "benchmark_usd": 9107.13,
-  "gap_usd": 1753.79
+  "portfolio": 18659.13,
+  "benchmark": 18832.78,
+  "gap": -173.65
  },
  {
   "date": "2024-07-26",
-  "portfolio_usd": 10935.2,
-  "benchmark_usd": 9107.13,
-  "gap_usd": 1828.07
+  "portfolio": 18879.67,
+  "benchmark": 18843.41,
+  "gap": 36.26
  },
  {
   "date": "2024-08-02",
-  "portfolio_usd": 10903.94,
-  "benchmark_usd": 9107.13,
-  "gap_usd": 1796.81
+  "portfolio": 18808.23,
+  "benchmark": 18854.03,
+  "gap": -45.8
  },
  {
   "date": "2024-08-09",
-  "portfolio_usd": 11260.64,
-  "benchmark_usd": 9401.33,
-  "gap_usd": 1859.31
+  "portfolio": 19753.92,
+  "benchmark": 19759.83,
+  "gap": -5.91
  },
  {
   "date": "2024-08-16",
-  "portfolio_usd": 11335.99,
-  "benchmark_usd": 9401.33,
-  "gap_usd": 1934.66
+  "portfolio": 19769.44,
+  "benchmark": 19770.92,
+  "gap": -1.48
  },
  {
   "date": "2024-08-23",
-  "portfolio_usd": 11551.86,
-  "benchmark_usd": 9401.33,
-  "gap_usd": 2150.53
+  "portfolio": 19809.02,
+  "benchmark": 19782.0,
+  "gap": 27.02
  },
  {
   "date": "2024-08-30",
-  "portfolio_usd": 11710.85,
-  "benchmark_usd": 9401.33,
-  "gap_usd": 2309.52
+  "portfolio": 19860.1,
+  "benchmark": 19793.05,
+  "gap": 67.05
  },
  {
   "date": "2024-09-06",
-  "portfolio_usd": 12095.96,
-  "benchmark_usd": 9763.71,
-  "gap_usd": 2332.25
+  "portfolio": 20587.92,
+  "benchmark": 20484.61,
+  "gap": 103.31
  },
  {
   "date": "2024-09-13",
-  "portfolio_usd": 12059.18,
-  "benchmark_usd": 9763.71,
-  "gap_usd": 2295.47
+  "portfolio": 20617.84,
+  "benchmark": 20496.0,
+  "gap": 121.84
  },
  {
   "date": "2024-09-20",
-  "portfolio_usd": 12055.98,
-  "benchmark_usd": 9763.71,
-  "gap_usd": 2292.27
+  "portfolio": 20781.92,
+  "benchmark": 20507.39,
+  "gap": 274.53
  },
  {
   "date": "2024-09-27",
-  "portfolio_usd": 12017.52,
-  "benchmark_usd": 9763.71,
-  "gap_usd": 2253.81
+  "portfolio": 20763.49,
+  "benchmark": 20518.74,
+  "gap": 244.75
  },
  {
   "date": "2024-10-04",
-  "portfolio_usd": 12001.5,
-  "benchmark_usd": 9763.71,
-  "gap_usd": 2237.79
+  "portfolio": 21060.36,
+  "benchmark": 20530.06,
+  "gap": 530.3
  },
  {
   "date": "2024-10-11",
-  "portfolio_usd": 12541.46,
-  "benchmark_usd": 10201.65,
-  "gap_usd": 2339.81
+  "portfolio": 22208.31,
+  "benchmark": 21689.31,
+  "gap": 519.0
  },
  {
   "date": "2024-10-18",
-  "portfolio_usd": 12444.46,
-  "benchmark_usd": 10201.65,
-  "gap_usd": 2242.81
+  "portfolio": 22180.0,
+  "benchmark": 21701.22,
+  "gap": 478.78
  },
  {
   "date": "2024-10-25",
-  "portfolio_usd": 12679.14,
-  "benchmark_usd": 10201.65,
-  "gap_usd": 2477.49
+  "portfolio": 22283.7,
+  "benchmark": 21713.11,
+  "gap": 570.59
  },
  {
   "date": "2024-11-01",
-  "portfolio_usd": 12608.64,
-  "benchmark_usd": 10201.65,
-  "gap_usd": 2406.99
+  "portfolio": 22197.33,
+  "benchmark": 21724.98,
+  "gap": 472.35
  },
  {
   "date": "2024-11-08",
-  "portfolio_usd": 13082.45,
-  "benchmark_usd": 10663.05,
-  "gap_usd": 2419.4
+  "portfolio": 23249.68,
+  "benchmark": 22503.24,
+  "gap": 746.44
  },
  {
   "date": "2024-11-15",
-  "portfolio_usd": 13132.05,
-  "benchmark_usd": 10663.05,
-  "gap_usd": 2469.0
+  "portfolio": 23355.07,
+  "benchmark": 22515.48,
+  "gap": 839.59
  },
  {
   "date": "2024-11-22",
-  "portfolio_usd": 12964.17,
-  "benchmark_usd": 10663.05,
-  "gap_usd": 2301.12
+  "portfolio": 23354.5,
+  "benchmark": 22527.71,
+  "gap": 826.79
  },
  {
   "date": "2024-11-29",
-  "portfolio_usd": 13199.81,
-  "benchmark_usd": 10663.05,
-  "gap_usd": 2536.76
+  "portfolio": 23322.11,
+  "benchmark": 22539.9,
+  "gap": 782.21
  },
  {
   "date": "2024-12-06",
-  "portfolio_usd": 13359.56,
-  "benchmark_usd": 11049.35,
-  "gap_usd": 2310.21
+  "portfolio": 23905.81,
+  "benchmark": 23312.44,
+  "gap": 593.37
  },
  {
   "date": "2024-12-13",
-  "portfolio_usd": 13233.72,
-  "benchmark_usd": 11049.35,
-  "gap_usd": 2184.37
+  "portfolio": 23826.68,
+  "benchmark": 23325.0,
+  "gap": 501.68
  },
  {
   "date": "2024-12-20",
-  "portfolio_usd": 13051.05,
-  "benchmark_usd": 11049.35,
-  "gap_usd": 2001.7
+  "portfolio": 23710.63,
+  "benchmark": 23337.54,
+  "gap": 373.09
  },
  {
   "date": "2024-12-27",
-  "portfolio_usd": 12864.3,
-  "benchmark_usd": 11049.35,
-  "gap_usd": 1814.95
+  "portfolio": 23468.8,
+  "benchmark": 23350.05,
+  "gap": 118.75
  },
  {
   "date": "2025-01-03",
-  "portfolio_usd": 13058.64,
-  "benchmark_usd": 11049.35,
-  "gap_usd": 2009.29
+  "portfolio": 23633.91,
+  "benchmark": 23362.54,
+  "gap": 271.37
  },
  {
   "date": "2025-01-10",
-  "portfolio_usd": 13701.23,
-  "benchmark_usd": 11567.92,
-  "gap_usd": 2133.31
+  "portfolio": 24368.47,
+  "benchmark": 24352.5,
+  "gap": 15.97
  },
  {
   "date": "2025-01-17",
-  "portfolio_usd": 13624.72,
-  "benchmark_usd": 11567.92,
-  "gap_usd": 2056.8
+  "portfolio": 24263.37,
+  "benchmark": 24365.47,
+  "gap": -102.1
  },
  {
   "date": "2025-01-24",
-  "portfolio_usd": 13808.38,
-  "benchmark_usd": 11567.92,
-  "gap_usd": 2240.46
+  "portfolio": 24300.22,
+  "benchmark": 24378.4,
+  "gap": -78.18
  },
  {
   "date": "2025-01-31",
-  "portfolio_usd": 14089.36,
-  "benchmark_usd": 11567.92,
-  "gap_usd": 2521.44
+  "portfolio": 24421.77,
+  "benchmark": 24391.32,
+  "gap": 30.45
  },
  {
   "date": "2025-02-07",
-  "portfolio_usd": 14476.36,
-  "benchmark_usd": 11979.83,
-  "gap_usd": 2496.53
+  "portfolio": 25206.05,
+  "benchmark": 25305.97,
+  "gap": -99.92
  },
  {
   "date": "2025-02-14",
-  "portfolio_usd": 14413.34,
-  "benchmark_usd": 11979.83,
-  "gap_usd": 2433.51
+  "portfolio": 25227.35,
+  "benchmark": 25319.31,
+  "gap": -91.96
  },
  {
   "date": "2025-02-21",
-  "portfolio_usd": 14267.81,
-  "benchmark_usd": 11979.83,
-  "gap_usd": 2287.98
+  "portfolio": 25324.49,
+  "benchmark": 25332.63,
+  "gap": -8.14
  },
  {
   "date": "2025-02-28",
-  "portfolio_usd": 14292.37,
-  "benchmark_usd": 11979.83,
-  "gap_usd": 2312.54
+  "portfolio": 25150.0,
+  "benchmark": 25345.89,
+  "gap": -195.89
  },
  {
   "date": "2025-03-07",
-  "portfolio_usd": 14532.08,
-  "benchmark_usd": 12480.74,
-  "gap_usd": 2051.34
+  "portfolio": 26030.68,
+  "benchmark": 26249.86,
+  "gap": -219.18
  },
  {
   "date": "2025-03-14",
-  "portfolio_usd": 14931.09,
-  "benchmark_usd": 12480.74,
-  "gap_usd": 2450.35
+  "portfolio": 26156.26,
+  "benchmark": 26263.56,
+  "gap": -107.3
  },
  {
   "date": "2025-03-21",
-  "portfolio_usd": 14937.29,
-  "benchmark_usd": 12480.74,
-  "gap_usd": 2456.55
+  "portfolio": 26097.33,
+  "benchmark": 26277.21,
+  "gap": -179.88
  },
  {
   "date": "2025-03-28",
-  "portfolio_usd": 14709.8,
-  "benchmark_usd": 12480.74,
-  "gap_usd": 2229.06
+  "portfolio": 26055.84,
+  "benchmark": 26290.85,
+  "gap": -235.01
  },
  {
   "date": "2025-04-04",
-  "portfolio_usd": 14781.03,
-  "benchmark_usd": 12480.74,
-  "gap_usd": 2300.29
+  "portfolio": 26100.85,
+  "benchmark": 26304.48,
+  "gap": -203.63
  },
  {
   "date": "2025-04-11",
-  "portfolio_usd": 14906.16,
-  "benchmark_usd": 12956.17,
-  "gap_usd": 1949.99
+  "portfolio": 26438.1,
+  "benchmark": 27462.87,
+  "gap": -1024.77
  },
  {
   "date": "2025-04-18",
-  "portfolio_usd": 14992.36,
-  "benchmark_usd": 12956.17,
-  "gap_usd": 2036.19
+  "portfolio": 26510.92,
+  "benchmark": 27477.0,
+  "gap": -966.08
  },
  {
   "date": "2025-04-25",
-  "portfolio_usd": 14919.71,
-  "benchmark_usd": 12956.17,
-  "gap_usd": 1963.54
+  "portfolio": 26501.47,
+  "benchmark": 27491.11,
+  "gap": -989.64
  },
  {
   "date": "2025-05-02",
-  "portfolio_usd": 15407.21,
-  "benchmark_usd": 12956.17,
-  "gap_usd": 2451.04
+  "portfolio": 27065.24,
+  "benchmark": 27505.21,
+  "gap": -439.97
  },
  {
   "date": "2025-05-09",
-  "portfolio_usd": 15891.52,
-  "benchmark_usd": 13393.82,
-  "gap_usd": 2497.7
+  "portfolio": 27844.57,
+  "benchmark": 28223.64,
+  "gap": -379.07
  },
  {
   "date": "2025-05-16",
-  "portfolio_usd": 16020.27,
-  "benchmark_usd": 13393.82,
-  "gap_usd": 2626.45
+  "portfolio": 28016.03,
+  "benchmark": 28238.04,
+  "gap": -222.01
  },
  {
   "date": "2025-05-23",
-  "portfolio_usd": 16309.63,
-  "benchmark_usd": 13393.82,
-  "gap_usd": 2915.81
+  "portfolio": 28208.04,
+  "benchmark": 28252.39,
+  "gap": -44.35
  },
  {
   "date": "2025-05-30",
-  "portfolio_usd": 16497.61,
-  "benchmark_usd": 13393.82,
-  "gap_usd": 3103.79
+  "portfolio": 28729.38,
+  "benchmark": 28266.72,
+  "gap": 462.66
  },
  {
   "date": "2025-06-06",
-  "portfolio_usd": 17421.01,
-  "benchmark_usd": 13833.34,
-  "gap_usd": 3587.67
+  "portfolio": 29890.6,
+  "benchmark": 29245.4,
+  "gap": 645.2
  },
  {
   "date": "2025-06-13",
-  "portfolio_usd": 17099.77,
-  "benchmark_usd": 13833.34,
-  "gap_usd": 3266.43
+  "portfolio": 29487.28,
+  "benchmark": 29260.18,
+  "gap": 227.1
  },
  {
   "date": "2025-06-20",
-  "portfolio_usd": 17166.53,
-  "benchmark_usd": 13833.34,
-  "gap_usd": 3333.19
+  "portfolio": 29389.61,
+  "benchmark": 29274.99,
+  "gap": 114.62
  },
  {
   "date": "2025-06-27",
-  "portfolio_usd": 17312.93,
-  "benchmark_usd": 13833.34,
-  "gap_usd": 3479.59
+  "portfolio": 29545.46,
+  "benchmark": 29289.77,
+  "gap": 255.69
  },
  {
   "date": "2025-07-04",
-  "portfolio_usd": 17485.26,
-  "benchmark_usd": 13833.34,
-  "gap_usd": 3651.92
+  "portfolio": 29585.57,
+  "benchmark": 29304.54,
+  "gap": 281.03
  },
  {
   "date": "2025-07-11",
-  "portfolio_usd": 18116.81,
-  "benchmark_usd": 14308.07,
-  "gap_usd": 3808.74
+  "portfolio": 30787.48,
+  "benchmark": 30307.24,
+  "gap": 480.24
  },
  {
   "date": "2025-07-18",
-  "portfolio_usd": 18138.51,
-  "benchmark_usd": 14308.07,
-  "gap_usd": 3830.44
+  "portfolio": 30940.22,
+  "benchmark": 30322.51,
+  "gap": 617.71
  },
  {
   "date": "2025-07-25",
-  "portfolio_usd": 18278.03,
-  "benchmark_usd": 14308.07,
-  "gap_usd": 3969.96
+  "portfolio": 31218.47,
+  "benchmark": 30337.79,
+  "gap": 880.68
  },
  {
   "date": "2025-08-01",
-  "portfolio_usd": 18351.5,
-  "benchmark_usd": 14308.07,
-  "gap_usd": 4043.43
+  "portfolio": 31437.86,
+  "benchmark": 30353.08,
+  "gap": 1084.78
  },
  {
   "date": "2025-08-08",
-  "portfolio_usd": 19076.69,
-  "benchmark_usd": 14677.14,
-  "gap_usd": 4399.55
+  "portfolio": 32515.45,
+  "benchmark": 31441.39,
+  "gap": 1074.06
  },
  {
   "date": "2025-08-15",
-  "portfolio_usd": 19309.98,
-  "benchmark_usd": 14677.14,
-  "gap_usd": 4632.84
+  "portfolio": 32636.64,
+  "benchmark": 31457.19,
+  "gap": 1179.45
  },
  {
   "date": "2025-08-22",
-  "portfolio_usd": 19161.45,
-  "benchmark_usd": 14677.14,
-  "gap_usd": 4484.31
+  "portfolio": 32516.48,
+  "benchmark": 31473.01,
+  "gap": 1043.47
  },
  {
   "date": "2025-08-29",
-  "portfolio_usd": 18708.6,
-  "benchmark_usd": 14677.14,
-  "gap_usd": 4031.46
+  "portfolio": 32145.66,
+  "benchmark": 31488.84,
+  "gap": 656.82
  },
  {
   "date": "2025-09-05",
-  "portfolio_usd": 18346.93,
-  "benchmark_usd": 15142.25,
-  "gap_usd": 3204.68
+  "portfolio": 32101.08,
+  "benchmark": 32243.5,
+  "gap": -142.42
  },
  {
   "date": "2025-09-12",
-  "portfolio_usd": 18165.67,
-  "benchmark_usd": 15142.25,
-  "gap_usd": 3023.42
+  "portfolio": 32234.62,
+  "benchmark": 32259.7,
+  "gap": -25.08
  },
  {
   "date": "2025-09-19",
-  "portfolio_usd": 18439.57,
-  "benchmark_usd": 15142.25,
-  "gap_usd": 3297.32
+  "portfolio": 32520.59,
+  "benchmark": 32275.88,
+  "gap": 244.71
  },
  {
   "date": "2025-09-26",
-  "portfolio_usd": 18220.92,
-  "benchmark_usd": 15142.25,
-  "gap_usd": 3078.67
+  "portfolio": 32481.55,
+  "benchmark": 32292.04,
+  "gap": 189.51
  },
  {
   "date": "2025-10-03",
-  "portfolio_usd": 18330.72,
-  "benchmark_usd": 15142.25,
-  "gap_usd": 3188.47
+  "portfolio": 32277.77,
+  "benchmark": 32308.22,
+  "gap": -30.45
  },
  {
   "date": "2025-10-10",
-  "portfolio_usd": 18801.22,
-  "benchmark_usd": 15354.05,
-  "gap_usd": 3447.17
+  "portfolio": 33587.48,
+  "benchmark": 33496.92,
+  "gap": 90.56
  },
  {
   "date": "2025-10-17",
-  "portfolio_usd": 18649.21,
-  "benchmark_usd": 15354.05,
-  "gap_usd": 3295.16
+  "portfolio": 33613.05,
+  "benchmark": 33513.69,
+  "gap": 99.36
  },
  {
   "date": "2025-10-24",
-  "portfolio_usd": 18576.42,
-  "benchmark_usd": 15354.05,
-  "gap_usd": 3222.37
+  "portfolio": 33464.88,
+  "benchmark": 33530.43,
+  "gap": -65.55
  },
  {
   "date": "2025-10-31",
-  "portfolio_usd": 18450.02,
-  "benchmark_usd": 15354.05,
-  "gap_usd": 3095.97
+  "portfolio": 33437.15,
+  "benchmark": 33547.22,
+  "gap": -110.07
  },
  {
   "date": "2025-11-07",
-  "portfolio_usd": 18835.59,
-  "benchmark_usd": 15513.28,
-  "gap_usd": 3322.31
+  "portfolio": 34458.65,
+  "benchmark": 34155.25,
+  "gap": 303.4
  },
  {
   "date": "2025-11-14",
-  "portfolio_usd": 18710.14,
-  "benchmark_usd": 15513.28,
-  "gap_usd": 3196.86
+  "portfolio": 34119.07,
+  "benchmark": 34172.3,
+  "gap": -53.23
  },
  {
   "date": "2025-11-21",
-  "portfolio_usd": 18695.1,
-  "benchmark_usd": 15513.28,
-  "gap_usd": 3181.82
+  "portfolio": 34411.73,
+  "benchmark": 34189.37,
+  "gap": 222.36
  },
  {
   "date": "2025-11-28",
-  "portfolio_usd": 19046.47,
-  "benchmark_usd": 15513.28,
-  "gap_usd": 3533.19
+  "portfolio": 34879.98,
+  "benchmark": 34206.41,
+  "gap": 673.57
  },
  {
   "date": "2025-12-05",
-  "portfolio_usd": 19537.87,
-  "benchmark_usd": 15955.86,
-  "gap_usd": 3582.01
+  "portfolio": 35711.89,
+  "benchmark": 35131.43,
+  "gap": 580.46
  },
  {
   "date": "2025-12-12",
-  "portfolio_usd": 19424.9,
-  "benchmark_usd": 15955.86,
-  "gap_usd": 3469.04
+  "portfolio": 35370.55,
+  "benchmark": 35148.92,
+  "gap": 221.63
  },
  {
   "date": "2025-12-19",
-  "portfolio_usd": 19274.91,
-  "benchmark_usd": 15955.86,
-  "gap_usd": 3319.05
+  "portfolio": 35391.4,
+  "benchmark": 35166.4,
+  "gap": 225.0
  },
  {
   "date": "2025-12-26",
-  "portfolio_usd": 19408.42,
-  "benchmark_usd": 15955.86,
-  "gap_usd": 3452.56
+  "portfolio": 35486.5,
+  "benchmark": 35183.89,
+  "gap": 302.61
  },
  {
   "date": "2026-01-02",
-  "portfolio_usd": 19429.41,
-  "benchmark_usd": 15955.86,
-  "gap_usd": 3473.55
+  "portfolio": 35473.54,
+  "benchmark": 35201.4,
+  "gap": 272.14
  },
  {
   "date": "2026-01-09",
-  "portfolio_usd": 20269.25,
-  "benchmark_usd": 16485.89,
-  "gap_usd": 3783.36
+  "portfolio": 36953.78,
+  "benchmark": 36193.17,
+  "gap": 760.61
  },
  {
   "date": "2026-01-16",
-  "portfolio_usd": 20389.37,
-  "benchmark_usd": 16485.89,
-  "gap_usd": 3903.48
+  "portfolio": 37007.25,
+  "benchmark": 36211.16,
+  "gap": 796.09
  },
  {
   "date": "2026-01-23",
-  "portfolio_usd": 20421.47,
-  "benchmark_usd": 16485.89,
-  "gap_usd": 3935.58
+  "portfolio": 37003.86,
+  "benchmark": 36229.12,
+  "gap": 774.74
  },
  {
   "date": "2026-01-30",
-  "portfolio_usd": 20450.09,
-  "benchmark_usd": 16485.89,
-  "gap_usd": 3964.2
+  "portfolio": 37414.9,
+  "benchmark": 36247.11,
+  "gap": 1167.79
  },
  {
   "date": "2026-02-06",
-  "portfolio_usd": 20265.09,
-  "benchmark_usd": 16880.22,
-  "gap_usd": 3384.87
+  "portfolio": 37105.26,
+  "benchmark": 37178.64,
+  "gap": -73.38
  },
  {
   "date": "2026-02-13",
-  "portfolio_usd": 19731.28,
-  "benchmark_usd": 16880.22,
-  "gap_usd": 2851.06
+  "portfolio": 36747.3,
+  "benchmark": 37197.08,
+  "gap": -449.78
  },
  {
   "date": "2026-02-20",
-  "portfolio_usd": 19506.87,
-  "benchmark_usd": 16880.22,
-  "gap_usd": 2626.65
+  "portfolio": 36452.59,
+  "benchmark": 37215.49,
+  "gap": -762.9
  },
  {
   "date": "2026-02-27",
-  "portfolio_usd": 19659.95,
-  "benchmark_usd": 16880.22,
-  "gap_usd": 2779.73
+  "portfolio": 36634.44,
+  "benchmark": 37233.91,
+  "gap": -599.47
  },
  {
   "date": "2026-03-06",
-  "portfolio_usd": 20303.86,
-  "benchmark_usd": 17049.72,
-  "gap_usd": 3254.14
+  "portfolio": 38030.15,
+  "benchmark": 37746.15,
+  "gap": 284.0
  },
  {
   "date": "2026-03-13",
-  "portfolio_usd": 20216.76,
-  "benchmark_usd": 17049.72,
-  "gap_usd": 3167.04
+  "portfolio": 37863.98,
+  "benchmark": 37764.82,
+  "gap": 99.16
  },
  {
   "date": "2026-03-20",
-  "portfolio_usd": 19838.04,
-  "benchmark_usd": 17049.72,
-  "gap_usd": 2788.32
+  "portfolio": 37770.73,
+  "benchmark": 37783.47,
+  "gap": -12.74
  },
  {
   "date": "2026-03-27",
-  "portfolio_usd": 19453.19,
-  "benchmark_usd": 17049.72,
-  "gap_usd": 2403.47
+  "portfolio": 37619.82,
+  "benchmark": 37802.13,
+  "gap": -182.31
  },
  {
   "date": "2026-04-03",
-  "portfolio_usd": 19608.64,
-  "benchmark_usd": 17049.72,
-  "gap_usd": 2558.92
+  "portfolio": 37932.38,
+  "benchmark": 37820.77,
+  "gap": 111.61
  },
  {
   "date": "2026-04-10",
-  "portfolio_usd": 20667.83,
-  "benchmark_usd": 17314.2,
-  "gap_usd": 3353.63
+  "portfolio": 39739.86,
+  "benchmark": 38604.24,
+  "gap": 1135.62
  },
  {
   "date": "2026-04-17",
-  "portfolio_usd": 20844.13,
-  "benchmark_usd": 17314.2,
-  "gap_usd": 3529.93
+  "portfolio": 39944.54,
+  "benchmark": 38623.25,
+  "gap": 1321.29
  },
  {
   "date": "2026-04-24",
-  "portfolio_usd": 20667.74,
-  "benchmark_usd": 17314.2,
-  "gap_usd": 3353.54
+  "portfolio": 39802.44,
+  "benchmark": 38642.28,
+  "gap": 1160.16
  },
  {
   "date": "2026-05-01",
-  "portfolio_usd": 20598.82,
-  "benchmark_usd": 17314.2,
-  "gap_usd": 3284.62
+  "portfolio": 39620.77,
+  "benchmark": 38661.29,
+  "gap": 959.48
  },
  {
   "date": "2026-05-08",
-  "portfolio_usd": 21262.84,
-  "benchmark_usd": 17817.5,
-  "gap_usd": 3445.34
+  "portfolio": 40808.92,
+  "benchmark": 39292.08,
+  "gap": 1516.84
  },
  {
   "date": "2026-05-15",
-  "portfolio_usd": 21394.72,
-  "benchmark_usd": 17817.5,
-  "gap_usd": 3577.22
+  "portfolio": 40946.03,
+  "benchmark": 39311.43,
+  "gap": 1634.6
  },
  {
   "date": "2026-05-22",
-  "portfolio_usd": 21779.72,
-  "benchmark_usd": 17817.5,
-  "gap_usd": 3962.22
+  "portfolio": 41257.56,
+  "benchmark": 39330.75,
+  "gap": 1926.81
  },
  {
   "date": "2026-05-29",
-  "portfolio_usd": 21538.17,
-  "benchmark_usd": 17817.5,
-  "gap_usd": 3720.67
+  "portfolio": 41146.14,
+  "benchmark": 39350.04,
+  "gap": 1796.1
  },
  {
   "date": "2026-06-05",
-  "portfolio_usd": 22163.17,
-  "benchmark_usd": 18373.06,
-  "gap_usd": 3790.11
+  "portfolio": 42055.55,
+  "benchmark": 39975.0,
+  "gap": 2080.55
  },
  {
   "date": "2026-06-12",
-  "portfolio_usd": 22126.01,
-  "benchmark_usd": 18373.06,
-  "gap_usd": 3752.95
+  "portfolio": 42079.05,
+  "benchmark": 39994.59,
+  "gap": 2084.46
  },
  {
   "date": "2026-06-19",
-  "portfolio_usd": 21973.13,
-  "benchmark_usd": 18373.06,
-  "gap_usd": 3600.07
+  "portfolio": 42145.26,
+  "benchmark": 40014.19,
+  "gap": 2131.07
  },
  {
   "date": "2026-06-26",
-  "portfolio_usd": 21880.91,
-  "benchmark_usd": 18373.06,
-  "gap_usd": 3507.85
+  "portfolio": 42181.12,
+  "benchmark": 40033.81,
+  "gap": 2147.31
  },
  {
   "date": "2026-07-03",
-  "portfolio_usd": 22067.17,
-  "benchmark_usd": 18373.06,
-  "gap_usd": 3694.11
+  "portfolio": 41859.73,
+  "benchmark": 40053.41,
+  "gap": 1806.32
  },
  {
   "date": "2026-07-10",
-  "portfolio_usd": 22734.68,
-  "benchmark_usd": 18997.26,
-  "gap_usd": 3737.42
+  "portfolio": 43187.91,
+  "benchmark": 41435.15,
+  "gap": 1752.76
  },
  {
   "date": "2026-07-17",
-  "portfolio_usd": 23275.57,
-  "benchmark_usd": 18997.26,
-  "gap_usd": 4278.31
+  "portfolio": 43632.24,
+  "benchmark": 41455.4,
+  "gap": 2176.84
  },
  {
   "date": "2026-07-24",
-  "portfolio_usd": 23423.29,
-  "benchmark_usd": 18997.26,
-  "gap_usd": 4426.03
+  "portfolio": 43382.94,
+  "benchmark": 41475.63,
+  "gap": 1907.31
  },
  {
   "date": "2026-07-31",
-  "portfolio_usd": 23312.96,
-  "benchmark_usd": 18997.26,
-  "gap_usd": 4315.7
+  "portfolio": 42969.58,
+  "benchmark": 41495.93,
+  "gap": 1473.65
  },
  {
   "date": "2026-08-07",
-  "portfolio_usd": 23711.16,
-  "benchmark_usd": 19605.88,
-  "gap_usd": 4105.28
+  "portfolio": 44475.38,
+  "benchmark": 42618.31,
+  "gap": 1857.07
  },
  {
   "date": "2026-08-14",
-  "portfolio_usd": 24165.89,
-  "benchmark_usd": 19605.88,
-  "gap_usd": 4560.01
+  "portfolio": 44880.59,
+  "benchmark": 42639.09,
+  "gap": 2241.5
  },
  {
   "date": "2026-08-21",
-  "portfolio_usd": 24144.33,
-  "benchmark_usd": 19605.88,
-  "gap_usd": 4538.45
+  "portfolio": 44936.64,
+  "benchmark": 42659.89,
+  "gap": 2276.75
  },
  {
   "date": "2026-08-28",
-  "portfolio_usd": 24417.39,
-  "benchmark_usd": 19605.88,
-  "gap_usd": 4811.51
+  "portfolio": 45238.34,
+  "benchmark": 42680.67,
+  "gap": 2557.67
  },
  {
   "date": "2026-09-04",
-  "portfolio_usd": 24225.31,
-  "benchmark_usd": 19605.88,
-  "gap_usd": 4619.43
+  "portfolio": 45330.05,
+  "benchmark": 42701.46,
+  "gap": 2628.59
  },
  {
   "date": "2026-09-11",
-  "portfolio_usd": 24950.8,
-  "benchmark_usd": 20124.14,
-  "gap_usd": 4826.66
+  "portfolio": 46182.38,
+  "benchmark": 43844.25,
+  "gap": 2338.13
  },
  {
   "date": "2026-09-18",
-  "portfolio_usd": 25243.28,
-  "benchmark_usd": 20124.14,
-  "gap_usd": 5119.14
+  "portfolio": 46274.83,
+  "benchmark": 43865.58,
+  "gap": 2409.25
  },
  {
   "date": "2026-09-25",
-  "portfolio_usd": 24882.23,
-  "benchmark_usd": 20124.14,
-  "gap_usd": 4758.09
+  "portfolio": 46030.38,
+  "benchmark": 43886.94,
+  "gap": 2143.44
  },
  {
   "date": "2026-10-02",
-  "portfolio_usd": 24896.97,
-  "benchmark_usd": 20124.14,
-  "gap_usd": 4772.83
+  "portfolio": 46407.81,
+  "benchmark": 43908.26,
+  "gap": 2499.55
  },
  {
   "date": "2026-10-09",
-  "portfolio_usd": 25495.41,
-  "benchmark_usd": 20814.26,
-  "gap_usd": 4681.15
+  "portfolio": 47934.04,
+  "benchmark": 45339.21,
+  "gap": 2594.83
  },
  {
   "date": "2026-10-16",
-  "portfolio_usd": 25233.91,
-  "benchmark_usd": 20814.26,
-  "gap_usd": 4419.65
+  "portfolio": 47904.85,
+  "benchmark": 45361.21,
+  "gap": 2543.64
  },
  {
   "date": "2026-10-23",
-  "portfolio_usd": 25406.03,
-  "benchmark_usd": 20814.26,
-  "gap_usd": 4591.77
+  "portfolio": 47729.32,
+  "benchmark": 45383.18,
+  "gap": 2346.14
  },
  {
   "date": "2026-10-30",
-  "portfolio_usd": 25514.64,
-  "benchmark_usd": 20814.26,
-  "gap_usd": 4700.38
+  "portfolio": 47599.36,
+  "benchmark": 45405.17,
+  "gap": 2194.19
  },
  {
   "date": "2026-11-06",
-  "portfolio_usd": 26452.84,
-  "benchmark_usd": 21449.53,
-  "gap_usd": 5003.31
+  "portfolio": 48934.03,
+  "benchmark": 46400.74,
+  "gap": 2533.29
  },
  {
   "date": "2026-11-13",
-  "portfolio_usd": 26177.41,
-  "benchmark_usd": 21449.53,
-  "gap_usd": 4727.88
+  "portfolio": 48644.86,
+  "benchmark": 46423.19,
+  "gap": 2221.67
  },
  {
   "date": "2026-11-20",
-  "portfolio_usd": 26447.28,
-  "benchmark_usd": 21449.53,
-  "gap_usd": 4997.75
+  "portfolio": 48835.85,
+  "benchmark": 46445.67,
+  "gap": 2390.18
  },
  {
   "date": "2026-11-27",
-  "portfolio_usd": 26564.44,
-  "benchmark_usd": 21449.53,
-  "gap_usd": 5114.91
+  "portfolio": 49142.6,
+  "benchmark": 46468.11,
+  "gap": 2674.49
  },
  {
   "date": "2026-11-30",
-  "portfolio_usd": 26974.71,
-  "benchmark_usd": 21449.53,
-  "gap_usd": 5525.18
+  "portfolio": 49398.62,
+  "benchmark": 46477.72,
+  "gap": 2920.9
  }
 ]

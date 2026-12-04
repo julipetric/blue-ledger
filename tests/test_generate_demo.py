@@ -6,9 +6,10 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
-from scripts import config
-from scripts.generate_demo import BUCKETS, CORE_TARGET_USD, PLAN, RESERVE_TARGET_USD
+from scripts import config, portfolio
+from scripts.generate_demo import BUCKETS, LENSES, PLAN, PRICING
 from tests.conftest import hash_tree
 
 
@@ -30,5 +31,17 @@ def test_seed_42_regenerates_the_committed_demo_byte_for_byte(tmp_path):
 def test_committed_configs_come_from_the_generator_constants(plan, buckets):
     assert plan == PLAN
     assert buckets == BUCKETS
-    assert PLAN["ladder"][0]["target_usd"] == CORE_TARGET_USD
-    assert PLAN["ladder"][1]["target_usd"] == RESERVE_TARGET_USD
+    assert yaml.safe_load(config.lenses_file().read_text(encoding="utf-8")) == LENSES
+    assert yaml.safe_load(config.pricing_file().read_text(encoding="utf-8")) == PRICING
+
+
+def test_the_demo_shows_every_rule_state(allocation, plan, cfg):
+    states = sorted(r["state"] for r in portfolio.compute_drift(allocation, plan, cfg))
+    assert states == ["alert", "ok", "soft"]
+
+
+def test_the_demo_has_one_goal_reached_and_one_in_progress(entries, options, plan, cfg):
+    first, second = portfolio.compute_goals(entries, options, plan, cfg)["goals"]
+    assert first["done"] is True
+    assert second["done"] is False and 10 < second["pct_filled"] < 90
+    assert second["eta_months"] > 0
