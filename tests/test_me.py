@@ -446,6 +446,30 @@ def test_empty_book_has_an_empty_plan_and_computes_views(api, user):
     assert response.json()["views"]["goals"]["goals"] == []
 
 
+def test_an_empty_book_has_an_empty_benchmark(api, user):
+    api.post("/api/me/book", json={"seed": "empty"}, headers=user[1])
+    assert api.get("/api/me/views", headers=user[1]).json()["views"]["benchmark"] == []
+
+
+CONTRIBUTION = """
+2026-12-01 * "Contribution" ^contribution
+  Equity:Funding:Alpha  10.00 USD
+  Income:Contributions
+"""
+
+
+def test_a_stored_book_has_its_own_benchmark_not_the_demos(api, demo_user):
+    headers = demo_user[1]
+    demo_last = views.route("benchmark")[-1]
+    assert api.post("/api/me/transactions", json={"text": DRAFT + CONTRIBUTION}, headers=headers).status_code == 201
+    body = api.get("/api/me/views", headers=headers).json()["views"]
+    series = body["benchmark"]
+    assert series and series[-1]["date"] == "2026-12-01"
+    assert series[-1]["portfolio"] == body["snapshot"]["summary"]["current"]
+    assert series[-1]["portfolio"] != demo_last["portfolio"]
+    assert series[0]["date"] < series[-1]["date"]
+
+
 DRAFT = """
 2026-12-01 * "Buy WRLD"
   Assets:Broker:Alpha:WRLD  1 WRLD {10.00 USD}

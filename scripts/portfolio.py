@@ -19,6 +19,7 @@ Usage:
 
 from __future__ import annotations
 
+import calendar
 import csv
 import json
 import sys
@@ -754,7 +755,54 @@ def compute_benchmark(
 
     Returns [{date, portfolio, benchmark, gap}, ...] sorted by date.
     """
-    records = read_snapshot_log(log_path)
+    return _benchmark_series(entries, plan, cfg, read_snapshot_log(log_path),
+                             read_contribution_events(contributions_path), history_path)
+
+
+def compute_book_benchmark(entries, options, plan: dict, cfg: LensConfig, history_path: Path | None = None) -> list:
+    """compute_benchmark() for a book that keeps no snapshot log or contributions file.
+
+    Both inputs come from the entries: the portfolio of each month end from the first
+    contribution through the valuation date (and of the valuation date itself), valued in
+    the planning lens at that day's prices, and the contributions, which are the postings
+    to Income:Contributions converted to the base currency on their dates. Contributions
+    dated after the valuation date do not exist yet. A book with no contribution has an
+    empty series. A benchmark with a rate column reads FX_HISTORY_CSV like the file-based
+    one, since a rate history is not part of a ledger.
+    """
+    from scripts import sync_contributions
+
+    end = date.fromisoformat(today())
+    to_base = sync_contributions.base_converter(cfg, entries, history_path)
+    events, cumulative = [], 0.0
+    for event_date, amount, currency in sync_contributions.contributions_in(entries):
+        converted = to_base(event_date, amount, currency)
+        if converted is None or event_date > end.isoformat():
+            continue
+        cumulative += converted
+        events.append((event_date, cumulative))
+    if not events:
+        return []
+
+    lens = planning_lens(plan, cfg)
+    days, cursor = [], date.fromisoformat(events[0][0]).replace(day=1)
+    while cursor <= end:
+        month_end = cursor.replace(day=calendar.monthrange(cursor.year, cursor.month)[1])
+        if month_end < end:
+            days.append(month_end)
+        cursor = month_end + timedelta(days=1)
+    days.append(end)
+    records = []
+    for day in days:
+        held = [e for e in entries if e.date <= day]
+        records.append({"date": day.isoformat(),
+                        "totals": available_lens_totals(held, options, (lens,), as_of=day.isoformat())})
+    return _benchmark_series(entries, plan, cfg, records, events, history_path)
+
+
+def _benchmark_series(entries, plan: dict, cfg: LensConfig, records: list[dict],
+                      contribution_events: list[tuple[str, float]], history_path: Path | None) -> list:
+    """The series of compute_benchmark() for the given records and (date, cumulative) events."""
     if not records:
         return []
     lens = planning_lens(plan, cfg)
@@ -765,7 +813,7 @@ def compute_benchmark(
     events: list[tuple[str, float]] = []
     held = 0.0
     previous = 0.0
-    for event_date, cumulative in read_contribution_events(contributions_path):
+    for event_date, cumulative in contribution_events:
         delta = cumulative - previous
         previous = cumulative
         if benchmark.kind == "inflation":

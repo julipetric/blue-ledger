@@ -15,18 +15,24 @@ from scripts.lenses import LensConfig
 
 @dataclass(frozen=True)
 class Data:
-    """What a view is computed from."""
+    """What a view is computed from.
+
+    `from_files` says the data comes from the environment's files, which include the snapshot
+    log and contributions CSV the benchmark view reads. Data built from entries alone (a
+    stored book) has neither, so its benchmark is derived from the entries.
+    """
 
     entries: list
     options: dict
     plan: dict
     buckets: dict
     cfg: LensConfig
+    from_files: bool = False
 
 
 def load() -> Data:
     """The data the environment selects."""
-    return Data(*portfolio.load_data(), lenses.load())
+    return Data(*portfolio.load_data(), lenses.load(), from_files=True)
 
 
 def _allocation(d: Data) -> dict:
@@ -57,6 +63,12 @@ def _snapshot(d: Data) -> dict:
     }
 
 
+def _benchmark(d: Data) -> list:
+    if d.from_files:
+        return portfolio.compute_benchmark(d.entries, d.plan, d.cfg)
+    return portfolio.compute_book_benchmark(d.entries, d.options, d.plan, d.cfg)
+
+
 def _settings(d: Data) -> dict:
     return {
         "settings": settings.current_document(d.plan, d.buckets, d.cfg),
@@ -75,7 +87,7 @@ VIEWS: dict[str, Callable[[Data], object]] = {
     "goals": _goals,
     "targets": lambda d: portfolio.compute_targets_progress(_allocation(d), d.plan, _goals(d)),
     "display": lambda d: portfolio.compute_display(d.buckets, d.plan, d.cfg),
-    "benchmark": lambda d: portfolio.compute_benchmark(d.entries, d.plan, d.cfg),
+    "benchmark": _benchmark,
     "settings": _settings,
 }
 

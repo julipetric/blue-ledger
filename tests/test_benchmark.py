@@ -130,3 +130,61 @@ def test_snapshot_log_reader_sorts_and_skips_bad_lines(tmp_path):
     log = tmp_path / "log.jsonl"
     log.write_text('{"date": "2024-02-01"}\nnot json\n\n{"date": "2024-01-01"}\n', encoding="utf-8")
     assert [r["date"] for r in portfolio.read_snapshot_log(log)] == ["2024-01-01", "2024-02-01"]
+
+
+# ─── A book's own series ──────────────────────────────────────────────────────
+
+BOOK = PRICES + """
+2024-01-01 open Assets:Bank USD
+2024-01-01 open Income:Contributions USD
+2024-01-15 * "Contribution" ^contribution
+  Assets:Bank  1000 USD
+  Income:Contributions
+2024-02-20 * "Contribution" ^contribution
+  Assets:Bank  500 USD
+  Income:Contributions
+2024-02-25 * "Not a contribution"
+  Assets:Bank  7 USD
+  Income:Other
+"""
+
+
+def book(text=BOOK):
+    loaded, errors, options = loader.load_string(text)
+    assert not [e for e in errors if "Income:Other" not in str(e)]
+    return loaded, options
+
+
+@pytest.fixture
+def valued(monkeypatch):
+    monkeypatch.setenv("VALUATION_DATE", "2024-03-10")
+
+
+def book_series(plan, key="benchmark"):
+    entries, options = book()
+    return [(r["date"], r[key]) for r in portfolio.compute_book_benchmark(entries, options, plan, CFG)]
+
+
+def test_a_book_is_sampled_at_each_month_end_and_the_valuation_date(valued):
+    assert [d for d, _ in book_series({"benchmark": "cash"})] == ["2024-01-31", "2024-02-29", "2024-03-10"]
+
+
+def test_a_books_contributions_are_its_contribution_postings(valued):
+    assert [v for _, v in book_series({"benchmark": "cash"})] == [1000.0, 1500.0, 1500.0]
+    assert [v for _, v in book_series({"benchmark": "cash"}, "portfolio")][-1] == 1507.0
+
+
+def test_a_books_series_follows_the_planning_lens_and_the_benchmark(valued):
+    assert [v for _, v in book_series({"benchmark": "cash", "planning_lens": "EUR"})] == [800.0, 1200.0, 1200.0]
+    # 1000 and 500 at an index of 0.80 grow back to the base at that index: 1500 at the end
+    assert [v for _, v in book_series({"benchmark": "inflation"})][-1] == 1500.0
+
+
+def test_a_book_without_contributions_has_no_series(valued):
+    entries, options = book(PRICES + "2024-01-01 open Assets:Bank USD\n")
+    assert portfolio.compute_book_benchmark(entries, options, {}, CFG) == []
+
+
+def test_contributions_after_the_valuation_date_are_not_counted(monkeypatch):
+    monkeypatch.setenv("VALUATION_DATE", "2024-02-01")
+    assert book_series({"benchmark": "cash"}) == [("2024-01-31", 1000.0), ("2024-02-01", 1000.0)]
