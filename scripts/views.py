@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from scripts import lenses, portfolio
+from scripts import config, lenses, portfolio, settings
 from scripts.lenses import LensConfig
 
 
@@ -57,6 +57,14 @@ def _snapshot(d: Data) -> dict:
     }
 
 
+def _settings(d: Data) -> dict:
+    return {
+        "settings": settings.current_document(d.plan, d.buckets, d.cfg),
+        "choices": settings.choices(d.entries, d.cfg),
+        "writable": config.config_writable(),
+    }
+
+
 VIEWS: dict[str, Callable[[Data], object]] = {
     "snapshot": _snapshot,
     "holdings": _holdings,
@@ -68,6 +76,7 @@ VIEWS: dict[str, Callable[[Data], object]] = {
     "targets": lambda d: portfolio.compute_targets_progress(_allocation(d), d.plan, _goals(d)),
     "display": lambda d: portfolio.compute_display(d.buckets, d.plan, d.cfg),
     "benchmark": lambda d: portfolio.compute_benchmark(d.entries, d.plan, d.cfg),
+    "settings": _settings,
 }
 
 # Views read from files of their own, whatever the plan and the ledger say.
