@@ -24,7 +24,9 @@ export const auth = $state({
 	/** True once a request was refused and the token could not be refreshed. */
 	expired: false,
 	/** True while the session comes from a password-recovery link. */
-	recovery: false
+	recovery: false,
+	/** The site offers the demo assistant (`chat_demo` of the public configuration). */
+	chatDemo: false
 });
 
 export const account = $state({
@@ -65,6 +67,7 @@ export function initAuth() {
 			const type = res.headers.get('content-type') ?? '';
 			if (!res.ok || !type.includes('json')) return;
 			const config = await res.json();
+			auth.chatDemo = config.chat_demo === true;
 			if (!config.auth || !config.supabase_url || !config.supabase_anon_key) return;
 			const { createClient } = await import('@supabase/supabase-js');
 			client = createClient(config.supabase_url, config.supabase_anon_key);

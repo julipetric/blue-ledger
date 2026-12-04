@@ -27,6 +27,7 @@
 		{ href: '/allocation', label: 'Allocation' },
 		{ href: '/alerts', label: 'Alerts' },
 		{ href: '/goals', label: 'Goals' },
+		{ href: '/assistant', label: 'Assistant' },
 		{ href: '/settings', label: 'Settings' },
 		{ href: '/journal', label: 'Journal', ownBookOnly: true }
 	];

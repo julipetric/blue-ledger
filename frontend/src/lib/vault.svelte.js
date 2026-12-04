@@ -159,6 +159,26 @@ async function call(name, args) {
 
 // ─── State ────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Runs an engine function by name. The engine holds no book of its own: every call carries the
+ * text it works on, so a caller that keeps its own copy of a book (the assistant's demo
+ * conversation) uses it directly.
+ */
+export const vaultCall = call;
+
+/** @type {Set<() => void>} */
+const wipeListeners = new Set();
+
+/**
+ * Calls `fn` whenever the key and the plaintext are dropped (lock, sign-out, a change of
+ * user, deletion). Whatever a subscriber derived from the book must go with it. Returns the
+ * unsubscribe function.
+ */
+export function onWipe(fn) {
+	wipeListeners.add(fn);
+	return () => wipeListeners.delete(fn);
+}
+
 /** Drops the key and every plaintext, and stops the engine worker that holds the book. */
 function wipe() {
 	generation += 1;
@@ -176,6 +196,13 @@ function wipe() {
 	vault.email = null;
 	vault.computing = false;
 	engine.terminate();
+	for (const fn of wipeListeners) {
+		try {
+			fn();
+		} catch {
+			// A failing subscriber must not keep the rest of the wipe from running.
+		}
+	}
 	invalidateViews({ remount: true });
 }
 
@@ -589,6 +616,25 @@ export function listTransactions({ limit = 50, before = null, account: prefix = 
 /** Errors of loading the book plus `draft`; empty when it may be recorded. @returns {Promise<string[]>} */
 export function checkDraft(draft) {
 	return call('check_draft', { journal, draft });
+}
+
+/**
+ * `{errors, entry}` of `draft` against the open book: its errors, and the booked text that
+ * `recordDraft` would append when there are none. Nothing is written.
+ * @returns {Promise<{errors: string[], entry: string}>}
+ */
+export function previewDraft(draft) {
+	return call('preview', { journal, draft });
+}
+
+/** `{columns, rows, truncated}` of one read-only BQL SELECT over the open book. */
+export function queryBook(bql) {
+	return call('query', { journal, bql });
+}
+
+/** The facts needed to write entries and queries against the open book. */
+export function bookContext() {
+	return call('context', { journal });
 }
 
 /**
