@@ -490,6 +490,18 @@ def test_views_are_cached_by_version_and_settings(api, demo_user, redis_server):
     assert first.status_code == 200
 
 
+def test_cached_views_belong_to_one_engine_version(api, demo_user, redis_server, monkeypatch):
+    # A deployment can change how views are computed; bodies cached by another
+    # engine version are never served.
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "engine-a")
+    api.get("/api/me/views", headers=demo_user[1])
+    [key] = redis_server.keys(f"bl:views:{demo_user[0]}:*")
+    redis_server.set(key, json.dumps({"marker": True}))
+    assert api.get("/api/me/views", headers=demo_user[1]).json()["views"] == {"marker": True}
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "engine-b")
+    assert api.get("/api/me/views", headers=demo_user[1]).json()["views"] != {"marker": True}
+
+
 def test_put_settings_changes_goals_and_views(api, demo_user, redis_server):
     current = api.get("/api/me/settings", headers=demo_user[1]).json()
     assert set(current) == {"settings", "choices"}

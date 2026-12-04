@@ -53,7 +53,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from backend import auth, kv, store
-from backend.compute import MAX_BODY_BYTES, _read_document
+from backend.compute import MAX_BODY_BYTES, _read_document, engine_id
 from scripts import config, lenses, settings, views
 
 RATE_LIMIT = 60
@@ -225,7 +225,9 @@ def book_views(user: auth.User = Depends(auth.current_user), conn: psycopg.Conne
                book: store.Book = Depends(user_book)):
     accounts = _book_accounts(conn, book)
     document = _document(user.id, book, accounts)
-    doc_hash = kv.settings_hash(document)
+    # The key covers everything a body depends on: the book's version, the settings and the
+    # engine that computed it, so a deployment never serves bodies another engine produced.
+    doc_hash = kv.settings_hash({"settings": document, "engine": engine_id()})
     cached = kv.get_cached_views(user.id, book.version, doc_hash)
     if cached is not None:
         return {"version": book.version, "views": cached}
