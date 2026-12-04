@@ -24,11 +24,14 @@ Without the database variables the API answers 503 on `/api/me/*`, `/api/config`
    `vercel integration add supabase` and `vercel integration add upstash/upstash-kv` print
    the acceptance link for the project's team when the terms are missing.
 2. Run `sh scripts/provision.sh`. It provisions both stores, connects them to the project,
-   applies `supabase/migrations/` and deploys to production.
+   applies `supabase/migrations/` and deploys to production. The vaults migration drops the
+   relational book tables and their rows, so books stored under that earlier schema are
+   discarded: take a dump first if any of them matter.
 3. In the Supabase dashboard (Authentication):
    - Sign In / Providers: keep **Email** on and turn **Anonymous sign-ins** OFF. Guests are
      local-only: their book stays in the browser and never reaches the service, so they need no
-     account. Magic links are not used. Leave CAPTCHA protection off: the web app does not send
+     account; the API refuses tokens of anonymous users (403) on every `/api/me` route even if
+     the setting is on. Magic links are not used. Leave CAPTCHA protection off: the web app does not send
      captcha tokens, so turning it on refuses every sign-in.
    - URL Configuration: set the **Site URL** to the production URL and add it to the
      redirect URLs, so the password-reset email lands on the app.

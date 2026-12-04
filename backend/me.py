@@ -9,19 +9,30 @@ no database, and is limited to RATE_LIMIT requests per user per minute (429 beyo
 request opens its own database connection and closes it when the response is sent; every
 statement is scoped to the token's user id, so a user reaches only their own vault.
 
-| route                | success                                                          |
-|----------------------|------------------------------------------------------------------|
-| `GET /api/me`        | 200 `{user: {id, email}, vault: {kdf, wrapped_key, book_version, |
-|                      | book_bytes} or null}`                                            |
-| `PUT /api/me/vault`  | 201 created / 200 re-wrapped, body `{kdf, wrapped_key,           |
-|                      | book_version, book_bytes}`                                       |
+| route                  | success                                                        |
+|------------------------|----------------------------------------------------------------|
+| `GET /api/me`          | 200 `{user: {id, email}, vault: {kdf, wrapped_key,             |
+|                        | previous_wrapped_key, book_version, book_bytes} or null}`      |
+| `POST /api/me/vault`   | 201 vault body; 409 when the account already has a vault       |
+| `PUT /api/me/vault`    | 200 vault body, body `{kdf, wrapped_key, expected_wrapped_key, |
+|                        | previous_wrapped_key}`; 409 when the stored `wrapped_key` is   |
+|                        | not `expected_wrapped_key`; 404 without a vault                |
 | `DELETE /api/me/vault` | 204; removes the vault, its book and the settings ciphertext   |
-| `GET /api/me/book`   | 200 `{version, ciphertext}`; 404 without a book                  |
-| `PUT /api/me/book`   | 200 `{version}`; 404 without a vault; 409 when `base_version`    |
-|                      | is not the stored version; 413 above 4 MiB                       |
-| `DELETE /api/me/book` | 204; removes the book and the settings ciphertext               |
+| `GET /api/me/book`     | 200 `{version, ciphertext}`; 404 without a book                |
+| `PUT /api/me/book`     | 200 `{version}`; 404 without a vault; 409 when `base_version`  |
+|                        | is not the stored version; 413 above 4 MiB                     |
+| `DELETE /api/me/book`  | 204; removes the book and the settings ciphertext              |
 | `GET /api/me/settings` | 200 `{ciphertext}`, null when none is stored                   |
 | `PUT /api/me/settings` | 200 `{ciphertext}`; 404 without a vault; 413 above 64 KiB      |
+
+A vault is created once: `POST` never overwrites. A new vault starts without settings, so
+`POST` first deletes any settings ciphertext left in Redis (one that an earlier vault's key
+encrypted could not be decrypted); when that delete fails the answer is 503 and no vault is
+created. `PUT` is a compare-and-set on the wrapped key, which makes a password change safe
+against a concurrent one; `previous_wrapped_key` (string or null) is stored as given.
+
+Tokens of anonymous Supabase users are refused on every route with 403: a vault belongs to
+an account that can sign in again.
 
 Bodies are JSON objects. A malformed body, a ciphertext that is not `v1.` + base64url, or a
 KDF record of unknown keys or wrong types is 422; a body or value beyond its cap is 413. The
@@ -55,7 +66,10 @@ from scripts import config
 
 RATE_LIMIT = 60
 NOT_CONFIGURED = "accounts are not configured on this server"
-NO_VAULT = "this account has no vault: create one with PUT /api/me/vault"
+NO_VAULT = "this account has no vault: create one with POST /api/me/vault"
+VAULT_EXISTS = "this account already has a vault"
+KEY_CHANGED = "the wrapped key changed since expected_wrapped_key: read the vault again"
+ANONYMOUS = "anonymous sessions cannot use accounts: sign in with an email address"
 NO_BOOK = "this account has no book"
 STALE_BOOK = "the book changed since base_version: read it again"
 SETTINGS_UNAVAILABLE = "the settings store is unavailable"
@@ -69,8 +83,10 @@ log = logging.getLogger(__name__)
 
 
 def guard(user: auth.User = Depends(auth.current_user)) -> auth.User:
-    """The authenticated user, once the server is known to have a database and the user is
-    within their rate limit."""
+    """The authenticated, non-anonymous user, once the server is known to have a database and
+    the user is within their rate limit."""
+    if user.anonymous:
+        raise HTTPException(status_code=403, detail=ANONYMOUS)
     if not config.database_url():
         raise HTTPException(status_code=503, detail=NOT_CONFIGURED)
     if kv.hit_rate_limit(str(user.id), limit=RATE_LIMIT):
@@ -131,7 +147,7 @@ def only(body: dict, *keys: str) -> None:
 
 def _summary(found: vault.Vault) -> dict:
     return {"kdf": found.kdf, "wrapped_key": found.wrapped_key,
-            "book_version": found.book_version, "book_bytes": found.book_bytes}
+            "previous_wrapped_key": found.previous_wrapped_key, "book_version": found.book_version, "book_bytes": found.book_bytes}
 
 
 def _forget_settings(user_id: uuid.UUID) -> None:
@@ -156,22 +172,59 @@ def me(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = 
             "vault": _summary(found) if found else None}
 
 
-@router.put("/vault")
-async def put_vault(request: Request, user: auth.User = Depends(auth.current_user),
-                    conn: psycopg.Connection = Depends(connection)):
-    body = await read_object(request, vault.MAX_WRAPPED_KEY_BYTES + vault.MAX_KDF_BYTES + ENVELOPE_BYTES)
-    only(body, "kdf", "wrapped_key")
+def _wrapped_key_fields(body: dict, *fields: str) -> dict:
+    """The validated `kdf` and wrapped-key fields of a vault body."""
     try:
-        kdf = vault.check_kdf(body["kdf"])
-        wrapped_key = vault.check_ciphertext(body["wrapped_key"], "wrapped_key", vault.MAX_WRAPPED_KEY_BYTES)
+        checked = {"kdf": vault.check_kdf(body["kdf"])}
+        for field in fields:
+            if field == "previous_wrapped_key" and body[field] is None:
+                checked[field] = None
+            else:
+                checked[field] = vault.check_ciphertext(body[field], field, vault.MAX_WRAPPED_KEY_BYTES)
     except vault.Invalid as error:
         raise rejected(error) from error
+    return checked
+
+
+@router.post("/vault")
+async def post_vault(request: Request, user: auth.User = Depends(auth.current_user),
+                     conn: psycopg.Connection = Depends(connection)):
+    body = await read_object(request, vault.MAX_WRAPPED_KEY_BYTES + vault.MAX_KDF_BYTES + ENVELOPE_BYTES)
+    only(body, "kdf", "wrapped_key")
+    fields = _wrapped_key_fields(body, "wrapped_key")
+    # An existing vault keeps its settings: only a vault about to be created clears them.
+    if await run_in_threadpool(vault.get_vault, conn, user.id) is not None:
+        raise HTTPException(status_code=409, detail=VAULT_EXISTS)
     try:
-        found, created = await run_in_threadpool(vault.put_vault, conn, user.id, kdf, wrapped_key)
+        await run_in_threadpool(kv.delete_settings, user.id)
+    except (redis.RedisError, OSError) as exc:
+        log.error("settings of user %s could not be cleared", user.id, exc_info=True)
+        raise HTTPException(status_code=503, detail=SETTINGS_UNAVAILABLE) from exc
+    try:
+        created = await run_in_threadpool(vault.create_vault, conn, user.id, fields["kdf"], fields["wrapped_key"])
     except vault.NoVault as exc:
         log.warning("vault of user %s refused: no account row", user.id)
         raise HTTPException(status_code=404, detail="this account does not exist") from exc
-    return JSONResponse(_summary(found), status_code=201 if created else 200)
+    if created is None:
+        raise HTTPException(status_code=409, detail=VAULT_EXISTS)
+    return JSONResponse(_summary(created), status_code=201)
+
+
+@router.put("/vault")
+async def put_vault(request: Request, user: auth.User = Depends(auth.current_user),
+                    conn: psycopg.Connection = Depends(connection)):
+    body = await read_object(request, 3 * vault.MAX_WRAPPED_KEY_BYTES + vault.MAX_KDF_BYTES + ENVELOPE_BYTES)
+    only(body, "kdf", "wrapped_key", "expected_wrapped_key", "previous_wrapped_key")
+    fields = _wrapped_key_fields(body, "wrapped_key", "expected_wrapped_key", "previous_wrapped_key")
+    try:
+        found = await run_in_threadpool(
+            vault.rewrap_vault, conn, user.id, fields["kdf"], fields["wrapped_key"],
+            fields["expected_wrapped_key"], fields["previous_wrapped_key"])
+    except vault.WrappedKeyConflict as exc:
+        raise HTTPException(status_code=409, detail=KEY_CHANGED) from exc
+    except vault.NoVault as exc:
+        raise HTTPException(status_code=404, detail=NO_VAULT) from exc
+    return _summary(found)
 
 
 @router.delete("/vault", status_code=204)

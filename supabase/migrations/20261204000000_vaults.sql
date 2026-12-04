@@ -1,3 +1,7 @@
+-- WARNING: this migration drops the relational book tables (accounts, commodities, books,
+-- postings, prices, transactions) and every row in them. Books stored before it are
+-- discarded; take a dump first if any of them matter.
+--
 -- A vault is one user's encrypted book: the server stores ciphertext and the user's key
 -- wrapped by a key only the user's password derives, and cannot read either.
 --
@@ -21,6 +25,9 @@ create table vaults (
   kdf jsonb not null check (jsonb_typeof(kdf) = 'object' and octet_length(kdf::text) <= 1024),
   -- the user key, AES-GCM wrapped; "v1." + base64url
   wrapped_key text not null check (octet_length(wrapped_key) <= 1024),
+  -- the wrapped key before the last re-wrap, kept so the client can recover from an
+  -- interrupted password change; null when there is none
+  previous_wrapped_key text check (octet_length(previous_wrapped_key) <= 1024),
   -- the book's ciphertext; "v1." + base64url; null until the first write
   book text check (octet_length(book) <= 4194304),
   book_version bigint not null default 0,

@@ -87,8 +87,17 @@ The browser calls these through one entry point, `vault.call(name, json_args) ->
 
 ## API (`/api/me/*`, Bearer token, 60 requests a minute)
 
-- `GET /api/me` → `{user: {id, email}, vault: {kdf, wrapped_key, book_version, book_bytes} | null}`
-- `PUT /api/me/vault` `{kdf, wrapped_key}` → 201 on creation, 200 on re-wrap.
+- Tokens of anonymous Supabase users are refused on every route with 403.
+- `GET /api/me` → `{user: {id, email}, vault: {kdf, wrapped_key, previous_wrapped_key | null,
+  book_version, book_bytes} | null}`
+- `POST /api/me/vault` `{kdf, wrapped_key}` → 201 with the vault; 409 when a vault already
+  exists (creation never overwrites). It first deletes the user's settings blob, because a blob
+  encrypted under another vault's key cannot be decrypted; when that delete fails the answer is
+  503 and no vault is created.
+- `PUT /api/me/vault` `{kdf, wrapped_key, expected_wrapped_key, previous_wrapped_key | null}` →
+  200 with the vault. It is a compare-and-set on the stored `wrapped_key`: 409 when that is not
+  `expected_wrapped_key`, 404 without a vault. `previous_wrapped_key` is stored as given (null
+  clears it); all three key fields share the format and size checks of `wrapped_key`.
 - `GET /api/me/book` → `{version, ciphertext}`; 404 without a book.
 - `PUT /api/me/book` `{ciphertext, base_version}` → `{version}`; 409 when `base_version` is not
   the stored version; 413 above 4 MiB.
