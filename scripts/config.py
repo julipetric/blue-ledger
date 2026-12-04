@@ -24,6 +24,11 @@ process sees the environment as it is when the value is needed.
 | PENDING_DIR       | pending                                  | draft scratch for the agent       |
 | VALUATION_DATE    | DEMO_END for the demo, else today        | date every valuation uses         |
 | CONFIG_WRITABLE   | unset                                    | `1` lets the API save settings    |
+| DATABASE_URL      | POSTGRES_URL, else unset                 | Postgres connection string        |
+| REDIS_URL         | KV_URL, else unset                       | Redis connection string           |
+| SUPABASE_URL      | NEXT_PUBLIC_SUPABASE_URL, else unset     | Supabase project URL              |
+| SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
+| SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
 """
 
 from __future__ import annotations
@@ -104,6 +109,35 @@ def pending_dir() -> Path:
 def config_writable() -> bool:
     """Whether the API may save settings. Only an owner's own install enables it."""
     return os.environ.get("CONFIG_WRITABLE") == "1"
+
+
+def _first_env(*names: str) -> str | None:
+    """The first of `names` that is set to a non-empty value."""
+    for name in names:
+        value = os.environ.get(name)
+        if value:
+            return value
+    return None
+
+
+def database_url() -> str | None:
+    return _first_env("DATABASE_URL", "POSTGRES_URL")
+
+
+def redis_url() -> str | None:
+    return _first_env("REDIS_URL", "KV_URL")
+
+
+def supabase_url() -> str | None:
+    return _first_env("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
+
+
+def supabase_anon_key() -> str | None:
+    return _first_env("SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY")
+
+
+def supabase_jwt_secret() -> str | None:
+    return _first_env("SUPABASE_JWT_SECRET")
 
 
 def valuation_date() -> str:
