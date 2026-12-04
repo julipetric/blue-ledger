@@ -47,22 +47,23 @@ def test_migrations_leave_only_the_vaults_table(conn):
     assert tables == {"vaults"}
     columns = dict(conn.execute(
         "select column_name, data_type from information_schema.columns where table_name = 'vaults'").fetchall())
-    assert columns == {"user_id": "uuid", "kdf": "jsonb", "wrapped_key": "text", "book": "text",
+    assert columns == {"user_id": "uuid", "kdf": "jsonb", "wrapped_key": "text", "previous_wrapped_key": "text",
+                       "book": "text",
                        "book_version": "bigint", "book_bytes": "integer",
                        "created_at": "timestamp with time zone", "updated_at": "timestamp with time zone"}
 
 
 def test_a_new_vault_has_no_book_and_version_zero(conn):
     user = new_user(conn)
-    found, created = vault.put_vault(conn, user, KDF, WRAPPED)
-    assert created is True
-    assert (found.book_version, found.book_bytes, found.kdf, found.wrapped_key) == (0, 0, KDF, WRAPPED)
+    found = vault.create_vault(conn, user, KDF, WRAPPED)
+    assert (found.book_version, found.book_bytes, found.kdf, found.wrapped_key,
+            found.previous_wrapped_key) == (0, 0, KDF, WRAPPED, None)
     assert vault.get_book(conn, user) is None
 
 
 def test_updated_at_moves_on_every_update_and_created_at_does_not(conn):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     created, first = conn.execute("select created_at, updated_at from vaults where user_id = %s", (user,)).fetchone()
     vault.put_book(conn, user, BOOK, 0)
     created_after, second = conn.execute(
@@ -83,7 +84,7 @@ def test_the_database_enforces_the_size_caps_too(conn):
 
 def test_deleting_the_account_deletes_the_vault(conn):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     conn.execute("delete from auth.users where id = %s", (user,))
     assert vault.get_vault(conn, user) is None
 
@@ -93,8 +94,8 @@ def test_deleting_the_account_deletes_the_vault(conn):
 
 def test_authenticated_selects_only_its_own_vault(conn, vault_db_url):
     a, b = new_user(conn), new_user(conn)
-    vault.put_vault(conn, a, KDF, WRAPPED)
-    vault.put_vault(conn, b, KDF, WRAPPED)
+    vault.create_vault(conn, a, KDF, WRAPPED)
+    vault.create_vault(conn, b, KDF, WRAPPED)
     vault.put_book(conn, b, BOOK, 0)
     with psycopg.connect(vault_db_url) as c:
         with c.transaction():
@@ -111,12 +112,13 @@ def test_authenticated_selects_only_its_own_vault(conn, vault_db_url):
     "insert into vaults (user_id, kdf, wrapped_key) values ('{user}', '{{}}', 'v1.A')",
     "update vaults set book = 'v1.A'",
     "update vaults set wrapped_key = 'v1.A'",
+    "update vaults set previous_wrapped_key = 'v1.A'",
     "delete from vaults",
     "truncate vaults",
 ])
 def test_authenticated_cannot_write(conn, vault_db_url, statement):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     with psycopg.connect(vault_db_url) as c:
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with c.transaction():
@@ -137,7 +139,7 @@ def test_authenticated_holds_only_select_and_the_policy_is_select_only(conn):
 
 def test_anon_can_read_and_write_nothing(conn, vault_db_url):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     assert conn.execute(
         "select count(*) from information_schema.role_table_grants where grantee = 'anon' "
         "and table_schema = 'public'").fetchone() == (0,)
@@ -155,7 +157,7 @@ def test_anon_can_read_and_write_nothing(conn, vault_db_url):
 
 def test_put_book_moves_the_version_and_needs_the_current_one(conn):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     assert vault.put_book(conn, user, BOOK, 0) == 1
     assert vault.get_book(conn, user) == (1, BOOK)
     assert vault.get_vault(conn, user).book_bytes == len(BOOK)
@@ -173,7 +175,7 @@ def test_put_book_without_a_vault(conn):
 
 def test_two_writers_with_the_same_base_cannot_both_win(conn, vault_db_url):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     for round_ in range(5):
         base = vault.get_vault(conn, user).book_version
         barrier = threading.Barrier(2)
@@ -196,7 +198,7 @@ def test_two_writers_with_the_same_base_cannot_both_win(conn, vault_db_url):
 
 def test_deleting_the_book_moves_the_version_so_stale_writers_lose(conn):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     vault.put_book(conn, user, BOOK, 0)
     vault.delete_book(conn, user)
     found = vault.get_vault(conn, user)
@@ -215,19 +217,47 @@ def test_deleting_a_book_that_does_not_exist_is_a_noop(conn):
     vault.delete_book(conn, uuid.uuid4())
 
 
-def test_re_wrapping_replaces_the_key_and_keeps_the_book(conn):
+def test_create_vault_never_overwrites(conn):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     vault.put_book(conn, user, BOOK, 0)
-    found, created = vault.put_vault(conn, user, {**KDF, "m": 32768}, "v1.NEW")
-    assert created is False
-    assert (found.kdf["m"], found.wrapped_key, found.book_version) == (32768, "v1.NEW", 1)
+    assert vault.create_vault(conn, user, {**KDF, "m": 1}, "v1.OTHER") is None
+    kept = vault.get_vault(conn, user)
+    assert (kept.kdf, kept.wrapped_key, kept.book_version) == (KDF, WRAPPED, 1)
+
+
+def test_rewrap_is_a_compare_and_set_on_the_wrapped_key_and_keeps_the_book(conn):
+    user = new_user(conn)
+    vault.create_vault(conn, user, KDF, WRAPPED)
+    vault.put_book(conn, user, BOOK, 0)
+    found = vault.rewrap_vault(conn, user, {**KDF, "m": 32768}, "v1.NEW", WRAPPED, WRAPPED)
+    assert (found.kdf["m"], found.wrapped_key, found.previous_wrapped_key, found.book_version) == (
+        32768, "v1.NEW", WRAPPED, 1)
     assert vault.get_book(conn, user) == (1, BOOK)
+    with pytest.raises(vault.WrappedKeyConflict):
+        vault.rewrap_vault(conn, user, KDF, "v1.THIRD", WRAPPED, None)
+    assert vault.get_vault(conn, user) == found
+    cleared = vault.rewrap_vault(conn, user, KDF, "v1.THIRD", "v1.NEW", None)
+    assert (cleared.wrapped_key, cleared.previous_wrapped_key) == ("v1.THIRD", None)
+
+
+def test_rewrap_without_a_vault(conn):
+    with pytest.raises(vault.NoVault):
+        vault.rewrap_vault(conn, new_user(conn), KDF, "v1.NEW", WRAPPED, None)
+
+
+def test_the_previous_wrapped_key_has_the_size_constraint_of_the_wrapped_key(conn):
+    import psycopg
+
+    user = new_user(conn)
+    vault.create_vault(conn, user, KDF, WRAPPED)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        vault.rewrap_vault(conn, user, KDF, WRAPPED, WRAPPED, "v1." + "A" * 1100)
 
 
 def test_delete_vault_removes_the_book_with_it(conn):
     user = new_user(conn)
-    vault.put_vault(conn, user, KDF, WRAPPED)
+    vault.create_vault(conn, user, KDF, WRAPPED)
     vault.put_book(conn, user, BOOK, 0)
     vault.delete_vault(conn, user)
     assert vault.get_vault(conn, user) is None and vault.get_book(conn, user) is None
@@ -235,7 +265,7 @@ def test_delete_vault_removes_the_book_with_it(conn):
 
 def test_a_vault_for_a_user_without_an_account_is_refused(conn):
     with pytest.raises(vault.NoVault):
-        vault.put_vault(conn, uuid.uuid4(), KDF, WRAPPED)
+        vault.create_vault(conn, uuid.uuid4(), KDF, WRAPPED)
 
 
 # --- validation ----------------------------------------------------------------------------

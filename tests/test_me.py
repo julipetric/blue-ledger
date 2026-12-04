@@ -352,7 +352,7 @@ def client():
     return TestClient(app)
 
 
-ME_ROUTES = [("get", "/api/me"), ("put", "/api/me/vault"), ("delete", "/api/me/vault"),
+ME_ROUTES = [("get", "/api/me"), ("post", "/api/me/vault"), ("put", "/api/me/vault"), ("delete", "/api/me/vault"),
              ("get", "/api/me/book"), ("put", "/api/me/book"), ("delete", "/api/me/book"),
              ("get", "/api/me/settings"), ("put", "/api/me/settings")]
 REMOVED_ROUTES = [("post", "/api/me/book"), ("get", "/api/me/views"), ("get", "/api/me/transactions"),
@@ -372,6 +372,22 @@ def test_me_routes_answer_503_without_a_database(client, monkeypatch):
         response = getattr(client, method)(path, headers=headers)
         assert response.status_code == 503, (method, path)
         assert response.json() == {"detail": "accounts are not configured on this server"}
+
+
+def test_anonymous_tokens_are_403_on_every_me_route_before_any_service_is_used(client, monkeypatch):
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    headers = bearer(mint(anonymous=True))
+    for method, path in ME_ROUTES:
+        response = getattr(client, method)(path, headers=headers)
+        assert response.status_code == 403, (method, path)
+        assert set(response.json()) == {"detail"}
+
+
+def test_anonymous_tokens_reach_no_vault(api, user):
+    anonymous = bearer(mint(user[0], anonymous=True))
+    assert api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=anonymous).status_code == 403
+    assert api.get("/api/me", headers=user[1]).json()["vault"] is None
+    assert api.get("/api/me", headers=bearer(mint(user[0], anonymous=False))).status_code == 200
 
 
 def test_the_plain_book_routes_no_longer_exist(client, monkeypatch):
@@ -445,7 +461,7 @@ def other_user(vault_db_url):
 
 @pytest.fixture
 def with_vault(api, user):
-    response = api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
+    response = api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
     assert response.status_code == 201
     return user
 
@@ -456,21 +472,74 @@ def test_me_without_a_vault(api, user):
     assert response.json() == {"user": {"id": str(user[0]), "email": f"{user[0]}@example.test"}, "vault": None}
 
 
-def test_put_vault_creates_then_re_wraps(api, user):
-    created = api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
+def rewrap(api, headers, **fields):
+    body = {"kdf": KDF, "wrapped_key": "v1.NEW", "expected_wrapped_key": WRAPPED, "previous_wrapped_key": None}
+    return api.put("/api/me/vault", json={**body, **fields}, headers=headers)
+
+
+def test_post_vault_creates_it_and_me_reports_it(api, user):
+    created = api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
     assert created.status_code == 201
-    assert created.json() == {"kdf": KDF, "wrapped_key": WRAPPED, "book_version": 0, "book_bytes": 0}
+    assert created.json() == {"kdf": KDF, "wrapped_key": WRAPPED, "previous_wrapped_key": None,
+                              "book_version": 0, "book_bytes": 0}
     assert api.get("/api/me", headers=user[1]).json()["vault"] == created.json()
-    new_kdf = {**KDF, "t": 4}
-    rewrapped = api.put("/api/me/vault", json={"kdf": new_kdf, "wrapped_key": "v1.NEW"}, headers=user[1])
-    assert rewrapped.status_code == 200
-    assert rewrapped.json() == {"kdf": new_kdf, "wrapped_key": "v1.NEW", "book_version": 0, "book_bytes": 0}
 
 
-def test_re_wrapping_keeps_the_book(api, with_vault):
-    assert api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=with_vault[1]).status_code == 200
-    api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1.NEW"}, headers=with_vault[1])
-    assert api.get("/api/me/book", headers=with_vault[1]).json() == {"version": 1, "ciphertext": BOOK}
+def test_post_vault_twice_is_409_and_keeps_the_original_key_and_book(api, with_vault):
+    headers = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
+    again = api.post("/api/me/vault", json={"kdf": {**KDF, "t": 9}, "wrapped_key": "v1.OTHER"}, headers=headers)
+    assert again.status_code == 409 and set(again.json()) == {"detail"}
+    vault_now = api.get("/api/me", headers=headers).json()["vault"]
+    assert (vault_now["kdf"], vault_now["wrapped_key"]) == (KDF, WRAPPED)
+    assert api.get("/api/me/book", headers=headers).json() == {"version": 1, "ciphertext": BOOK}
+
+
+def test_post_vault_over_an_existing_one_keeps_its_settings(api, with_vault, redis_server):
+    api.put("/api/me/settings", json={"ciphertext": "v1.S"}, headers=with_vault[1])
+    assert api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=with_vault[1]).status_code == 409
+    assert api.get("/api/me/settings", headers=with_vault[1]).json() == {"ciphertext": "v1.S"}
+
+
+def test_post_vault_clears_a_stale_settings_blob(api, user, redis_server):
+    kv.put_settings(user[0], "v1.STALE")
+    assert api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1]).status_code == 201
+    assert api.get("/api/me/settings", headers=user[1]).json() == {"ciphertext": None}
+
+
+def test_post_vault_with_redis_down_is_503_and_creates_nothing(api, user, monkeypatch):
+    import redis
+
+    def broken(user_id):
+        raise redis.ConnectionError("redis://secret-host:6379 is down")
+
+    working = kv.delete_settings
+    monkeypatch.setattr(kv, "delete_settings", broken)
+    response = api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
+    assert response.status_code == 503
+    assert response.json() == {"detail": "the settings store is unavailable"}
+    monkeypatch.setattr(kv, "delete_settings", working)
+    assert api.get("/api/me", headers=user[1]).json()["vault"] is None
+
+
+def test_concurrent_posts_exactly_one_creates_the_vault(api, user):
+    import threading
+
+    barrier = threading.Barrier(4)
+    results = []
+
+    def create(tag):
+        client = TestClient(app)
+        barrier.wait()
+        response = client.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": f"v1.{tag}"}, headers=user[1])
+        results.append((response.status_code, tag))
+
+    threads = [threading.Thread(target=create, args=(t,)) for t in "abcd"]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sorted(status for status, _ in results) == [201, 409, 409, 409]
+    winner = next(tag for status, tag in results if status == 201)
+    assert api.get("/api/me", headers=user[1]).json()["vault"]["wrapped_key"] == f"v1.{winner}"
 
 
 @pytest.mark.parametrize("body", [
@@ -479,29 +548,101 @@ def test_re_wrapping_keeps_the_book(api, with_vault):
     {"kdf": "argon2id", "wrapped_key": WRAPPED}, {"kdf": KDF, "wrapped_key": "plain text"},
     {"kdf": KDF, "wrapped_key": 5}, {"kdf": KDF, "wrapped_key": "v1.ab+cd"},
 ])
-def test_put_vault_validates_its_fields(api, user, body):
-    response = api.put("/api/me/vault", json=body, headers=user[1])
+def test_post_vault_validates_its_fields(api, user, body):
+    response = api.post("/api/me/vault", json=body, headers=user[1])
     assert response.status_code == 422
     assert set(response.json()) == {"detail"} and isinstance(response.json()["detail"], str)
     assert api.get("/api/me", headers=user[1]).json()["vault"] is None
 
 
-def test_put_vault_caps_the_wrapped_key_and_the_body(api, user):
-    assert api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1." + "A" * 1100},
-                   headers=user[1]).status_code == 413
-    assert api.put("/api/me/vault", content=b"{" + b" " * 5000 + b"}", headers=user[1]).status_code == 413
+def test_post_vault_caps_the_wrapped_key_and_the_body(api, user):
+    assert api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1." + "A" * 1100},
+                    headers=user[1]).status_code == 413
+    assert api.post("/api/me/vault", content=b"{" + b" " * 5000 + b"}", headers=user[1]).status_code == 413
 
 
 @pytest.mark.parametrize("content", [b"", b"not json", b"[1]", b"5", b'"v1.a"', b"null"])
 def test_bodies_must_be_json_objects(api, user, content):
-    for path in ("/api/me/vault", "/api/me/book", "/api/me/settings"):
-        assert api.put(path, content=content, headers=user[1]).status_code == 422
+    for method, path in (("post", "/api/me/vault"), ("put", "/api/me/vault"),
+                         ("put", "/api/me/book"), ("put", "/api/me/settings")):
+        assert getattr(api, method)(path, content=content, headers=user[1]).status_code == 422
 
 
-def test_put_vault_for_an_account_that_no_longer_exists_is_404(api):
+def test_post_vault_for_an_account_that_no_longer_exists_is_404(api):
     gone = bearer(mint(uuid.uuid4()))
-    response = api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=gone)
-    assert response.status_code == 404
+    assert api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=gone).status_code == 404
+
+
+def test_put_vault_with_the_expected_key_rewraps_and_keeps_the_book(api, with_vault):
+    headers = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
+    new_kdf = {**KDF, "t": 4}
+    response = rewrap(api, headers, kdf=new_kdf, previous_wrapped_key=WRAPPED)
+    assert response.status_code == 200
+    assert response.json() == {"kdf": new_kdf, "wrapped_key": "v1.NEW", "previous_wrapped_key": WRAPPED,
+                               "book_version": 1, "book_bytes": len(BOOK)}
+    assert api.get("/api/me", headers=headers).json()["vault"] == response.json()
+    assert api.get("/api/me/book", headers=headers).json() == {"version": 1, "ciphertext": BOOK}
+
+
+def test_put_vault_sets_then_clears_the_previous_key(api, with_vault):
+    headers = with_vault[1]
+    assert rewrap(api, headers, previous_wrapped_key=WRAPPED).json()["previous_wrapped_key"] == WRAPPED
+    cleared = rewrap(api, headers, wrapped_key="v1.THIRD", expected_wrapped_key="v1.NEW")
+    assert cleared.status_code == 200
+    assert (cleared.json()["wrapped_key"], cleared.json()["previous_wrapped_key"]) == ("v1.THIRD", None)
+
+
+def test_put_vault_with_a_wrong_expected_key_is_409_and_changes_nothing(api, with_vault):
+    headers = with_vault[1]
+    before = api.get("/api/me", headers=headers).json()
+    response = rewrap(api, headers, expected_wrapped_key="v1.WRONG", previous_wrapped_key="v1.PREV")
+    assert response.status_code == 409 and set(response.json()) == {"detail"}
+    assert api.get("/api/me", headers=headers).json() == before
+
+
+def test_concurrent_rewraps_with_the_same_expected_key_one_wins(api, with_vault):
+    import threading
+
+    headers = with_vault[1]
+    barrier = threading.Barrier(2)
+    statuses = []
+
+    def write(tag):
+        client = TestClient(app)
+        barrier.wait()
+        statuses.append(rewrap(client, headers, wrapped_key=f"v1.{tag}").status_code)
+
+    threads = [threading.Thread(target=write, args=(t,)) for t in ("a", "b")]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sorted(statuses) == [200, 409]
+
+
+def test_put_vault_without_a_vault_is_404(api, user):
+    assert rewrap(api, user[1]).status_code == 404
+
+
+@pytest.mark.parametrize("fields", [
+    {"wrapped_key": "plain"}, {"expected_wrapped_key": "plain"}, {"previous_wrapped_key": "plain"},
+    {"expected_wrapped_key": None}, {"previous_wrapped_key": 5}, {"wrapped_key": None}, {"kdf": "x"},
+])
+def test_put_vault_validates_its_fields(api, with_vault, fields):
+    assert rewrap(api, with_vault[1], **fields).status_code == 422
+
+
+@pytest.mark.parametrize("field", ["wrapped_key", "expected_wrapped_key", "previous_wrapped_key"])
+def test_put_vault_caps_every_key_field(api, with_vault, field):
+    assert rewrap(api, with_vault[1], **{field: "v1." + "A" * 1100}).status_code == 413
+
+
+@pytest.mark.parametrize("missing", ["kdf", "wrapped_key", "expected_wrapped_key", "previous_wrapped_key"])
+def test_put_vault_needs_all_four_fields_and_no_others(api, with_vault, missing):
+    body = {"kdf": KDF, "wrapped_key": "v1.NEW", "expected_wrapped_key": WRAPPED, "previous_wrapped_key": None}
+    del body[missing]
+    assert api.put("/api/me/vault", json=body, headers=with_vault[1]).status_code == 422
+    assert api.put("/api/me/vault", json={**body, missing: KDF if missing == "kdf" else None, "x": 1},
+                   headers=with_vault[1]).status_code == 422
 
 
 def test_book_lifecycle(api, with_vault):
@@ -661,7 +802,7 @@ def test_a_user_cannot_read_or_write_another_users_vault(api, with_vault, other_
     assert api.get("/api/me/book", headers=theirs).status_code == 404
     assert api.get("/api/me/settings", headers=theirs).json() == {"ciphertext": None}
     # their writes land in their own vault, never in mine
-    api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1.THEIRS"}, headers=theirs)
+    api.post("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1.THEIRS"}, headers=theirs)
     assert api.put("/api/me/book", json={"ciphertext": "v1.THEIRS", "base_version": 0}, headers=theirs).status_code == 200
     api.put("/api/me/settings", json={"ciphertext": "v1.THEIRS"}, headers=theirs)
     assert api.delete("/api/me/book", headers=theirs).status_code == 204
@@ -752,7 +893,7 @@ def test_validation_errors_do_not_echo_the_submitted_value(api, with_vault):
     secret = "SUPER-SECRET-VALUE"
     response = api.put("/api/me/book", json={"ciphertext": secret, "base_version": 0}, headers=with_vault[1])
     assert response.status_code == 422 and secret not in response.text
-    response = api.put("/api/me/vault", json={"kdf": {**KDF, secret: 1}, "wrapped_key": WRAPPED}, headers=with_vault[1])
+    response = api.post("/api/me/vault", json={"kdf": {**KDF, secret: 1}, "wrapped_key": WRAPPED}, headers=with_vault[1])
     assert response.status_code == 422 and secret not in response.text
 
 

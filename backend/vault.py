@@ -15,6 +15,9 @@ Rules this module keeps:
   holding a version from before a delete or a newer write is therefore always refused. A
   vault without a book keeps its version; the next writer bases on that version (0 for a
   new vault).
+* A vault is created once (`create_vault` never overwrites) and its wrapped key changes only
+  by compare-and-set against the key the caller last saw (`rewrap_vault`); the previous
+  wrapped key is kept beside it so a re-wrap can be rolled back by the client.
 * The vault row is the account's anchor: the book and its version live in it, and deleting
   the vault deletes them.
 * Validation errors (`Invalid`) carry fixed messages that name the field and the rule, never
@@ -65,11 +68,16 @@ class NoVault(Exception):
     """The user has no vault (or no account row for one)."""
 
 
+class WrappedKeyConflict(Exception):
+    """The vault's stored wrapped key is not the one the re-wrap expected."""
+
+
 @dataclass(frozen=True)
 class Vault:
     user_id: uuid.UUID
     kdf: dict
     wrapped_key: str
+    previous_wrapped_key: str | None
     book_version: int
     book_bytes: int
 
@@ -150,11 +158,12 @@ def check_base_version(value) -> int:
 
 # --- vaults --------------------------------------------------------------------------------
 
-_COLUMNS = "user_id, kdf, wrapped_key, book_version, book_bytes"
+_COLUMNS = "user_id, kdf, wrapped_key, previous_wrapped_key, book_version, book_bytes"
 
 
 def _vault(row) -> Vault:
-    return Vault(user_id=row[0], kdf=row[1], wrapped_key=row[2], book_version=row[3], book_bytes=row[4])
+    return Vault(user_id=row[0], kdf=row[1], wrapped_key=row[2],
+                 previous_wrapped_key=row[3], book_version=row[4], book_bytes=row[5])
 
 
 def get_vault(conn: psycopg.Connection, user_id: uuid.UUID) -> Vault | None:
@@ -162,21 +171,39 @@ def get_vault(conn: psycopg.Connection, user_id: uuid.UUID) -> Vault | None:
     return _vault(row) if row else None
 
 
-def put_vault(conn: psycopg.Connection, user_id: uuid.UUID, kdf: dict, wrapped_key: str) -> tuple[Vault, bool]:
-    """Create the vault, or replace its KDF record and wrapped key. The book is untouched.
+def create_vault(conn: psycopg.Connection, user_id: uuid.UUID, kdf: dict, wrapped_key: str) -> Vault | None:
+    """Create the user's vault; None when one already exists (it is left untouched).
 
-    Returns the vault and whether it was created. Raises `NoVault` when `user_id` has no
-    account row.
+    Raises `NoVault` when `user_id` has no account row.
     """
     try:
         row = conn.execute(
             f"insert into vaults (user_id, kdf, wrapped_key) values (%s, %s, %s) "
-            f"on conflict (user_id) do update set kdf = excluded.kdf, wrapped_key = excluded.wrapped_key "
-            f"returning {_COLUMNS}, (xmax = 0)",
+            f"on conflict (user_id) do nothing returning {_COLUMNS}",
             (user_id, Jsonb(kdf), wrapped_key)).fetchone()
     except psycopg.errors.ForeignKeyViolation as exc:
         raise NoVault() from exc
-    return _vault(row), bool(row[5])
+    return _vault(row) if row else None
+
+
+def rewrap_vault(conn: psycopg.Connection, user_id: uuid.UUID, kdf: dict, wrapped_key: str,
+                 expected_wrapped_key: str, previous_wrapped_key: str | None) -> Vault:
+    """Replace the KDF record and wrapped key when the stored wrapped key is `expected_wrapped_key`.
+
+    `previous_wrapped_key` is stored as given (None clears it). The book is untouched. The
+    check and the write are one statement, so of two re-wraps expecting the same key only one
+    applies. Raises `WrappedKeyConflict` when the stored key differs and `NoVault` when there
+    is no vault.
+    """
+    row = conn.execute(
+        f"update vaults set kdf = %s, wrapped_key = %s, previous_wrapped_key = %s "
+        f"where user_id = %s and wrapped_key = %s returning {_COLUMNS}",
+        (Jsonb(kdf), wrapped_key, previous_wrapped_key, user_id, expected_wrapped_key)).fetchone()
+    if row:
+        return _vault(row)
+    if conn.execute("select 1 from vaults where user_id = %s", (user_id,)).fetchone():
+        raise WrappedKeyConflict()
+    raise NoVault()
 
 
 def delete_vault(conn: psycopg.Connection, user_id: uuid.UUID) -> None:

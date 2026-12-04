@@ -289,6 +289,90 @@ def test_a_journal_with_a_foreign_directive_is_refused(demo):
         vault.views(demo + '\nplugin "beancount.plugins.auto"\n')
 
 
+# --- directives on a line with another statement never reach the loader ---------------------
+
+SAME_LINE_PAYLOADS = {
+    "plugin-after-option": 'option "title" "x" plugin "tests.sidefx_plugin"\n',
+    "plugin-after-price": '2020-01-01 price A 1 USD plugin "tests.sidefx_plugin"\n',
+    "plugin-after-open": '2020-01-01 open Assets:A plugin "tests.sidefx_plugin"\n',
+    "include-after-price": '2020-01-01 price A 1 USD include "{path}"\n',
+    "include-after-option": 'option "title" "x" include "{path}"\n',
+}
+
+
+@pytest.fixture
+def probes(tmp_path, monkeypatch):
+    """Observes the loader: which imports of the probe plugin and which file reads happen."""
+    from tests import sidefx_plugin
+
+    monkeypatch.delitem(sys.modules, "tests.sidefx_plugin", raising=False)
+    sidefx_plugin.IMPORTS.clear()
+    included = tmp_path / "included.beancount"
+    included.write_text("2020-01-01 open Assets:Included", encoding="utf-8")
+    opened: list[str] = []
+    real = loader.parser.parse_file
+
+    def spy(filename, *args, **kwargs):
+        if str(filename) != "<string>" and not hasattr(filename, "read"):
+            opened.append(str(filename))
+        return real(filename, *args, **kwargs)
+
+    monkeypatch.setattr(loader.parser, "parse_file", spy)
+    vault._load.cache_clear()
+
+    class Probes:
+        @staticmethod
+        def touched() -> list:
+            imported = ["imported"] if "tests.sidefx_plugin" in sys.modules else []
+            return [*imported, *sidefx_plugin.IMPORTS, *opened]
+
+        @staticmethod
+        def text(name: str) -> str:
+            return SAME_LINE_PAYLOADS[name].format(path=included.as_posix())
+
+    return Probes
+
+
+@pytest.mark.parametrize("name", SAME_LINE_PAYLOADS)
+def test_same_line_payloads_are_refused_in_a_journal_without_importing_or_reading(demo, probes, name):
+    payload = probes.text(name)
+    with pytest.raises(vault.BookError):
+        vault.views(demo + "\n" + payload)
+    with pytest.raises(vault.BookError):
+        vault.transactions(demo + "\n" + payload)
+    with pytest.raises(vault.BookError):
+        vault.settings(demo + "\n" + payload)
+    assert vault.check_draft(demo + "\n" + payload, BUY_SELL)
+    with pytest.raises(vault.DraftRejected):
+        vault.append(demo + "\n" + payload, BUY_SELL)
+    assert probes.touched() == []
+
+
+@pytest.mark.parametrize("name", SAME_LINE_PAYLOADS)
+def test_same_line_payloads_are_refused_in_a_draft_without_importing_or_reading(demo, probes, name):
+    payload = probes.text(name)
+    assert vault.check_draft(demo, payload)
+    assert vault.check_draft(demo, BUY_SELL + payload)
+    with pytest.raises(vault.DraftRejected):
+        vault.append(demo, payload)
+    assert probes.touched() == []
+
+
+def test_a_seed_book_still_loads_and_is_not_refused(probes):
+    for kind in vault.SEEDS:
+        assert vault.views(vault.seed(kind))
+    assert "tests.sidefx_plugin" not in sys.modules
+
+
+@pytest.mark.parametrize("option", ['"documents" "/etc"', '"plugin_processing_mode" "raw"',
+                                    '"insert_pythonpath" "TRUE"', '"render_commas" "TRUE"'])
+def test_options_outside_the_book_set_are_refused_before_loading(demo, option):
+    text = demo + '\n' + "option " + option + '\n'
+    with pytest.raises(vault.BookError):
+        vault.views(text)
+    assert vault.check_draft(text, BUY_SELL)
+
+
 # --- a new commodity needs a price ---------------------------------------------------------
 
 NEWCO_BUY = """

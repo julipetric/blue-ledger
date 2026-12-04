@@ -14,6 +14,10 @@ Rules this module keeps:
 * A book's text may contain only `option` lines for its title, operating currencies and
   booking method, and no `include`, `plugin`, `pushtag`, `poptag`, `pushmeta` or `popmeta`
   line: those would make the loader read files, run code or change how the rest loads.
+  The check parses the text with `beancount.parser.parser.parse_string`, which neither
+  imports plugins nor follows includes, and refuses it when the parse records a plugin, an
+  include or an option outside the allowed ones, wherever on the line the keyword stands.
+  Only text that passes is handed to `loader.load_string`.
 * A draft may contain only transactions, prices and account openings, and none of those
   directives either. It is accepted only when the book plus the draft loads with zero errors,
   every text field is a single line, every held commodity has a price path to the planning
@@ -185,6 +189,32 @@ def _normalize(text: str) -> str:
     return text if not text or text.endswith("\n") else text + "\n"
 
 
+_DEFAULT_OPTIONS = parser.parse_string("")[2]
+# Entries of the parsed options map that the parser accumulates from the text; `option`
+# lines do not set them.
+_DERIVED_OPTIONS = ("dcontext",)
+
+
+def _parse_problem(text: str) -> str | None:
+    """Why `text` may not be handed to the loader, judged on what the parser records; or None.
+
+    The parser reports `plugin` and `include` directives and `option` settings wherever they
+    stand in a line, including after another statement on the same line, where line-anchored
+    patterns do not see them. Syntax errors are left to the loader to report: they carry the
+    line numbers, and the loader reads nothing for a directive that did not parse.
+    """
+    try:
+        _, _, options = parser.parse_string(text)
+    except Exception:  # a parser crash is a rejection, never a pass
+        return "the book could not be parsed"
+    if options["plugin"] or options["include"]:
+        return "the book contains an include or plugin directive"
+    changed = [k for k, v in options.items() if k not in BOOK_OPTIONS + _DERIVED_OPTIONS and v != _DEFAULT_OPTIONS.get(k)]
+    if changed:
+        return f"the book may only set the options {', '.join(BOOK_OPTIONS)}"
+    return None
+
+
 def _journal_problem(journal: str) -> str | None:
     """Why `journal` may not be loaded, or None."""
     if _FOREIGN_DIRECTIVE.search(journal):
@@ -192,7 +222,7 @@ def _journal_problem(journal: str) -> str | None:
     options = _OPTION_NAME.findall(journal)
     if len(options) != len(_OPTION_LINE.findall(journal)) or any(o not in BOOK_OPTIONS for o in options):
         return f"the book may only set the options {', '.join(BOOK_OPTIONS)}"
-    return None
+    return _parse_problem(journal)
 
 
 def _format_error(error, draft_start: int | None = None) -> str:
@@ -440,8 +470,12 @@ def _check(journal: str, draft: str) -> tuple[list[str], list, str]:
     if problem:
         return [problem], [], journal
     draft_start = journal.count("\n") + 2  # first line of the draft in the combined text
+    combined = journal + "\n" + draft
+    problem = _parse_problem(combined)
+    if problem:
+        return [problem.replace("the book", "the book with the draft", 1)], [], journal
     try:
-        entries, errors, options = loader.load_string(journal + "\n" + draft)
+        entries, errors, options = loader.load_string(combined)
     except Exception:  # a loader crash is a rejection, never a pass
         return ["the draft could not be parsed"], [], journal
 
