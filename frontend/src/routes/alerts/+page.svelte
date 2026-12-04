@@ -4,10 +4,10 @@
 	// chosen by the rule's `kind`:
 	//   max_pct    a share of the portfolio with a cap
 	//   pct_range  a share with a target range; drift from it is informational, never an alert
-	//   usd_band   a dollar amount that should stay between a floor and a cap
+	//   amount_band  an amount in the planning lens that should stay between a floor and a cap
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
-	import { usd, pct, bucketLabel, ruleState } from '$lib/format.js';
+	import { money, pct, bucketLabel, ruleState, planningLens } from '$lib/format.js';
 	import RuleScale from '$lib/components/RuleScale.svelte';
 	import Status from '$lib/components/Status.svelte';
 
@@ -21,6 +21,8 @@
 			error = e.message;
 		}
 	});
+
+	let lens = $derived(d ? planningLens(d.display) : null);
 
 	let counts = $derived.by(() => {
 		const c = { alert: 0, warn: 0, soft: 0, ok: 0, suspended: 0 };
@@ -52,18 +54,19 @@
 			if (r.drift_pct < 0) return `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} below its ${range} target.`;
 			return `${pct(r.actual_pct)} of the portfolio, inside its ${range} target.`;
 		}
-		if (r.suspended) return `${usd(r.actual_usd)} held. The band does not apply while the rule is suspended.`;
-		const band = `${usd(r.floor_usd)} to ${usd(r.cap_usd)}`;
-		if (r.state === 'warn') return `${usd(r.actual_usd)} held, ${usd(r.floor_usd - r.actual_usd)} short of the ${band} band.`;
-		if (r.state === 'alert') return `${usd(r.actual_usd)} held, ${usd(r.actual_usd - r.cap_usd)} over the ${band} band.`;
-		return `${usd(r.actual_usd)} held, inside the ${band} band.`;
+		const fmt = (v) => money(v, lens);
+		if (r.suspended) return `${fmt(r.actual)} held. The band does not apply while the rule is suspended.`;
+		const band = `${fmt(r.floor)} to ${fmt(r.cap)}`;
+		if (r.state === 'warn') return `${fmt(r.actual)} held, ${fmt(r.floor - r.actual)} short of the ${band} band.`;
+		if (r.state === 'alert') return `${fmt(r.actual)} held, ${fmt(r.actual - r.cap)} over the ${band} band.`;
+		return `${fmt(r.actual)} held, inside the ${band} band.`;
 	}
 
 	function guidance(r) {
 		if (r.kind === 'pct_range') return 'Target ranges steer new contributions; they never raise an alert.';
 		if (r.kind === 'max_pct' && r.state === 'alert') return 'Above a cap, new money goes elsewhere until the share falls back.';
-		if (r.kind === 'usd_band' && r.state === 'warn') return 'Refill the bucket up to the floor.';
-		if (r.kind === 'usd_band' && r.state === 'alert') return 'Move the excess over the cap to another bucket.';
+		if (r.kind === 'amount_band' && r.state === 'warn') return 'Refill the bucket up to the floor.';
+		if (r.kind === 'amount_band' && r.state === 'alert') return 'Move the excess over the cap to another bucket.';
 		return '';
 	}
 </script>
@@ -86,7 +89,7 @@
 
 	{#if d.drift.length === 0}
 		<div class="section">
-			<Status state="empty" message="The plan has no rules. Add caps, target ranges or USD bands under `rules` in plan.yaml." />
+			<Status state="empty" message="The plan has no rules. Add caps, target ranges or amount bands under `rules` in plan.yaml." />
 		</div>
 	{:else}
 		<ol class="rules">
@@ -102,7 +105,7 @@
 						<p class="muted small">{guidance(r)}</p>
 					{/if}
 					{#if !r.suspended}
-						<div class="scale-wrap"><RuleScale rule={r} /></div>
+						<div class="scale-wrap"><RuleScale rule={r} {lens} /></div>
 					{/if}
 				</li>
 			{/each}

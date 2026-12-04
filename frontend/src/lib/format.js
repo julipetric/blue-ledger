@@ -1,8 +1,9 @@
 /**
  * Number, date and label formatting shared by the views.
  *
- * Currency signs follow Argentine usage: `$` is pesos and `US$` is dollars. Ledger columns
- * whose currency is in the header use `amount()`, which writes negatives in parentheses.
+ * Money is written with the symbol of the lens it is valued in (`lensMeta.symbol` from
+ * /api/display). Ledger columns whose currency is in the header use `amount()`, which writes
+ * negatives in parentheses.
  */
 
 const MISSING = '—';
@@ -14,15 +15,26 @@ function grouped(v, digits) {
 	});
 }
 
-/** Dollar amount, e.g. "US$1,234"; negatives as "-US$1,234". */
-export function usd(v, prefix = 'US$', digits = 0) {
-	if (v == null) return MISSING;
-	return (v < 0 ? '-' : '') + prefix + grouped(v, digits);
+/** The lens entry for an id in a display payload, or undefined when it is not configured. */
+export function lensOf(display, id) {
+	return display?.lenses?.find((l) => l.id === id);
 }
 
-/** Peso amount, e.g. "$35,251,367". */
-export function ars(v, digits = 0) {
-	return usd(v, '$', digits);
+/** The planning lens entry: the lens the plan, goals and rules are measured in. */
+export function planningLens(display) {
+	return lensOf(display, display?.planning) ?? display?.lenses?.[0];
+}
+
+/** Amount with the lens symbol, e.g. "$1,234" or "€1,234"; negatives as "-$1,234". */
+export function money(v, lensMeta, digits = 0) {
+	if (v == null) return MISSING;
+	return (v < 0 ? '-' : '') + (lensMeta?.symbol ?? '') + grouped(v, digits);
+}
+
+/** Amount with an explicit sign, e.g. "+$3,973". */
+export function signedMoney(v, lensMeta, digits = 0) {
+	if (v == null) return MISSING;
+	return (v >= 0 ? '+' : '-') + (lensMeta?.symbol ?? '') + grouped(v, digits);
 }
 
 /** Bare amount for a column with its currency in the header; negatives in parentheses. */
@@ -30,12 +42,6 @@ export function amount(v, digits = 0) {
 	if (v == null) return MISSING;
 	const s = grouped(v, digits);
 	return v < 0 ? `(${s})` : s;
-}
-
-/** Dollar amount with an explicit sign, e.g. "+US$3,973". */
-export function signedUsd(v, digits = 0) {
-	if (v == null) return MISSING;
-	return (v >= 0 ? '+' : '-') + 'US$' + grouped(v, digits);
 }
 
 /** Percentage with a fixed number of decimals, e.g. "12.3%". */
@@ -108,10 +114,8 @@ export function bucketLabel(display, bucket, fallback) {
 /** Names for the engine's instrument types; display.types in buckets.yaml overrides them. */
 const TYPE_LABELS = {
 	equity: 'Equity',
-	sovereign: 'Sovereign bonds',
-	corporate: 'Corporate bonds',
-	fund_usd: 'Dollar funds',
-	fund_ars: 'Peso funds',
+	fixed_income: 'Fixed income',
+	money_market: 'Money market',
 	cash: 'Cash',
 	crypto: 'Crypto'
 };
@@ -121,12 +125,9 @@ export function typeLabel(display, type) {
 	return display?.types?.[type]?.label ?? TYPE_LABELS[type] ?? humanize(type);
 }
 
-/** Currency balances held as positions. */
-const CASH_LABELS = { ARS: 'Peso cash', USD: 'Dollar cash' };
-
-/** Label for a commodity: display.commodities when configured, then cash names, else the symbol. */
+/** Label for a commodity: display.commodities when configured, else the symbol. */
 export function commodityLabel(display, commodity) {
-	return display?.commodities?.[commodity]?.label ?? CASH_LABELS[commodity] ?? commodity;
+	return display?.commodities?.[commodity]?.label ?? commodity;
 }
 
 /** Notes from the plan as display strings; each entry is a string or {title, text}. */

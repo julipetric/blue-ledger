@@ -1,193 +1,192 @@
 {
  "summary": {
-  "invested_usd": 23001.64,
-  "current_usd": 26974.71,
-  "gain_usd": 3973.07,
-  "gain_pct": 17.27,
+  "lens": "USD",
+  "invested": 45468.31,
+  "current": 49398.62,
+  "gain": 3930.31,
+  "gain_pct": 8.64,
   "valuation_date": "2026-11-30"
  },
  "lens_totals": {
-  "ARS": 35251367.24,
-  "ARS_REAL": 3167899.37,
-  "USDMEP": 26974.71,
-  "USDCCL": 26540.7
+  "USD": 49398.62,
+  "EUR": 48687.78,
+  "USD_REAL": 43740.8
  },
  "allocation": {
-  "local_equity": {
-   "usd": 2281.102844287321,
-   "pct": 8.456448909219466,
-   "label": "Local equity"
-  },
   "cash": {
-   "usd": 2064.2766839604233,
-   "pct": 7.652636248348623,
+   "value": 994.081158947,
+   "pct": 2.012366209246241,
    "label": "Operating cash"
   },
-  "usd_ladder": {
-   "usd": 4187.552173105275,
-   "pct": 15.523991430390472,
-   "label": "USD ladder"
+  "european_equity": {
+   "value": 4283.904996,
+   "pct": 8.672114525038669,
+   "label": "European equity"
+  },
+  "dollar_reserve": {
+   "value": 14237.316704431276,
+   "pct": 28.82128364316185,
+   "label": "Dollar reserve"
   },
   "global_equity": {
-   "usd": 8492.868873533665,
-   "pct": 31.48455664837685,
+   "value": 15223.0,
+   "pct": 30.816649654446177,
    "label": "Global equity"
   },
-  "sovereign_credit": {
-   "usd": 7719.849945219243,
-   "pct": 28.618839703820218,
-   "label": "Sovereign credit"
+  "bonds": {
+   "value": 12945.724904,
+   "pct": 26.206652360862307,
+   "label": "Bonds and credit"
   },
-  "peso_cushion": {
-   "usd": 2229.0627286242416,
-   "pct": 8.26352705984437,
-   "label": "Peso cushion"
+  "euro_reserve": {
+   "value": 1714.5933414427338,
+   "pct": 3.470933607244757,
+   "label": "Euro reserve"
   },
   "_meta": {
-   "net_total_usd": 26974.713248730168,
-   "gross_total_usd": 26974.713248730168,
-   "leverage_usd": 0.0,
+   "lens": "USD",
+   "net_total": 49398.62110482101,
+   "gross_total": 49398.62110482101,
+   "leverage": 0.0,
    "valuation_date": "2026-11-30"
   }
  },
  "drift": [
   {
-   "rule": "local_equity_cap",
+   "rule": "europe_equity_cap",
    "kind": "max_pct",
-   "bucket": "local_equity",
-   "actual_pct": 8.456448909219466,
-   "threshold_pct": 6,
-   "drift_pct": 2.46,
+   "bucket": "european_equity",
+   "actual_pct": 8.672114525038669,
+   "threshold_pct": 8,
+   "drift_pct": 0.67,
    "state": "alert",
-   "label": "Local equity: 8.5% (cap 6%)"
+   "label": "European equity: 8.7% (cap 8%)"
   },
   {
-   "rule": "sovereign_range",
+   "rule": "bonds_range",
    "kind": "pct_range",
-   "bucket": "sovereign_credit",
-   "actual_pct": 28.618839703820218,
+   "bucket": "bonds",
+   "actual_pct": 26.206652360862307,
    "target_low": 15,
    "target_high": 20,
-   "drift_pct": 8.62,
+   "drift_pct": 6.21,
    "state": "soft",
-   "label": "Sovereign credit: 28.6% (target 15-20%)"
+   "label": "Bonds and credit: 26.2% (target 15-20%)"
   },
   {
-   "rule": "peso_cushion_band",
-   "kind": "usd_band",
-   "bucket": "peso_cushion",
-   "actual_usd": 2229.0627286242416,
-   "floor_usd": 1000,
-   "cap_usd": 2500,
+   "rule": "euro_reserve_band",
+   "kind": "amount_band",
+   "bucket": "euro_reserve",
+   "actual": 1714.5933414427338,
+   "floor": 1000,
+   "cap": 5000,
    "suspended": false,
    "state": "ok",
-   "label": "Peso cushion: US$2,229 (band US$1,000-US$2,500)"
+   "label": "Euro reserve: $1,715 (band $1,000-$5,000)"
   }
  ],
  "holdings": {
   "by_broker": {
    "Alpha": {
-    "usd": 11800.50566949994,
+    "value": 22361.137544180812,
     "accounts": [
-     "Assets:Broker:Alpha:ANDES",
-     "Assets:Broker:Alpha:Cash:ARS",
-     "Assets:Broker:Alpha:FUSD",
-     "Assets:Broker:Alpha:GLBX"
+     "Assets:Broker:Alpha:Cash:USD",
+     "Assets:Broker:Alpha:EURX",
+     "Assets:Broker:Alpha:MMUSD",
+     "Assets:Broker:Alpha:WRLD"
     ]
    },
    "Beta": {
-    "usd": 7998.6479976055525,
+    "value": 13860.437241,
     "accounts": [
+     "Assets:Broker:Beta:Cash:EUR",
      "Assets:Broker:Beta:Cash:USD",
-     "Assets:Broker:Beta:GLBX",
-     "Assets:Broker:Beta:HDB30",
-     "Assets:Broker:Beta:LEVAR",
-     "Assets:Broker:Beta:TXC27"
+     "Assets:Broker:Beta:EUCB",
+     "Assets:Broker:Beta:GOVB",
+     "Assets:Broker:Beta:LEVUSD",
+     "Assets:Broker:Beta:WRLD"
     ]
    },
    "Gamma": {
-    "usd": 7175.559581624677,
+    "value": 13177.046319640198,
     "accounts": [
-     "Assets:Broker:Gamma:Cash:ARS",
-     "Assets:Broker:Gamma:Cash:USD",
-     "Assets:Broker:Gamma:FUSD",
-     "Assets:Broker:Gamma:FixedTerm:ARS",
-     "Assets:Broker:Gamma:MMARS"
+     "Assets:Broker:Gamma:Cash:EUR",
+     "Assets:Broker:Gamma:FixedTerm:USD",
+     "Assets:Broker:Gamma:MMEUR",
+     "Assets:Broker:Gamma:MMUSD"
     ]
    }
   },
   "by_type": {
-   "equity": {
-    "usd": 10773.971717820987,
-    "accounts": [
-     "Assets:Broker:Alpha:ANDES",
-     "Assets:Broker:Alpha:GLBX",
-     "Assets:Broker:Beta:GLBX"
-    ]
-   },
    "cash": {
-    "usd": 2064.2766839604233,
+    "value": 994.0811589470001,
     "accounts": [
-     "Assets:Broker:Alpha:Cash:ARS",
+     "Assets:Broker:Alpha:Cash:USD",
+     "Assets:Broker:Beta:Cash:EUR",
      "Assets:Broker:Beta:Cash:USD",
-     "Assets:Broker:Gamma:Cash:ARS",
-     "Assets:Broker:Gamma:Cash:USD"
+     "Assets:Broker:Gamma:Cash:EUR"
     ]
    },
-   "fund_usd": {
-    "usd": 4187.552173105275,
+   "equity": {
+    "value": 19506.904996,
     "accounts": [
-     "Assets:Broker:Alpha:FUSD",
-     "Assets:Broker:Gamma:FUSD"
+     "Assets:Broker:Alpha:EURX",
+     "Assets:Broker:Alpha:WRLD",
+     "Assets:Broker:Beta:WRLD"
     ]
    },
-   "sovereign": {
-    "usd": 7719.849945219243,
+   "money_market": {
+    "value": 15951.91004587401,
     "accounts": [
-     "Assets:Broker:Beta:HDB30",
-     "Assets:Broker:Beta:LEVAR",
-     "Assets:Broker:Beta:TXC27"
+     "Assets:Broker:Alpha:MMUSD",
+     "Assets:Broker:Gamma:FixedTerm:USD",
+     "Assets:Broker:Gamma:MMEUR",
+     "Assets:Broker:Gamma:MMUSD"
     ]
    },
-   "fund_ars": {
-    "usd": 2229.0627286242416,
+   "fixed_income": {
+    "value": 12945.724903999999,
     "accounts": [
-     "Assets:Broker:Gamma:FixedTerm:ARS",
-     "Assets:Broker:Gamma:MMARS"
+     "Assets:Broker:Beta:EUCB",
+     "Assets:Broker:Beta:GOVB",
+     "Assets:Broker:Beta:LEVUSD"
     ]
    }
   }
  },
- "ladder": {
-  "core": {
-   "name": "Core safety",
-   "kind": "target",
-   "current_usd": 3105.89,
-   "target_usd": 3000.0,
-   "gap_usd": 0.0,
-   "pct_filled": 100.0,
-   "suspended": false,
-   "note": "Same-day liquidity in dollars. Funded first."
-  },
-  "reserve": {
-   "name": "Dollar reserve",
-   "kind": "target",
-   "current_usd": 1081.66,
-   "target_usd": 8000.0,
-   "gap_usd": 6918.34,
-   "pct_filled": 13.5,
-   "suspended": false,
-   "note": "Last line before selling investments."
-  },
-  "peso_buffer": {
-   "name": "Peso buffer",
-   "kind": "cap",
-   "current_usd": 2229.06,
-   "target_usd": 2500.0,
-   "gap_usd": 270.94,
-   "pct_filled": 89.2,
-   "suspended": false,
-   "note": "Operating pesos; refill only with spare pesos, never by selling dollars."
-  }
+ "goals": {
+  "lens": "USD",
+  "savings_per_month": 800.0,
+  "goals": [
+   {
+    "id": "emergency",
+    "name": "Emergency fund",
+    "amount": 6000.0,
+    "current": 7395.37,
+    "gap": 0.0,
+    "pct_filled": 100.0,
+    "done": true,
+    "eta_months": null,
+    "accounts": [
+     "Assets:Broker:Gamma:MMUSD"
+    ],
+    "note": "Same-day money. Funded first."
+   },
+   {
+    "id": "home",
+    "name": "Home deposit",
+    "amount": 25000.0,
+    "current": 6841.94,
+    "gap": 18158.06,
+    "pct_filled": 27.4,
+    "done": false,
+    "eta_months": 22.7,
+    "accounts": [
+     "Assets:Broker:Alpha:MMUSD",
+     "Assets:Broker:Gamma:FixedTerm:USD"
+    ],
+    "note": "Held in money markets and term deposits until it is spent."
+   }
+  ]
  }
 }

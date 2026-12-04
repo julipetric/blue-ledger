@@ -6,77 +6,78 @@
 	import { getAll } from '$lib/api.js';
 	import { token, seriesColors, mix, trailingWindow } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
-	import { usd, ars, amount, units, pct, compact, typeLabel, commodityLabel } from '$lib/format.js';
+	import { money, amount, units, pct, compact, typeLabel, commodityLabel, planningLens, lensOf } from '$lib/format.js';
 	import ChartBox from '$lib/components/ChartBox.svelte';
 	import Status from '$lib/components/Status.svelte';
 
 	let d = $state(null);
 	let error = $state(null);
-	let lens = $state('usdmep'); // composition: 'usdmep' | 'ars'
-	let historyMode = $state('usdmep'); // 'usdmep' | 'ars' | 'units'
+	let lens = $state(null); // composition: a lens id
+	let historyMode = $state(null); // a lens id, or 'units'
 
 	onMount(async () => {
 		try {
 			d = await getAll(['holdings', 'holdings/treemap', 'holdings/history', 'display']);
+			lens = planningLens(d.display).id;
+			historyMode = lens;
 		} catch (e) {
 			error = e.message;
 		}
 	});
 
-	const LENSES = [
-		{ id: 'usdmep', label: 'MEP dollars' },
-		{ id: 'ars', label: 'Pesos' }
-	];
-	const HISTORY_MODES = [...LENSES, { id: 'units', label: 'Units' }];
+	let lenses = $derived(d?.display.lenses ?? []);
+	let planning = $derived(d ? planningLens(d.display) : null);
+	let historyModes = $derived([...lenses, { id: 'units', label: 'Units' }]);
 
-	const money = (v, mode) => (mode === 'ars' ? ars(v) : usd(v));
-	const valueKey = (mode) => (mode === 'ars' ? 'value_ars' : 'value_usdmep');
+	const worth = (v, id) => money(v, lensOf(d.display, id));
 
-	// ─── Positions ledger ────────────────────────────────────────────────
+	// Positions ledger
 
 	let brokers = $derived(
 		(d?.['holdings/treemap'] ?? [])
 			.map((b) => ({
 				...b,
-				children: [...b.children].sort((x, y) => y.value_usdmep - x.value_usdmep)
+				children: [...b.children].sort((x, y) => y.values[planning.id] - x.values[planning.id])
 			}))
-			.sort((x, y) => y.value_usdmep - x.value_usdmep)
+			.sort((x, y) => y.values[planning.id] - x.values[planning.id])
 	);
-	let positionsUsd = $derived(brokers.reduce((s, b) => s + b.value_usdmep, 0));
-	let positionsArs = $derived(brokers.reduce((s, b) => s + b.value_ars, 0));
+	let positionsTotals = $derived(
+		Object.fromEntries(lenses.map((l) => [l.id, brokers.reduce((s, b) => s + (b.values[l.id] ?? 0), 0)]))
+	);
+	let positionsPlanning = $derived(positionsTotals[planning?.id] ?? 0);
 
 	let types = $derived(
 		Object.entries(d?.holdings.by_type ?? {})
-			.filter(([, t]) => t.usd !== 0)
-			.sort(([, a], [, b]) => b.usd - a.usd)
+			.filter(([, t]) => t.value !== 0)
+			.sort(([, a], [, b]) => b.value - a.value)
 	);
-	let typesTotal = $derived(types.reduce((s, [, t]) => s + t.usd, 0));
+	let typesTotal = $derived(types.reduce((s, [, t]) => s + t.value, 0));
 
 	// ─── Composition treemap ─────────────────────────────────────────────
 
 	let treemapOptions = $derived(d ? buildTreemap(brokers, lens, theme.current) : null);
 
 	function buildTreemap(groups, mode) {
-		const key = valueKey(mode);
+		const val = (n) => n.values[mode] ?? 0;
 		const palette = seriesColors();
 		const sheet = token('sheet');
 		const paper = token('paper');
 		// Positions are tinted from their broker toward the page, so labels use body ink.
 		const ink = token('ink');
-		const total = groups.reduce((s, b) => s + (b[key] ?? 0), 0);
+		const total = groups.reduce((s, b) => s + val(b), 0);
 		const data = groups
-			.filter((b) => b[key] > 0)
+			.filter((b) => val(b) > 0)
 			.map((b, i) => {
 				const base = palette[i % palette.length];
-				const kids = b.children.filter((c) => c[key] > 0);
+				const kids = b.children.filter((c) => val(c) > 0);
 				return {
 					name: b.name,
-					value: b[key],
+					value: val(b),
 					// ECharts paints a group's label strip with its border colour.
 					itemStyle: { color: base, borderColor: base },
 					children: kids.map((c, j) => ({
 						name: commodityLabel(d.display, c.commodity),
-						value: c[key],
+						value: val(c),
 						itemStyle: { color: mix(base, sheet, 0.45 + (0.35 * j) / Math.max(1, kids.length - 1)) },
 						position: c
 					}))
@@ -87,8 +88,8 @@
 				formatter: (info) => {
 					const share = pct((info.value / total) * 100);
 					const c = info.data.position;
-					if (!c) return `<strong>${info.name}</strong><br>${money(info.value, mode)}, ${share}`;
-					return `<strong>${info.name}</strong> (${c.commodity})<br>${money(info.value, mode)}, ${share}<br>${units(c.units)} units`;
+					if (!c) return `<strong>${info.name}</strong><br>${worth(info.value, mode)}, ${share}`;
+					return `<strong>${info.name}</strong> (${c.commodity})<br>${worth(info.value, mode)}, ${share}<br>${units(c.units)} units`;
 				}
 			},
 			series: [
@@ -133,17 +134,19 @@
 	function buildHistory(hist, mode) {
 		const stacked = mode !== 'units';
 		const palette = seriesColors();
-		const last = (c) => hist.series[c][mode].at(-1) ?? 0;
+		const column = (c) => (mode === 'units' ? hist.series[c].units : hist.series[c].values[mode]) ?? [];
+		const last = (c) => column(c).at(-1) ?? 0;
 		const comms = Object.keys(hist.series)
-			.filter((c) => hist.series[c][mode].some((v) => v != null && v > 0))
+			.filter((c) => column(c).some((v) => v != null && v > 0))
 			.sort((a, b) => (stacked ? last(b) - last(a) : a.localeCompare(b)));
 		const [startValue, endValue] = trailingWindow(hist.dates[0], hist.dates.at(-1), 2);
-		const fmt = mode === 'ars' ? (v) => '$' + compact(v) : mode === 'usdmep' ? (v) => 'US$' + compact(v) : compact;
+		const symbol = mode === 'units' ? '' : (lensOf(d.display, mode)?.symbol ?? '');
+		const fmt = (v) => symbol + compact(v);
 		return {
 			tooltip: {
 				trigger: 'axis',
 				order: 'valueDesc',
-				valueFormatter: (v) => (v == null ? '—' : mode === 'units' ? units(v) : money(v, mode))
+				valueFormatter: (v) => (v == null ? '—' : mode === 'units' ? units(v) : worth(v, mode))
 			},
 			legend: { type: 'scroll', top: 0, left: 0, itemWidth: 14 },
 			grid: { left: 8, right: 8, top: 40, bottom: 56, containLabel: true },
@@ -163,7 +166,7 @@
 					lineStyle: { width: stacked ? 0.5 : 1.5, color },
 					itemStyle: { color },
 					areaStyle: stacked ? { opacity: 0.8, color } : undefined,
-					data: hist.series[c][mode].map((v, k) => [hist.dates[k], v])
+					data: column(c).map((v, k) => [hist.dates[k], v])
 				};
 			})
 		};
@@ -191,7 +194,7 @@
 				<p>Each block is a broker; each tile a position, sized by value.</p>
 			</div>
 			<div class="segmented" role="group" aria-label="Composition currency">
-				{#each LENSES as l}
+				{#each lenses as l}
 					<button type="button" aria-pressed={lens === l.id} onclick={() => (lens = l.id)}>{l.label}</button>
 				{/each}
 			</div>
@@ -210,7 +213,7 @@
 				<p>Stacked value of every instrument, or units held. Drag the slider for the full history.</p>
 			</div>
 			<div class="segmented" role="group" aria-label="History measure">
-				{#each HISTORY_MODES as m}
+				{#each historyModes as m}
 					<button type="button" aria-pressed={historyMode === m.id} onclick={() => (historyMode = m.id)}>
 						{m.label}
 					</button>
@@ -227,15 +230,16 @@
 	{#if brokers.length > 0}
 		<section class="section" aria-labelledby="pos-h">
 			<h2 id="pos-h">Positions</h2>
-			<p>Every position by broker, valued in MEP dollars and in pesos.</p>
+			<p>Every position by broker, valued in each lens.</p>
 			<div class="table-scroll">
 				<table class="ledger positions">
 					<thead>
 						<tr>
 							<th>Instrument</th>
 							<th class="num">Units</th>
-							<th class="num">US$ (MEP)</th>
-							<th class="num ars">$ (pesos)</th>
+							{#each lenses as l, i (l.id)}
+								<th class="num" class:extra={i > 0}>{l.label}</th>
+							{/each}
 							<th class="num">Share</th>
 						</tr>
 					</thead>
@@ -243,9 +247,10 @@
 						<tbody>
 							<tr class="group">
 								<th scope="rowgroup" colspan="2">{b.name}</th>
-								<td class="num">{amount(b.value_usdmep)}</td>
-								<td class="num ars">{amount(b.value_ars)}</td>
-								<td class="num">{pct((b.value_usdmep / positionsUsd) * 100)}</td>
+								{#each lenses as l, i (l.id)}
+									<td class="num" class:extra={i > 0}>{amount(b.values[l.id])}</td>
+								{/each}
+								<td class="num">{pct((b.values[planning.id] / positionsPlanning) * 100)}</td>
 							</tr>
 							{#each b.children as c (c.account)}
 								<tr>
@@ -254,9 +259,10 @@
 										<span class="muted small">{c.commodity}</span>
 									</td>
 									<td class="num">{units(c.units)}</td>
-									<td class="num">{amount(c.value_usdmep)}</td>
-									<td class="num ars">{amount(c.value_ars)}</td>
-									<td class="num muted">{pct((c.value_usdmep / positionsUsd) * 100)}</td>
+									{#each lenses as l, i (l.id)}
+										<td class="num" class:extra={i > 0}>{amount(c.values[l.id])}</td>
+									{/each}
+									<td class="num muted">{pct((c.values[planning.id] / positionsPlanning) * 100)}</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -264,8 +270,9 @@
 					<tfoot>
 						<tr>
 							<td colspan="2">Total positions</td>
-							<td class="num">{amount(positionsUsd)}</td>
-							<td class="num ars">{amount(positionsArs)}</td>
+							{#each lenses as l, i (l.id)}
+								<td class="num" class:extra={i > 0}>{amount(positionsTotals[l.id])}</td>
+							{/each}
 							<td class="num">100.0%</td>
 						</tr>
 					</tfoot>
@@ -277,17 +284,17 @@
 	{#if types.length > 0}
 		<section class="section narrow" aria-labelledby="type-h">
 			<h2 id="type-h">By instrument type</h2>
-			<p>Every account, cash included, in MEP dollars.</p>
+			<p>Every account, cash included, in {planning.label}.</p>
 			<table class="ledger">
 				<thead>
-					<tr><th>Type</th><th class="num">US$</th><th class="num">Share</th></tr>
+					<tr><th>Type</th><th class="num">{planning.symbol}</th><th class="num">Share</th></tr>
 				</thead>
 				<tbody>
 					{#each types as [type, t] (type)}
 						<tr>
 							<td>{typeLabel(d.display, type)}</td>
-							<td class="num">{amount(t.usd)}</td>
-							<td class="num">{pct((t.usd / typesTotal) * 100)}</td>
+							<td class="num">{amount(t.value)}</td>
+							<td class="num">{pct((t.value / typesTotal) * 100)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -309,9 +316,9 @@
 		min-width: 30rem;
 	}
 
-	/* Narrow screens keep the dollar column; pesos stay in the composition chart's lens. */
+	/* Narrow screens keep the planning lens column; the others stay in the composition chart. */
 	@media (max-width: 40rem) {
-		.positions .ars {
+		.positions .extra {
 			display: none;
 		}
 	}

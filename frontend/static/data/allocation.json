@@ -1,38 +1,39 @@
 {
- "local_equity": {
-  "usd": 2281.102844287321,
-  "pct": 8.456448909219466,
-  "label": "Local equity"
- },
  "cash": {
-  "usd": 2064.2766839604233,
-  "pct": 7.652636248348623,
+  "value": 994.081158947,
+  "pct": 2.012366209246241,
   "label": "Operating cash"
  },
- "usd_ladder": {
-  "usd": 4187.552173105275,
-  "pct": 15.523991430390472,
-  "label": "USD ladder"
+ "european_equity": {
+  "value": 4283.904996,
+  "pct": 8.672114525038669,
+  "label": "European equity"
+ },
+ "dollar_reserve": {
+  "value": 14237.316704431276,
+  "pct": 28.82128364316185,
+  "label": "Dollar reserve"
  },
  "global_equity": {
-  "usd": 8492.868873533665,
-  "pct": 31.48455664837685,
+  "value": 15223.0,
+  "pct": 30.816649654446177,
   "label": "Global equity"
  },
- "sovereign_credit": {
-  "usd": 7719.849945219243,
-  "pct": 28.618839703820218,
-  "label": "Sovereign credit"
+ "bonds": {
+  "value": 12945.724904,
+  "pct": 26.206652360862307,
+  "label": "Bonds and credit"
  },
- "peso_cushion": {
-  "usd": 2229.0627286242416,
-  "pct": 8.26352705984437,
-  "label": "Peso cushion"
+ "euro_reserve": {
+  "value": 1714.5933414427338,
+  "pct": 3.470933607244757,
+  "label": "Euro reserve"
  },
  "_meta": {
-  "net_total_usd": 26974.713248730168,
-  "gross_total_usd": 26974.713248730168,
-  "leverage_usd": 0.0,
+  "lens": "USD",
+  "net_total": 49398.62110482101,
+  "gross_total": 49398.62110482101,
+  "leverage": 0.0,
   "valuation_date": "2026-11-30"
  }
 }

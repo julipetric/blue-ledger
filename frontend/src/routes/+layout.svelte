@@ -59,7 +59,7 @@
 </main>
 
 <footer>
-	<p>Plain-text books kept with beancount, valued through four currency lenses.</p>
+	<p>Plain-text books kept with beancount, valued in the currencies you choose.</p>
 </footer>
 
 <style>
