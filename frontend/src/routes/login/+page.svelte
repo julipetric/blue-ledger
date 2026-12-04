@@ -26,8 +26,10 @@
 
 	$effect(() => {
 		// An expired session still counts as signed in until a new one replaces it, so the form
-		// stays reachable from the "Sign in again" link.
-		if (vault.ready && isSignedIn() && !auth.expired && busy === null) goto('/');
+		// stays reachable from the "Sign in again" link. A failure after the sign-in service accepted the
+		// credentials (the account could not be read, say) keeps the form and its message on screen so
+		// the person can retry.
+		if (vault.ready && isSignedIn() && !auth.expired && busy === null && !signInError && !signUpError) goto('/');
 	});
 
 	let mismatch = $derived(confirm !== '' && newPassword !== confirm);

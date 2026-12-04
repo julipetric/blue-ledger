@@ -33,6 +33,7 @@ import {
 	keyAad,
 	newUserKey,
 	wrapUserKey,
+	unwrapUserKey,
 	encryptText,
 	encryptJson,
 	decryptText,
