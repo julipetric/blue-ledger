@@ -23,6 +23,12 @@ request sets it for its own computation with `config.valuation_as_of`, which is 
 the running thread: neither the process environment nor another request's valuation is
 affected.
 
+Errors. A failure inside the server (the stored book does not load, a view cannot be
+computed, the settings store is down after a write) is logged with its detail and answered
+with a fixed message: loader and library text can carry file contents or hosts. Only errors
+about the caller's own input (a draft's validation errors, an invalid settings document)
+are returned as written.
+
 Views. `GET /api/me/views` is cached in Redis under the book version and the hash of the
 settings document, so a write to the book (which bumps the version) or to the settings
 never serves a stale body.
@@ -31,12 +37,14 @@ never serves a stale body.
 from __future__ import annotations
 
 import copy
+import logging
 import uuid
 from datetime import date
 from functools import lru_cache
 from typing import Iterator, Literal
 
 import psycopg
+import redis
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -52,6 +60,9 @@ RATE_LIMIT = 60
 NOT_CONFIGURED = "accounts are not configured on this server"
 NO_BOOK = "this account has no book: create one with POST /api/me/book"
 MAX_PAGE = 200
+VIEWS_FAILED = "the views could not be computed"
+
+log = logging.getLogger(__name__)
 
 
 # --- guards and dependencies ---------------------------------------------------------------
@@ -157,6 +168,18 @@ def _rejected(error: settings.SettingsError) -> HTTPException:
     return HTTPException(status_code=422, detail=error.errors)
 
 
+def _forget_settings(user_id: uuid.UUID) -> None:
+    """Drop the user's settings document once their book has changed.
+
+    The database commit already happened, so a settings store that is down is logged and
+    the request still succeeds.
+    """
+    try:
+        kv.delete_settings(user_id)
+    except (redis.RedisError, OSError):
+        log.warning("could not delete the settings of user %s", user_id, exc_info=True)
+
+
 # --- account and book ----------------------------------------------------------------------
 
 
@@ -180,7 +203,7 @@ def create_book(body: NewBook, user: auth.User = Depends(auth.current_user),
         book = store.create_book(conn, user.id, seed=body.seed)
     except store.BookExists as exc:
         raise HTTPException(status_code=409, detail="this account already has a book") from exc
-    kv.delete_settings(user.id)
+    _forget_settings(user.id)
     return _summary(book)
 
 
@@ -190,7 +213,7 @@ def delete_book(user: auth.User = Depends(auth.current_user),
     book = store.get_book(conn, user.id)
     if book is not None:
         store.delete_book(conn, book)
-    kv.delete_settings(user.id)
+    _forget_settings(user.id)
     return Response(status_code=204)
 
 
@@ -214,8 +237,12 @@ def book_views(user: auth.User = Depends(auth.current_user), conn: psycopg.Conne
             computed = settings.compute_views(data, document)
     except settings.SettingsError as error:
         raise _rejected(error) from error
+    except store.StoredBookError as exc:
+        log.error("stored book of user %s did not load: %s", user.id, exc.detail)
+        raise HTTPException(status_code=500, detail=store.STORED_BOOK_MESSAGE) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        log.error("views of user %s could not be computed: %s", user.id, exc)
+        raise HTTPException(status_code=500, detail=VIEWS_FAILED) from exc
     body = jsonable_encoder(computed)
     kv.put_cached_views(user.id, book.version, doc_hash, body)
     return {"version": book.version, "views": body}
@@ -262,6 +289,11 @@ def _failure(status: int, errors: list[str]) -> JSONResponse:
     return JSONResponse(status_code=status, content={"ok": False, "errors": errors})
 
 
+def _stored_book_failure(user_id: uuid.UUID, exc: store.StoredBookError) -> JSONResponse:
+    log.error("stored book of user %s did not render: %s", user_id, exc.detail)
+    return _failure(500, [store.STORED_BOOK_MESSAGE])
+
+
 async def _draft_text(request: Request) -> tuple[str | None, JSONResponse | None]:
     """(text, None) for a body `{"text": str}` of at most MAX_BODY_BYTES, else (None, the response)."""
     try:
@@ -274,17 +306,22 @@ async def _draft_text(request: Request) -> tuple[str | None, JSONResponse | None
 
 
 @router.post("/transactions/preview")
-async def preview_transactions(request: Request, conn: psycopg.Connection = Depends(connection),
+async def preview_transactions(request: Request, user: auth.User = Depends(auth.current_user),
+                               conn: psycopg.Connection = Depends(connection),
                                book: store.Book = Depends(user_book)):
     text, failure = await _draft_text(request)
     if failure:
         return failure
-    errors = await run_in_threadpool(store.validate_draft, conn, book, text)
+    try:
+        errors = await run_in_threadpool(store.validate_draft, conn, book, text)
+    except store.StoredBookError as exc:
+        return _stored_book_failure(user.id, exc)
     return {"ok": not errors, "errors": errors}
 
 
 @router.post("/transactions", status_code=201)
-async def append_transactions(request: Request, conn: psycopg.Connection = Depends(connection),
+async def append_transactions(request: Request, user: auth.User = Depends(auth.current_user),
+                              conn: psycopg.Connection = Depends(connection),
                               book: store.Book = Depends(user_book)):
     text, failure = await _draft_text(request)
     if failure:
@@ -293,4 +330,6 @@ async def append_transactions(request: Request, conn: psycopg.Connection = Depen
         ids = await run_in_threadpool(store.append_draft, conn, book, text)
     except store.DraftRejected as rejected:
         return _failure(422, rejected.errors)
+    except store.StoredBookError as exc:
+        return _stored_book_failure(user.id, exc)
     return {"ok": True, "ids": ids, "version": book.version}

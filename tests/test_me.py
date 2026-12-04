@@ -85,6 +85,7 @@ def environment(monkeypatch):
     monkeypatch.setattr(kv, "_client", None)
     monkeypatch.setattr(kv, "_memory_settings", {})
     monkeypatch.setattr(auth, "_jwks_client", None)
+    monkeypatch.setattr(auth, "_unknown_kids", {})
 
 
 @pytest.fixture
@@ -181,6 +182,99 @@ def test_jwks_url_derives_from_the_supabase_url(monkeypatch):
 def test_asymmetric_token_without_a_supabase_url_is_401(ec_key):
     token = mint(key=ec_key, alg="ES256", headers={"kid": "k1"})
     assert probe_app().get("/who", headers=bearer(token)).status_code == 401
+
+
+def test_errors_never_echo_library_text(monkeypatch, ec_key):
+    secret = "internal-host.example:5432 token=abc"
+
+    class Leaky:
+        def get_signing_key_from_jwt(self, token):
+            raise jwt.PyJWKClientError(secret)
+
+    monkeypatch.setattr(auth, "_jwks_client", Leaky())
+    token = mint(key=ec_key, alg="ES256", headers={"kid": "k1"})
+    body = probe_app().get("/who", headers=bearer(token))
+    assert body.status_code == 401 and secret not in body.text
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    bad = probe_app().get("/who", headers=bearer(mint(key="another-secret-of-at-least-32-bytes!!")))
+    assert bad.status_code == 401 and bad.json()["detail"] == "invalid token"
+    garbage = probe_app().get("/who", headers=bearer("not.a.jwt"))
+    assert garbage.status_code == 401 and garbage.json()["detail"] == "invalid token"
+
+
+def test_errors_are_logged_with_their_detail(monkeypatch, caplog, ec_key):
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    with caplog.at_level("INFO", logger="backend.auth"):
+        probe_app().get("/who", headers=bearer(mint(key="another-secret-of-at-least-32-bytes!!")))
+    assert "Signature verification failed" in caplog.text
+
+
+def test_the_jwks_client_is_bounded_in_time_and_cache(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", SUPABASE_URL)
+    seen = {}
+    monkeypatch.setattr(auth.jwt, "PyJWKClient", lambda url, **kw: seen.update(kw) or FakeJWKS({}))
+    auth.jwks_client()
+    assert seen["timeout"] == 3
+    assert not seen.get("cache_keys") and 0 < seen["lifespan"] <= 600
+
+
+class CountingJWKS:
+    """A real `PyJWKClient` whose key-set download is replaced by a counter."""
+
+    def __init__(self, monkeypatch, ec_key, error=None):
+        self.fetches = 0
+        public = jwt.algorithms.ECAlgorithm.to_jwk(ec_key.public_key(), as_dict=True)
+        public.update(kid="k1", alg="ES256", use="sig")
+
+        def fetch(client):
+            self.fetches += 1
+            if error:
+                raise error
+            return {"keys": [public]}
+
+        monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", fetch)
+        monkeypatch.setenv("SUPABASE_URL", SUPABASE_URL)
+
+
+def test_an_unknown_kid_is_refused_without_another_fetch(monkeypatch, ec_key):
+    counter = CountingJWKS(monkeypatch, ec_key)
+    client = probe_app()
+    unknown = bearer(mint(key=ec_key, alg="ES256", headers={"kid": "nope"}))
+    assert client.get("/who", headers=unknown).status_code == 401
+    after_first = counter.fetches
+    assert after_first >= 1
+    for _ in range(5):
+        assert client.get("/who", headers=unknown).status_code == 401
+    assert counter.fetches == after_first
+    known = bearer(mint(key=ec_key, alg="ES256", headers={"kid": "k1"}))
+    assert client.get("/who", headers=known).status_code == 200
+    assert counter.fetches == after_first
+
+
+def test_the_unknown_kid_memory_expires_and_is_bounded(monkeypatch, ec_key):
+    CountingJWKS(monkeypatch, ec_key)
+    client = probe_app()
+    clock = [1000.0]
+    monkeypatch.setattr(auth, "_now", lambda: clock[0])
+    unknown = bearer(mint(key=ec_key, alg="ES256", headers={"kid": "nope"}))
+    client.get("/who", headers=unknown)
+    assert auth._unknown_kids["nope"] == 1000.0 + auth.UNKNOWN_KID_SECONDS
+    clock[0] += auth.UNKNOWN_KID_SECONDS + 1
+    client.get("/who", headers=unknown)
+    assert auth._unknown_kids["nope"] == clock[0] + auth.UNKNOWN_KID_SECONDS
+    for i in range(auth.MAX_UNKNOWN_KIDS + 50):
+        client.get("/who", headers=bearer(mint(key=ec_key, alg="ES256", headers={"kid": f"k{i}x"})))
+    assert len(auth._unknown_kids) <= auth.MAX_UNKNOWN_KIDS
+
+
+def test_an_unreachable_jwks_endpoint_is_503_and_not_remembered(monkeypatch, ec_key):
+    counter = CountingJWKS(monkeypatch, ec_key, error=jwt.PyJWKClientConnectionError("boom host.internal"))
+    client = probe_app()
+    token = bearer(mint(key=ec_key, alg="ES256", headers={"kid": "k1"}))
+    response = client.get("/who", headers=token)
+    assert response.status_code == 503 and "host.internal" not in response.text
+    client.get("/who", headers=token)
+    assert counter.fetches == 2
 
 
 # --- key-value layer -----------------------------------------------------------------------
@@ -585,3 +679,50 @@ def test_valuation_override_is_private_to_the_running_thread(monkeypatch):
     with config.valuation_as_of(date_(2022, 2, 2)):
         assert config.valuation_date() == "2022-02-02"
     assert config.valuation_date() == "2024-05-05"
+
+
+def test_a_corrupt_stored_book_answers_a_fixed_message_and_logs_the_detail(api, demo_user, db_url, caplog):
+    import psycopg
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        book_id = conn.execute("select id from books where user_id = %s", (demo_user[0],)).fetchone()[0]
+        conn.execute("insert into prices (book_id, date, commodity, amount, currency) values (%s, "
+                     "'2026-12-30', 'X', 1, %s)", (book_id, 'USD\ninclude "/proc/self/environ"'))
+    with caplog.at_level("ERROR", logger="backend.me"):
+        response = api.get("/api/me/views", headers=demo_user[1])
+    assert response.status_code == 500
+    assert response.json() == {"detail": "the stored book could not be loaded"}
+    assert "environ" not in response.text and "environ" in caplog.text
+
+
+def test_a_corrupt_stored_book_is_a_fixed_500_on_the_draft_routes_too(api, demo_user, db_url):
+    import psycopg
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        book_id = conn.execute("select id from books where user_id = %s", (demo_user[0],)).fetchone()[0]
+        conn.execute("insert into commodities (book_id, symbol, date) values (%s, %s, '2026-01-01')",
+                     (book_id, 'Q\ninclude "/proc/self/environ"'))
+    for path in ("/api/me/transactions/preview", "/api/me/transactions"):
+        response = api.post(path, json={"text": DRAFT}, headers=demo_user[1])
+        assert response.status_code == 500 and "environ" not in response.text, path
+        assert response.json()["errors"] == ["the stored book could not be loaded"]
+
+
+def test_draft_errors_about_the_users_own_input_stay_visible(api, demo_user):
+    body = api.post("/api/me/transactions/preview", json={"text": "2026-12-01 * \"x\"\n  Assets:Nowhere  1 USD\n"},
+                    headers=demo_user[1]).json()
+    assert body["ok"] is False and "Nowhere" in " ".join(body["errors"])
+
+
+def test_a_failing_settings_store_does_not_fail_book_creation_or_deletion(api, user, monkeypatch, caplog):
+    import redis
+
+    def broken(user_id):
+        raise redis.ConnectionError("redis is down")
+
+    monkeypatch.setattr(kv, "delete_settings", broken)
+    with caplog.at_level("WARNING", logger="backend.me"):
+        assert api.post("/api/me/book", json={"seed": "empty"}, headers=user[1]).status_code == 201
+        assert api.delete("/api/me/book", headers=user[1]).status_code == 204
+    assert "redis is down" in caplog.text or "settings" in caplog.text
+    assert api.get("/api/me", headers=user[1]).json()["book"] is None

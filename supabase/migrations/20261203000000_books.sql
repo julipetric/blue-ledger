@@ -1,6 +1,11 @@
 -- A book is one user's journal: its commodities, accounts, booked transactions and prices.
 -- Every child row carries book_id; row-level security admits a row only when its book
 -- belongs to auth.uid().
+--
+-- The tables are read-only for the API roles (`authenticated`, `anon`): every write goes
+-- through the backend's validation gate, which connects as the database owner. A write
+-- through PostgREST would skip that gate, so those roles hold no write privilege and the
+-- policies cover SELECT only.
 
 create table books (
   id uuid primary key default gen_random_uuid(),
@@ -87,40 +92,35 @@ alter table postings enable row level security;
 alter table prices enable row level security;
 
 create policy books_owner on books
-  for all to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
+  for select to authenticated
+  using (user_id = auth.uid());
 
 create policy commodities_owner on commodities
-  for all to authenticated
-  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()))
-  with check (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
+  for select to authenticated
+  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
 
 create policy accounts_owner on accounts
-  for all to authenticated
-  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()))
-  with check (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
+  for select to authenticated
+  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
 
 create policy transactions_owner on transactions
-  for all to authenticated
-  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()))
-  with check (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
+  for select to authenticated
+  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
 
 create policy postings_owner on postings
-  for all to authenticated
+  for select to authenticated
   using (exists (
-    select 1 from transactions t join books b on b.id = t.book_id
-    where t.id = transaction_id and b.user_id = auth.uid()))
-  with check (exists (
     select 1 from transactions t join books b on b.id = t.book_id
     where t.id = transaction_id and b.user_id = auth.uid()));
 
 create policy prices_owner on prices
-  for all to authenticated
-  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()))
-  with check (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
+  for select to authenticated
+  using (exists (select 1 from books b where b.id = book_id and b.user_id = auth.uid()));
 
-grant select, insert, update, delete on books, commodities, accounts, transactions, postings, prices
+-- Supabase's default privileges grant every API role full access to new objects in
+-- `public`; reset them to: anon nothing, authenticated read-only.
+revoke all on books, commodities, accounts, transactions, postings, prices, account_balances
+  from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+grant select on books, commodities, accounts, transactions, postings, prices, account_balances
   to authenticated;
-grant select on account_balances to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
