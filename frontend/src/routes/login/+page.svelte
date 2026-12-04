@@ -16,7 +16,9 @@
 	});
 
 	$effect(() => {
-		if (isSignedIn()) goto('/');
+		// An expired session still counts as signed in until a new one replaces it, so the form
+		// stays reachable from the "Sign in again" link.
+		if (isSignedIn() && !auth.expired) goto('/');
 	});
 
 	/**

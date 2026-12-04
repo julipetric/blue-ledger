@@ -29,9 +29,11 @@
 		}
 	}
 
-	// Focus or a click landing outside the menu closes the panel.
+	// Focus or a click landing outside the menu closes the panel. The event path is read, not
+	// `e.target`: a click on a button the panel replaces while handling it (the delete
+	// confirmation) reaches this listener with a target that is no longer in the document.
 	function leave(e) {
-		if (open && root && !root.contains(e.target)) close();
+		if (open && root && !e.composedPath().includes(root)) close();
 	}
 
 	async function out() {
@@ -115,6 +117,7 @@
 <style>
 	.menu {
 		position: relative;
+		min-width: 0;
 		margin-bottom: var(--space-3);
 	}
 
@@ -132,6 +135,7 @@
 		font-size: var(--step--1);
 		text-decoration: none;
 		cursor: pointer;
+		max-width: 100%;
 	}
 
 	.signin {
@@ -139,6 +143,7 @@
 	}
 
 	.who {
+		min-width: 0;
 		max-width: 14rem;
 		overflow: hidden;
 		text-overflow: ellipsis;

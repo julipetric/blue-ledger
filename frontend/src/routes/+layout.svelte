@@ -38,7 +38,7 @@
 
 	let ownBook = $derived(isSignedIn() && !!account.book);
 	let tabs = $derived(TABS.filter((t) => !t.ownBookOnly || ownBook));
-	let needsOnboarding = $derived(isSignedIn() && account.loaded && !account.book);
+	let needsOnboarding = $derived(isSignedIn() && !auth.expired && account.loaded && !account.book);
 	let recomputed = $derived(!ownBook && settingsState.custom && settingsState.status === 'applied');
 
 	const isCurrent = (href) =>
@@ -154,6 +154,7 @@
 		font-weight: 700;
 		letter-spacing: -0.02em;
 		text-decoration: none;
+		white-space: nowrap;
 	}
 
 	.wordmark svg {
@@ -207,6 +208,8 @@
 		display: flex;
 		align-items: flex-start;
 		gap: var(--space-2);
+		min-width: 0;
+		max-width: 100%;
 		margin-left: auto;
 	}
 
@@ -224,6 +227,7 @@
 		color: var(--ink-soft);
 		font: inherit;
 		font-size: var(--step--1);
+		white-space: nowrap;
 		cursor: pointer;
 	}
 
@@ -231,7 +235,9 @@
 		color: var(--ink);
 	}
 
-	@media (min-width: 52rem) {
+	/* The tabs share the row with the wordmark and the account controls only where all seven
+	   fit; below that width they sit on a row of their own, so none is cut off. */
+	@media (min-width: 90rem) {
 		.masthead-inner {
 			flex-wrap: nowrap;
 		}

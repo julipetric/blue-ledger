@@ -13,7 +13,9 @@
 
 	const PAGE = 50;
 
-	const today = () => new Date().toISOString().slice(0, 10);
+	// The calendar date where the person is: entries are dated by the day they are written, and
+	// the UTC date is already tomorrow in the evening west of Greenwich.
+	const today = () => new Date().toLocaleDateString('en-CA');
 
 	// Each template is a starting point to edit: names and amounts are examples.
 	const TEMPLATES = [
@@ -341,6 +343,7 @@
 
 	.txns {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 		margin: 0;
 		padding: 0;

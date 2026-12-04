@@ -67,9 +67,12 @@ export function initAuth() {
 			// The callback only records state; calling the client from inside it would deadlock.
 			client.auth.onAuthStateChange((_event, session) => {
 				const before = auth.session?.user?.id;
+				// A session that replaces an expired one may belong to the same user, but what
+				// was loaded while the token was refused is empty, so it is loaded again.
+				const recovered = !!session && auth.expired;
 				auth.session = session;
 				if (session) auth.expired = false;
-				if (before !== session?.user?.id) {
+				if (recovered || before !== session?.user?.id) {
 					resetAccount();
 					invalidateViews({ remount: true });
 				}
