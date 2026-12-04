@@ -1,4 +1,4 @@
-"""The signed-in API: token verification, per-user books, settings and the view cache.
+"""The signed-in API: token verification, the key-value layer and the vault routes.
 
 Authentication tests need no services. Database tests run against a real Postgres named by
 TEST_DATABASE_URL (each module run creates and drops its own database); Redis is
@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from backend import auth, kv
 from backend.main import app
-from scripts import config, settings, views
+from scripts import config
 
 SERVER_URL = os.environ.get("TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parent.parent
@@ -280,13 +280,13 @@ def test_an_unreachable_jwks_endpoint_is_503_and_not_remembered(monkeypatch, ec_
 # --- key-value layer -----------------------------------------------------------------------
 
 
-def test_settings_round_trip_in_redis(redis_server):
+def test_settings_round_trip_in_redis_as_an_opaque_string(redis_server):
     user = uuid.uuid4()
     assert kv.get_settings(user) is None
-    kv.put_settings(user, {"goals": []})
-    assert json.loads(redis_server.get(f"bl:settings:{user}")) == {"goals": []}
+    kv.put_settings(user, "v1.AAAA")
+    assert redis_server.get(f"bl:settings:{user}") == "v1.AAAA"
     assert redis_server.ttl(f"bl:settings:{user}") == -1
-    assert kv.get_settings(user) == {"goals": []}
+    assert kv.get_settings(user) == "v1.AAAA"
     kv.delete_settings(user)
     assert kv.get_settings(user) is None
 
@@ -319,8 +319,8 @@ def test_rate_limit_counts_per_minute(redis_server):
 
 def test_without_redis_settings_live_in_process_and_cache_and_limit_are_noops(caplog):
     user = uuid.uuid4()
-    kv.put_settings(user, {"x": 1})
-    assert kv.get_settings(user) == {"x": 1}
+    kv.put_settings(user, "v1.x")
+    assert kv.get_settings(user) == "v1.x"
     kv.put_cached_views(user, 1, "h", {"a": 1})
     assert kv.get_cached_views(user, 1, "h") is None
     assert all(kv.hit_rate_limit("u", limit=1) is False for _ in range(5))
@@ -334,8 +334,8 @@ def test_against_a_real_redis(monkeypatch):
     monkeypatch.setenv("REDIS_URL", os.environ["TEST_REDIS_URL"])
     user = uuid.uuid4()
     try:
-        kv.put_settings(user, {"goals": []})
-        assert kv.get_settings(user) == {"goals": []}
+        kv.put_settings(user, "v1.AAAA")
+        assert kv.get_settings(user) == "v1.AAAA"
         kv.put_cached_views(user, 1, "h", {"a": 1})
         assert kv.get_cached_views(user, 1, "h") == {"a": 1}
         assert kv.hit_rate_limit(f"it-{user}", limit=1) is False
@@ -352,11 +352,15 @@ def client():
     return TestClient(app)
 
 
+ME_ROUTES = [("get", "/api/me"), ("put", "/api/me/vault"), ("delete", "/api/me/vault"),
+             ("get", "/api/me/book"), ("put", "/api/me/book"), ("delete", "/api/me/book"),
+             ("get", "/api/me/settings"), ("put", "/api/me/settings")]
+REMOVED_ROUTES = [("post", "/api/me/book"), ("get", "/api/me/views"), ("get", "/api/me/transactions"),
+                  ("post", "/api/me/transactions/preview"), ("post", "/api/me/transactions")]
+
+
 def test_me_routes_require_a_token(client):
-    for method, path in [("get", "/api/me"), ("post", "/api/me/book"), ("delete", "/api/me/book"),
-                         ("get", "/api/me/views"), ("get", "/api/me/settings"),
-                         ("put", "/api/me/settings"), ("get", "/api/me/transactions"),
-                         ("post", "/api/me/transactions/preview"), ("post", "/api/me/transactions")]:
+    for method, path in ME_ROUTES:
         assert getattr(client, method)(path).status_code == 401, (method, path)
     assert client.get("/api/me", headers=bearer("garbage")).status_code == 401
 
@@ -364,332 +368,20 @@ def test_me_routes_require_a_token(client):
 def test_me_routes_answer_503_without_a_database(client, monkeypatch):
     monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
     headers = bearer(mint())
-    for method, path in [("get", "/api/me"), ("post", "/api/me/book"), ("delete", "/api/me/book"),
-                         ("get", "/api/me/views"), ("get", "/api/me/settings"),
-                         ("put", "/api/me/settings"), ("get", "/api/me/transactions"),
-                         ("post", "/api/me/transactions/preview"), ("post", "/api/me/transactions")]:
+    for method, path in ME_ROUTES:
         response = getattr(client, method)(path, headers=headers)
         assert response.status_code == 503, (method, path)
         assert response.json() == {"detail": "accounts are not configured on this server"}
 
 
+def test_the_plain_book_routes_no_longer_exist(client, monkeypatch):
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    for method, path in REMOVED_ROUTES:
+        assert getattr(client, method)(path, headers=bearer(mint())).status_code in (404, 405), (method, path)
+
+
 def test_demo_routes_keep_working_without_an_account(client):
     assert client.get("/api/goals").status_code == 200
-
-
-# --- with a database -----------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def db_url():
-    if not SERVER_URL:
-        pytest.skip("TEST_DATABASE_URL is not set")
-    import psycopg
-    from psycopg.conninfo import make_conninfo
-
-    name = f"bl_test_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(SERVER_URL, autocommit=True) as admin:
-        admin.execute(f'create database "{name}"')
-    url = make_conninfo(SERVER_URL, dbname=name)
-    with psycopg.connect(url, autocommit=True) as conn:
-        for path in (SHIM, *MIGRATIONS):
-            conn.execute(path.read_text(encoding="utf-8"))
-    yield url
-    with psycopg.connect(SERVER_URL, autocommit=True) as admin:
-        admin.execute(f'drop database "{name}" with (force)')
-
-
-@pytest.fixture
-def api(db_url, monkeypatch, redis_server):
-    monkeypatch.setenv("DATABASE_URL", db_url)
-    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
-    return TestClient(app)
-
-
-def new_user(db_url):
-    """A fresh signed-in user: (id, headers). The row in auth.users exists, as Supabase creates it."""
-    import psycopg
-
-    user_id = uuid.uuid4()
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        conn.execute("insert into auth.users (id, email) values (%s, %s)", (user_id, f"{user_id}@example.test"))
-    return user_id, bearer(mint(user_id, email=f"{user_id}@example.test"))
-
-
-@pytest.fixture
-def user(db_url):
-    return new_user(db_url)
-
-
-@pytest.fixture
-def other_user(db_url):
-    return new_user(db_url)
-
-
-@pytest.fixture
-def demo_user(api, user):
-    assert api.post("/api/me/book", json={"seed": "demo"}, headers=user[1]).status_code == 201
-    return user
-
-
-def test_me_without_a_book(api, user):
-    body = api.get("/api/me", headers=user[1]).json()
-    assert body == {"user": {"id": str(user[0]), "email": f"{user[0]}@example.test", "anonymous": False},
-                    "book": None}
-
-
-def test_create_book_then_conflict(api, user):
-    created = api.post("/api/me/book", json={"seed": "demo"}, headers=user[1])
-    assert created.status_code == 201
-    book = created.json()
-    assert set(book) == {"id", "title", "version"} and book["version"] == 1
-    assert api.get("/api/me", headers=user[1]).json()["book"] == book
-    assert api.post("/api/me/book", json={"seed": "empty"}, headers=user[1]).status_code == 409
-
-
-@pytest.mark.parametrize("body", [{}, {"seed": "other"}, {"seed": 1}])
-def test_create_book_rejects_unknown_seeds(api, user, body):
-    assert api.post("/api/me/book", json=body, headers=user[1]).status_code == 422
-
-
-def test_routes_that_need_a_book_say_so(api, user):
-    for method, path in [("get", "/api/me/views"), ("get", "/api/me/settings"),
-                         ("get", "/api/me/transactions")]:
-        response = getattr(api, method)(path, headers=user[1])
-        assert response.status_code == 404, path
-    assert api.delete("/api/me/book", headers=user[1]).status_code == 204
-
-
-def demo_views_from_files():
-    return settings.compute_views(views.load(), settings.current_document(*_demo_plan()))
-
-
-def _demo_plan():
-    data = views.load()
-    return data.plan, data.buckets, data.cfg
-
-
-def test_views_equal_the_demo_computed_from_files(api, demo_user, monkeypatch):
-    expected = demo_views_from_files()
-    # a user's valuation date comes from their book, never from the process environment
-    monkeypatch.setenv("VALUATION_DATE", "2020-01-01")
-    body = api.get("/api/me/views", headers=demo_user[1]).json()
-    assert body["version"] == 1
-    assert "history" not in body["views"]
-    for name in ("goals", "allocation", "snapshot"):
-        assert body["views"][name] == json.loads(json.dumps(expected[name])), name
-    assert body["views"]["snapshot"]["summary"]["valuation_date"] == config.DEMO_END
-
-
-def test_views_are_cached_by_version_and_settings(api, demo_user, redis_server):
-    first = api.get("/api/me/views", headers=demo_user[1])
-    keys = redis_server.keys(f"bl:views:{demo_user[0]}:*")
-    assert len(keys) == 1 and keys[0].split(":")[3] == "1"
-    redis_server.set(keys[0], json.dumps({"marker": True}))
-    assert api.get("/api/me/views", headers=demo_user[1]).json()["views"] == {"marker": True}
-    assert first.status_code == 200
-
-
-def test_cached_views_belong_to_one_engine_version(api, demo_user, redis_server, monkeypatch):
-    # A deployment can change how views are computed; bodies cached by another
-    # engine version are never served.
-    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "engine-a")
-    api.get("/api/me/views", headers=demo_user[1])
-    [key] = redis_server.keys(f"bl:views:{demo_user[0]}:*")
-    redis_server.set(key, json.dumps({"marker": True}))
-    assert api.get("/api/me/views", headers=demo_user[1]).json()["views"] == {"marker": True}
-    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "engine-b")
-    assert api.get("/api/me/views", headers=demo_user[1]).json()["views"] != {"marker": True}
-
-
-def test_put_settings_changes_goals_and_views(api, demo_user, redis_server):
-    current = api.get("/api/me/settings", headers=demo_user[1]).json()
-    assert set(current) == {"settings", "choices"}
-    assert "Assets:Broker:Alpha:WRLD" in current["choices"]["accounts"]
-    before = api.get("/api/me/views", headers=demo_user[1]).json()["views"]["goals"]
-    keys_before = set(redis_server.keys(f"bl:views:{demo_user[0]}:*"))
-
-    document = current["settings"]
-    document["goals"][0]["amount"] = 9999
-    saved = api.put("/api/me/settings", json=document, headers=demo_user[1])
-    assert saved.status_code == 200
-    assert saved.json()["settings"]["goals"][0]["amount"] == 9999
-    assert api.get("/api/me/settings", headers=demo_user[1]).json()["settings"] == saved.json()["settings"]
-
-    after = api.get("/api/me/views", headers=demo_user[1]).json()["views"]["goals"]
-    assert after != before
-    assert json.dumps(after).count("9999") >= 1
-    keys_after = set(redis_server.keys(f"bl:views:{demo_user[0]}:*"))
-    assert keys_after > keys_before and len(keys_after) == 2
-
-
-def test_invalid_settings_are_422_naming_the_offender(api, demo_user):
-    document = api.get("/api/me/settings", headers=demo_user[1]).json()["settings"]
-    document["goals"][0]["accounts"] = ["Assets:Broker:Nowhere:XYZ"]
-    response = api.put("/api/me/settings", json=document, headers=demo_user[1])
-    assert response.status_code == 422
-    detail = response.json()["detail"]
-    assert isinstance(detail, list) and any("Assets:Broker:Nowhere:XYZ" in m for m in detail)
-    stored = api.get("/api/me/settings", headers=demo_user[1]).json()["settings"]
-    assert stored["goals"][0]["accounts"] != ["Assets:Broker:Nowhere:XYZ"]
-
-
-def test_settings_body_limits(api, demo_user):
-    too_big = {"goals": [], "note": "x" * (64 * 1024 + 1)}
-    assert api.put("/api/me/settings", json=too_big, headers=demo_user[1]).status_code == 413
-    response = api.put("/api/me/settings", content=b"{not json", headers=demo_user[1])
-    assert response.status_code == 422
-
-
-def test_empty_book_has_an_empty_plan_and_computes_views(api, user):
-    api.post("/api/me/book", json={"seed": "empty"}, headers=user[1])
-    current = api.get("/api/me/settings", headers=user[1]).json()
-    assert current["settings"]["goals"] == [] and current["settings"]["rules"] == []
-    assert current["settings"]["targets"] == {} and current["settings"]["buckets"] == {}
-    assert current["settings"]["lenses"]
-    response = api.get("/api/me/views", headers=user[1])
-    assert response.status_code == 200, response.text
-    assert response.json()["views"]["goals"]["goals"] == []
-
-
-def test_an_empty_book_has_an_empty_benchmark(api, user):
-    api.post("/api/me/book", json={"seed": "empty"}, headers=user[1])
-    assert api.get("/api/me/views", headers=user[1]).json()["views"]["benchmark"] == []
-
-
-CONTRIBUTION = """
-2026-12-01 * "Contribution" ^contribution
-  Equity:Funding:Alpha  10.00 USD
-  Income:Contributions
-"""
-
-
-def test_a_stored_book_has_its_own_benchmark_not_the_demos(api, demo_user):
-    headers = demo_user[1]
-    demo_last = views.route("benchmark")[-1]
-    assert api.post("/api/me/transactions", json={"text": DRAFT + CONTRIBUTION}, headers=headers).status_code == 201
-    body = api.get("/api/me/views", headers=headers).json()["views"]
-    series = body["benchmark"]
-    assert series and series[-1]["date"] == "2026-12-01"
-    assert series[-1]["portfolio"] == body["snapshot"]["summary"]["current"]
-    assert series[-1]["portfolio"] != demo_last["portfolio"]
-    assert series[0]["date"] < series[-1]["date"]
-
-
-DRAFT = """
-2026-12-01 * "Buy WRLD"
-  Assets:Broker:Alpha:WRLD  1 WRLD {10.00 USD}
-  Equity:Funding:Alpha
-
-2026-12-01 price WRLD 120.00 USD
-"""
-
-
-def test_preview_and_append_a_valid_draft(api, demo_user, redis_server):
-    headers = demo_user[1]
-    before = api.get("/api/me/views", headers=headers).json()
-    assert api.post("/api/me/transactions/preview", json={"text": DRAFT}, headers=headers).json() == {
-        "ok": True, "errors": []}
-    assert api.get("/api/me", headers=headers).json()["book"]["version"] == 1
-
-    response = api.post("/api/me/transactions", json={"text": DRAFT}, headers=headers)
-    assert response.status_code == 201
-    body = response.json()
-    assert body["ok"] is True and len(body["ids"]) == 1 and body["version"] == 2
-    assert api.get("/api/me", headers=headers).json()["book"]["version"] == 2
-
-    after = api.get("/api/me/views", headers=headers).json()
-    assert after["version"] == 2 and after["views"] != before["views"]
-    assert after["views"]["snapshot"]["summary"]["valuation_date"] == "2026-12-01"
-    assert {k.split(":")[3] for k in redis_server.keys(f"bl:views:{demo_user[0]}:*")} == {"1", "2"}
-
-
-@pytest.mark.parametrize("path", ["/api/me/transactions/preview", "/api/me/transactions"])
-def test_invalid_draft_is_reported_and_inserts_nothing(api, demo_user, path):
-    headers = demo_user[1]
-    draft = '2026-12-01 * "x"\n  Assets:Nowhere  10 USD\n  Equity:Funding:Alpha\n'
-    response = api.post(path, json={"text": draft}, headers=headers)
-    if path.endswith("preview"):
-        assert response.status_code == 200
-    else:
-        assert response.status_code == 422
-    body = response.json()
-    assert body["ok"] is False and any("Nowhere" in e for e in body["errors"])
-    assert api.get("/api/me", headers=headers).json()["book"]["version"] == 1
-    items = api.get("/api/me/transactions", headers=headers).json()["items"]
-    assert all(i["narration"] != "x" for i in items)
-
-
-def test_draft_limits_and_shape(api, demo_user):
-    headers = demo_user[1]
-    big = {"text": "; " + "x" * (64 * 1024)}
-    assert api.post("/api/me/transactions", json=big, headers=headers).status_code == 413
-    assert api.post("/api/me/transactions/preview", json=big, headers=headers).status_code == 413
-    for body in ({}, {"text": 3}, []):
-        response = api.post("/api/me/transactions", json=body, headers=headers)
-        assert response.status_code == 422 and response.json()["ok"] is False
-    assert api.post("/api/me/transactions", content=b"{", headers=headers).status_code == 422
-
-
-def test_transactions_page_newest_first(api, demo_user):
-    headers = demo_user[1]
-    first = api.get("/api/me/transactions", params={"limit": 5}, headers=headers).json()
-    assert len(first["items"]) == 5 and first["next"] == first["items"][-1]["id"]
-    ids = [i["id"] for i in first["items"]]
-    assert ids == sorted(ids, reverse=True)
-    assert set(first["items"][0]) == {"id", "date", "flag", "payee", "narration", "tags", "postings"}
-    second = api.get("/api/me/transactions", params={"limit": 5, "before": first["next"]}, headers=headers).json()
-    assert max(i["id"] for i in second["items"]) < min(ids)
-    filtered = api.get("/api/me/transactions", params={"account": "Assets:Broker:Alpha:WRLD", "limit": 200},
-                       headers=headers).json()
-    assert filtered["items"] and all(
-        any(p["account"].startswith("Assets:Broker:Alpha:WRLD") for p in i["postings"])
-        for i in filtered["items"])
-    assert api.get("/api/me/transactions", params={"limit": 0}, headers=headers).status_code == 422
-
-
-def test_a_user_cannot_see_another_users_book(api, demo_user, other_user):
-    a_headers, b_headers = demo_user[1], other_user[1]
-    assert api.get("/api/me", headers=b_headers).json()["book"] is None
-    assert api.get("/api/me/views", headers=b_headers).status_code == 404
-    assert api.get("/api/me/transactions", headers=b_headers).status_code == 404
-    api.post("/api/me/book", json={"seed": "empty"}, headers=b_headers)
-    assert api.get("/api/me/transactions", headers=b_headers).json() == {"items": [], "next": None}
-    a_items = api.get("/api/me/transactions", params={"limit": 200}, headers=a_headers).json()["items"]
-    assert a_items
-    api.post("/api/me/transactions", json={"text": DRAFT}, headers=a_headers)
-    assert api.get("/api/me/transactions", headers=b_headers).json()["items"] == []
-    api.put("/api/me/settings", headers=a_headers, json={
-        **api.get("/api/me/settings", headers=a_headers).json()["settings"], "savings_per_month": 1234})
-    assert api.get("/api/me/settings", headers=b_headers).json()["settings"]["savings_per_month"] == 0
-
-
-def test_delete_removes_the_book_and_its_settings(api, demo_user, redis_server):
-    headers = demo_user[1]
-    document = api.get("/api/me/settings", headers=headers).json()["settings"]
-    api.put("/api/me/settings", json=document, headers=headers)
-    assert kv.get_settings(demo_user[0]) is not None
-    assert api.delete("/api/me/book", headers=headers).status_code == 204
-    assert kv.get_settings(demo_user[0]) is None
-    assert api.get("/api/me", headers=headers).json()["book"] is None
-    assert api.post("/api/me/book", json={"seed": "empty"}, headers=headers).status_code == 201
-
-
-def test_rate_limit_is_per_user(api, user, monkeypatch):
-    from backend import me
-
-    monkeypatch.setattr(me, "RATE_LIMIT", 5)
-    other = bearer(mint())
-    statuses = [api.get("/api/me", headers=user[1]).status_code for _ in range(7)]
-    assert statuses == [200] * 5 + [429] * 2
-    assert api.get("/api/me", headers=other).status_code == 200
-
-
-def test_database_outage_is_503(monkeypatch, redis_server):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:1/none?connect_timeout=2")
-    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
-    response = TestClient(app).get("/api/me", headers=bearer(mint()))
-    assert response.status_code == 503
 
 
 def test_valuation_override_is_private_to_the_running_thread(monkeypatch):
@@ -717,48 +409,354 @@ def test_valuation_override_is_private_to_the_running_thread(monkeypatch):
     assert config.valuation_date() == "2024-05-05"
 
 
-def test_a_corrupt_stored_book_answers_a_fixed_message_and_logs_the_detail(api, demo_user, db_url, caplog):
+# --- the vault routes ----------------------------------------------------------------------
+
+KDF = {"alg": "argon2id", "m": 65536, "t": 3, "p": 1, "v": 19}
+WRAPPED = "v1.AAAA_-bb"
+BOOK = "v1." + "Q" * 80
+
+
+@pytest.fixture
+def api(vault_db_url, monkeypatch, redis_server):
+    monkeypatch.setenv("DATABASE_URL", vault_db_url)
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    return TestClient(app)
+
+
+def new_user(db_url):
+    """A fresh signed-in user: (id, headers). The row in auth.users exists, as Supabase creates it."""
     import psycopg
 
+    user_id = uuid.uuid4()
     with psycopg.connect(db_url, autocommit=True) as conn:
-        book_id = conn.execute("select id from books where user_id = %s", (demo_user[0],)).fetchone()[0]
-        conn.execute("insert into prices (book_id, date, commodity, amount, currency) values (%s, "
-                     "'2026-12-30', 'X', 1, %s)", (book_id, 'USD\ninclude "/proc/self/environ"'))
-    with caplog.at_level("ERROR", logger="backend.me"):
-        response = api.get("/api/me/views", headers=demo_user[1])
-    assert response.status_code == 500
-    assert response.json() == {"detail": "the stored book could not be loaded"}
-    assert "environ" not in response.text and "environ" in caplog.text
+        conn.execute("insert into auth.users (id, email) values (%s, %s)", (user_id, f"{user_id}@example.test"))
+    return user_id, bearer(mint(user_id, email=f"{user_id}@example.test"))
 
 
-def test_a_corrupt_stored_book_is_a_fixed_500_on_the_draft_routes_too(api, demo_user, db_url):
-    import psycopg
-
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        book_id = conn.execute("select id from books where user_id = %s", (demo_user[0],)).fetchone()[0]
-        conn.execute("insert into commodities (book_id, symbol, date) values (%s, %s, '2026-01-01')",
-                     (book_id, 'Q\ninclude "/proc/self/environ"'))
-    for path in ("/api/me/transactions/preview", "/api/me/transactions"):
-        response = api.post(path, json={"text": DRAFT}, headers=demo_user[1])
-        assert response.status_code == 500 and "environ" not in response.text, path
-        assert response.json()["errors"] == ["the stored book could not be loaded"]
+@pytest.fixture
+def user(vault_db_url):
+    return new_user(vault_db_url)
 
 
-def test_draft_errors_about_the_users_own_input_stay_visible(api, demo_user):
-    body = api.post("/api/me/transactions/preview", json={"text": "2026-12-01 * \"x\"\n  Assets:Nowhere  1 USD\n"},
-                    headers=demo_user[1]).json()
-    assert body["ok"] is False and "Nowhere" in " ".join(body["errors"])
+@pytest.fixture
+def other_user(vault_db_url):
+    return new_user(vault_db_url)
 
 
-def test_a_failing_settings_store_does_not_fail_book_creation_or_deletion(api, user, monkeypatch, caplog):
+@pytest.fixture
+def with_vault(api, user):
+    response = api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
+    assert response.status_code == 201
+    return user
+
+
+def test_me_without_a_vault(api, user):
+    response = api.get("/api/me", headers=user[1])
+    assert response.status_code == 200
+    assert response.json() == {"user": {"id": str(user[0]), "email": f"{user[0]}@example.test"}, "vault": None}
+
+
+def test_put_vault_creates_then_re_wraps(api, user):
+    created = api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=user[1])
+    assert created.status_code == 201
+    assert created.json() == {"kdf": KDF, "wrapped_key": WRAPPED, "book_version": 0, "book_bytes": 0}
+    assert api.get("/api/me", headers=user[1]).json()["vault"] == created.json()
+    new_kdf = {**KDF, "t": 4}
+    rewrapped = api.put("/api/me/vault", json={"kdf": new_kdf, "wrapped_key": "v1.NEW"}, headers=user[1])
+    assert rewrapped.status_code == 200
+    assert rewrapped.json() == {"kdf": new_kdf, "wrapped_key": "v1.NEW", "book_version": 0, "book_bytes": 0}
+
+
+def test_re_wrapping_keeps_the_book(api, with_vault):
+    assert api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=with_vault[1]).status_code == 200
+    api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1.NEW"}, headers=with_vault[1])
+    assert api.get("/api/me/book", headers=with_vault[1]).json() == {"version": 1, "ciphertext": BOOK}
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"kdf": KDF}, {"wrapped_key": WRAPPED}, {"kdf": KDF, "wrapped_key": WRAPPED, "extra": 1},
+    {"kdf": {**KDF, "x": 1}, "wrapped_key": WRAPPED}, {"kdf": {**KDF, "m": "big"}, "wrapped_key": WRAPPED},
+    {"kdf": "argon2id", "wrapped_key": WRAPPED}, {"kdf": KDF, "wrapped_key": "plain text"},
+    {"kdf": KDF, "wrapped_key": 5}, {"kdf": KDF, "wrapped_key": "v1.ab+cd"},
+])
+def test_put_vault_validates_its_fields(api, user, body):
+    response = api.put("/api/me/vault", json=body, headers=user[1])
+    assert response.status_code == 422
+    assert set(response.json()) == {"detail"} and isinstance(response.json()["detail"], str)
+    assert api.get("/api/me", headers=user[1]).json()["vault"] is None
+
+
+def test_put_vault_caps_the_wrapped_key_and_the_body(api, user):
+    assert api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1." + "A" * 1100},
+                   headers=user[1]).status_code == 413
+    assert api.put("/api/me/vault", content=b"{" + b" " * 5000 + b"}", headers=user[1]).status_code == 413
+
+
+@pytest.mark.parametrize("content", [b"", b"not json", b"[1]", b"5", b'"v1.a"', b"null"])
+def test_bodies_must_be_json_objects(api, user, content):
+    for path in ("/api/me/vault", "/api/me/book", "/api/me/settings"):
+        assert api.put(path, content=content, headers=user[1]).status_code == 422
+
+
+def test_put_vault_for_an_account_that_no_longer_exists_is_404(api):
+    gone = bearer(mint(uuid.uuid4()))
+    response = api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": WRAPPED}, headers=gone)
+    assert response.status_code == 404
+
+
+def test_book_lifecycle(api, with_vault):
+    headers = with_vault[1]
+    assert api.get("/api/me/book", headers=headers).status_code == 404
+    first = api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
+    assert (first.status_code, first.json()) == (200, {"version": 1})
+    assert api.get("/api/me/book", headers=headers).json() == {"version": 1, "ciphertext": BOOK}
+    assert api.get("/api/me", headers=headers).json()["vault"]["book_bytes"] == len(BOOK)
+    second = api.put("/api/me/book", json={"ciphertext": BOOK + "B", "base_version": 1}, headers=headers)
+    assert second.json() == {"version": 2}
+    assert api.delete("/api/me/book", headers=headers).status_code == 204
+    assert api.get("/api/me/book", headers=headers).status_code == 404
+    vault_after = api.get("/api/me", headers=headers).json()["vault"]
+    assert (vault_after["book_version"], vault_after["book_bytes"]) == (3, 0)
+    assert api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 3}, headers=headers).json() == {"version": 4}
+
+
+def test_put_book_with_a_stale_base_is_409_and_changes_nothing(api, with_vault):
+    headers = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
+    for base in (0, 2, 99):
+        response = api.put("/api/me/book", json={"ciphertext": BOOK + "X", "base_version": base}, headers=headers)
+        assert response.status_code == 409 and set(response.json()) == {"detail"}
+    assert api.get("/api/me/book", headers=headers).json() == {"version": 1, "ciphertext": BOOK}
+
+
+def test_put_book_without_a_vault_is_404(api, user):
+    response = api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=user[1])
+    assert response.status_code == 404
+
+
+def test_get_book_without_a_vault_is_404(api, user):
+    assert api.get("/api/me/book", headers=user[1]).status_code == 404
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"ciphertext": BOOK}, {"base_version": 0}, {"ciphertext": BOOK, "base_version": 0, "x": 1},
+    {"ciphertext": "plain", "base_version": 0}, {"ciphertext": "v1.", "base_version": 0},
+    {"ciphertext": 5, "base_version": 0}, {"ciphertext": BOOK, "base_version": "0"},
+    {"ciphertext": BOOK, "base_version": -1}, {"ciphertext": BOOK, "base_version": 1.5},
+    {"ciphertext": BOOK, "base_version": True}, {"ciphertext": BOOK, "base_version": 2**63},
+    {"ciphertext": BOOK, "base_version": None},
+])
+def test_put_book_validates_its_fields(api, with_vault, body):
+    assert api.put("/api/me/book", json=body, headers=with_vault[1]).status_code == 422
+    assert api.get("/api/me/book", headers=with_vault[1]).status_code == 404
+
+
+def test_put_book_caps_the_ciphertext_at_4_mib(api, with_vault):
+    from backend import vault
+
+    exact = "v1." + "A" * (vault.MAX_BOOK_BYTES - 3)
+    assert api.put("/api/me/book", json={"ciphertext": exact, "base_version": 0}, headers=with_vault[1]).status_code == 200
+    assert api.get("/api/me", headers=with_vault[1]).json()["vault"]["book_bytes"] == vault.MAX_BOOK_BYTES
+    over = "v1." + "A" * (vault.MAX_BOOK_BYTES - 2)
+    response = api.put("/api/me/book", json={"ciphertext": over, "base_version": 1}, headers=with_vault[1])
+    assert response.status_code == 413
+    huge = b'{"ciphertext":"v1.' + b"A" * (vault.MAX_BOOK_BYTES + 5000) + b'","base_version":1}'
+    assert api.put("/api/me/book", content=huge, headers=with_vault[1]).status_code == 413
+    assert api.get("/api/me/book", headers=with_vault[1]).json()["version"] == 1
+
+
+def test_an_oversized_body_is_refused_without_a_content_length(api, with_vault):
+    from backend import vault
+
+    def chunks():
+        yield b'{"ciphertext":"v1.'
+        for _ in range(5):
+            yield b"A" * vault.MAX_SETTINGS_BYTES
+        yield b'"}'
+
+    assert api.put("/api/me/settings", content=chunks(), headers=with_vault[1]).status_code == 413
+
+
+def test_concurrent_puts_with_the_same_base_one_wins(api, with_vault, vault_db_url, monkeypatch):
+    import threading
+
+    headers = with_vault[1]
+    barrier = threading.Barrier(2)
+    statuses = []
+
+    def write(tag):
+        client = TestClient(app)
+        barrier.wait()
+        statuses.append(client.put("/api/me/book", json={"ciphertext": f"v1.{tag}", "base_version": 0},
+                                   headers=headers).status_code)
+
+    threads = [threading.Thread(target=write, args=(t,)) for t in ("a", "b")]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sorted(statuses) == [200, 409]
+    assert api.get("/api/me/book", headers=headers).json()["version"] == 1
+
+
+def test_settings_round_trip(api, with_vault, redis_server):
+    headers = with_vault[1]
+    assert api.get("/api/me/settings", headers=headers).json() == {"ciphertext": None}
+    put = api.put("/api/me/settings", json={"ciphertext": "v1.SETTINGS"}, headers=headers)
+    assert (put.status_code, put.json()) == (200, {"ciphertext": "v1.SETTINGS"})
+    assert api.get("/api/me/settings", headers=headers).json() == {"ciphertext": "v1.SETTINGS"}
+    assert redis_server.get(f"bl:settings:{with_vault[0]}") == "v1.SETTINGS"
+
+
+def test_settings_need_a_vault(api, user, redis_server):
+    assert api.put("/api/me/settings", json={"ciphertext": "v1.S"}, headers=user[1]).status_code == 404
+    assert redis_server.get(f"bl:settings:{user[0]}") is None
+    assert api.get("/api/me/settings", headers=user[1]).json() == {"ciphertext": None}
+
+
+@pytest.mark.parametrize("body", [{}, {"ciphertext": "plain"}, {"ciphertext": 3}, {"ciphertext": "v1.S", "x": 1}])
+def test_put_settings_validates_its_fields(api, with_vault, body):
+    assert api.put("/api/me/settings", json=body, headers=with_vault[1]).status_code == 422
+
+
+def test_settings_cap_is_64_kib(api, with_vault):
+    from backend import vault
+
+    exact = "v1." + "A" * (vault.MAX_SETTINGS_BYTES - 3)
+    assert api.put("/api/me/settings", json={"ciphertext": exact}, headers=with_vault[1]).status_code == 200
+    response = api.put("/api/me/settings", json={"ciphertext": exact + "A"}, headers=with_vault[1])
+    assert response.status_code == 413
+    assert api.get("/api/me/settings", headers=with_vault[1]).json() == {"ciphertext": exact}
+
+
+def test_delete_book_deletes_the_settings_too(api, with_vault, redis_server):
+    headers = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
+    api.put("/api/me/settings", json={"ciphertext": "v1.S"}, headers=headers)
+    assert api.delete("/api/me/book", headers=headers).status_code == 204
+    assert redis_server.get(f"bl:settings:{with_vault[0]}") is None
+    assert api.get("/api/me", headers=headers).json()["vault"] is not None
+
+
+def test_delete_vault_deletes_book_and_settings(api, with_vault, redis_server):
+    headers = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
+    api.put("/api/me/settings", json={"ciphertext": "v1.S"}, headers=headers)
+    assert api.delete("/api/me/vault", headers=headers).status_code == 204
+    assert api.get("/api/me", headers=headers).json()["vault"] is None
+    assert api.get("/api/me/book", headers=headers).status_code == 404
+    assert redis_server.get(f"bl:settings:{with_vault[0]}") is None
+
+
+def test_deletes_are_idempotent(api, user):
+    assert api.delete("/api/me/book", headers=user[1]).status_code == 204
+    assert api.delete("/api/me/vault", headers=user[1]).status_code == 204
+    assert api.delete("/api/me/vault", headers=user[1]).status_code == 204
+
+
+def test_a_user_cannot_read_or_write_another_users_vault(api, with_vault, other_user):
+    mine, theirs = with_vault[1], other_user[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=mine)
+    api.put("/api/me/settings", json={"ciphertext": "v1.MINE"}, headers=mine)
+    # the other user has an account but no vault: nothing of mine is visible to them
+    assert api.get("/api/me", headers=theirs).json()["vault"] is None
+    assert api.get("/api/me/book", headers=theirs).status_code == 404
+    assert api.get("/api/me/settings", headers=theirs).json() == {"ciphertext": None}
+    # their writes land in their own vault, never in mine
+    api.put("/api/me/vault", json={"kdf": KDF, "wrapped_key": "v1.THEIRS"}, headers=theirs)
+    assert api.put("/api/me/book", json={"ciphertext": "v1.THEIRS", "base_version": 0}, headers=theirs).status_code == 200
+    api.put("/api/me/settings", json={"ciphertext": "v1.THEIRS"}, headers=theirs)
+    assert api.delete("/api/me/book", headers=theirs).status_code == 204
+    assert api.delete("/api/me/vault", headers=theirs).status_code == 204
+    assert api.get("/api/me/book", headers=mine).json() == {"version": 1, "ciphertext": BOOK}
+    assert api.get("/api/me", headers=mine).json()["vault"]["wrapped_key"] == WRAPPED
+    assert api.get("/api/me/settings", headers=mine).json() == {"ciphertext": "v1.MINE"}
+
+
+def test_the_user_comes_from_the_token_not_from_the_request(api, with_vault, other_user):
+    mine = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=mine)
+    response = api.get(f"/api/me/book?user_id={other_user[0]}", headers=other_user[1])
+    assert response.status_code == 404
+    forged = api.put("/api/me/book", json={"ciphertext": "v1.X", "base_version": 1, "user_id": str(with_vault[0])},
+                     headers=other_user[1])
+    assert forged.status_code == 422
+
+
+def test_rate_limit_is_per_user(api, user, monkeypatch):
+    from backend import me
+
+    monkeypatch.setattr(me, "RATE_LIMIT", 5)
+    other = bearer(mint())
+    statuses = [api.get("/api/me", headers=user[1]).status_code for _ in range(7)]
+    assert statuses == [200] * 5 + [429] * 2
+    assert api.get("/api/me", headers=other).status_code == 200
+
+
+def test_the_default_rate_limit_is_60_a_minute(api, user):
+    statuses = [api.get("/api/me", headers=user[1]).status_code for _ in range(61)]
+    assert statuses == [200] * 60 + [429]
+    assert api.get("/api/me", headers=user[1]).headers["retry-after"] == "60"
+
+
+def test_database_outage_is_503(monkeypatch, redis_server):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:1/none?connect_timeout=2")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
+    response = TestClient(app).get("/api/me", headers=bearer(mint()))
+    assert response.status_code == 503
+    assert response.json() == {"detail": "the database is unavailable"}
+
+
+def test_a_redis_outage_does_not_fail_deleting_the_book_or_the_vault(api, with_vault, monkeypatch, caplog):
     import redis
 
     def broken(user_id):
-        raise redis.ConnectionError("redis is down")
+        raise redis.ConnectionError("redis://secret-host:6379 is down")
 
+    headers = with_vault[1]
+    api.put("/api/me/book", json={"ciphertext": BOOK, "base_version": 0}, headers=headers)
     monkeypatch.setattr(kv, "delete_settings", broken)
     with caplog.at_level("WARNING", logger="backend.me"):
-        assert api.post("/api/me/book", json={"seed": "empty"}, headers=user[1]).status_code == 201
-        assert api.delete("/api/me/book", headers=user[1]).status_code == 204
-    assert "redis is down" in caplog.text or "settings" in caplog.text
-    assert api.get("/api/me", headers=user[1]).json()["book"] is None
+        response = api.delete("/api/me/book", headers=headers)
+        assert response.status_code == 204 and response.content == b""
+        assert api.delete("/api/me/vault", headers=headers).status_code == 204
+    assert caplog.text.count("could not delete the settings") == 2
+    assert api.get("/api/me", headers=headers).json()["vault"] is None
+
+
+def test_a_redis_outage_on_the_settings_routes_is_a_fixed_503(api, with_vault, monkeypatch):
+    import redis
+
+    def broken(*args):
+        raise redis.ConnectionError("redis://secret-host:6379 is down")
+
+    monkeypatch.setattr(kv, "get_settings", broken)
+    monkeypatch.setattr(kv, "put_settings", broken)
+    for response in (api.get("/api/me/settings", headers=with_vault[1]),
+                     api.put("/api/me/settings", json={"ciphertext": "v1.S"}, headers=with_vault[1])):
+        assert response.status_code == 503
+        assert response.json() == {"detail": "the settings store is unavailable"}
+
+
+def test_errors_never_echo_internal_text(api, with_vault, monkeypatch):
+    from backend import vault
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("password=hunter2 host=db.internal")
+
+    monkeypatch.setattr(vault, "get_book", boom)
+    response = TestClient(app, raise_server_exceptions=False).get("/api/me/book", headers=with_vault[1])
+    assert response.status_code == 500
+    assert "hunter2" not in response.text and "db.internal" not in response.text
+
+
+def test_validation_errors_do_not_echo_the_submitted_value(api, with_vault):
+    secret = "SUPER-SECRET-VALUE"
+    response = api.put("/api/me/book", json={"ciphertext": secret, "base_version": 0}, headers=with_vault[1])
+    assert response.status_code == 422 and secret not in response.text
+    response = api.put("/api/me/vault", json={"kdf": {**KDF, secret: 1}, "wrapped_key": WRAPPED}, headers=with_vault[1])
+    assert response.status_code == 422 and secret not in response.text
+
+
+def test_config_still_reports_auth(api, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", SUPABASE_URL)
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
+    assert api.get("/api/config").json()["auth"] is True

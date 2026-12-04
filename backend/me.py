@@ -1,66 +1,66 @@
-"""The signed-in API: a user's book, settings, views and transactions under `/api/me`.
+"""The signed-in API: a user's encrypted vault under `/api/me`.
+
+The server stores ciphertext and cannot read it: the browser encrypts the book and the
+settings with a key only the user's password derives (docs/superpowers/specs/
+2026-12-04-zero-knowledge-design.md). The routes store, version and return those blobs.
 
 Every route requires a valid access token (backend/auth.py), answers 503 when the server has
 no database, and is limited to RATE_LIMIT requests per user per minute (429 beyond). Each
-request opens its own database connection and closes it when the response is sent; the
-statements are scoped by the caller's book, which is looked up from the token's user id.
+request opens its own database connection and closes it when the response is sent; every
+statement is scoped to the token's user id, so a user reaches only their own vault.
 
-Settings. A user's settings document lives in Redis (backend/kv.py). A user who has not
-saved one gets the default document of their book:
+| route                | success                                                          |
+|----------------------|------------------------------------------------------------------|
+| `GET /api/me`        | 200 `{user: {id, email}, vault: {kdf, wrapped_key, book_version, |
+|                      | book_bytes} or null}`                                            |
+| `PUT /api/me/vault`  | 201 created / 200 re-wrapped, body `{kdf, wrapped_key,           |
+|                      | book_version, book_bytes}`                                       |
+| `DELETE /api/me/vault` | 204; removes the vault, its book and the settings ciphertext   |
+| `GET /api/me/book`   | 200 `{version, ciphertext}`; 404 without a book                  |
+| `PUT /api/me/book`   | 200 `{version}`; 404 without a vault; 409 when `base_version`    |
+|                      | is not the stored version; 413 above 4 MiB                       |
+| `DELETE /api/me/book` | 204; removes the book and the settings ciphertext               |
+| `GET /api/me/settings` | 200 `{ciphertext}`, null when none is stored                   |
+| `PUT /api/me/settings` | 200 `{ciphertext}`; 404 without a vault; 413 above 64 KiB      |
 
-* a book that has every account the demo plan and buckets reference (a book seeded from the
-  demo) gets the demo's document, so goals, rules, targets and buckets are meaningful out
-  of the box;
-* any other book gets no goals, rules, targets or buckets, because those would name
-  accounts the book does not have. It shows only its planning lens and measures against the
-  uninvested-cash benchmark: the other lenses and the inflation benchmark need rate and
-  price-index quotes, which a book without prices does not have, and a view that needs a
-  missing quote cannot be computed.
+Bodies are JSON objects. A malformed body, a ciphertext that is not `v1.` + base64url, or a
+KDF record of unknown keys or wrong types is 422; a body or value beyond its cap is 413. The
+caps are enforced while the body is read, so an oversized request is refused without being
+buffered in full.
 
-Valuation date. A stored book values itself at the date of its latest price (else its latest
-transaction, else today). The engine reads the date from `config.valuation_date()`, and the
-request sets it for its own computation with `config.valuation_as_of`, which is private to
-the running thread: neither the process environment nor another request's valuation is
-affected.
+Settings ciphertext lives in Redis (backend/kv.py). Deleting the book or the vault deletes it
+too; the database change is already committed by then, so a Redis failure at that point is
+logged and the request still succeeds. A Redis failure on the settings routes themselves is
+503.
 
-Errors. A failure inside the server (the stored book does not load, a view cannot be
-computed, the settings store is down after a write) is logged with its detail and answered
-with a fixed message: loader and library text can carry file contents or hosts. Only errors
-about the caller's own input (a draft's validation errors, an invalid settings document)
-are returned as written.
-
-Views. `GET /api/me/views` is cached in Redis under the book version and the hash of the
-settings document, so a write to the book (which bumps the version) or to the settings
-never serves a stale body.
+Errors carry fixed messages that name the field and the rule; library and database text is
+logged, never returned.
 """
 
 from __future__ import annotations
 
-import copy
+import json
 import logging
 import uuid
-from datetime import date
-from functools import lru_cache
-from typing import Iterator, Literal
+from typing import Iterator
 
 import psycopg
 import redis
-import yaml
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.encoders import jsonable_encoder
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from backend import auth, kv, store
-from backend.compute import MAX_BODY_BYTES, _read_document, engine_id
-from scripts import config, lenses, settings, views
+from backend import auth, kv, vault
+from scripts import config
 
 RATE_LIMIT = 60
 NOT_CONFIGURED = "accounts are not configured on this server"
-NO_BOOK = "this account has no book: create one with POST /api/me/book"
-MAX_PAGE = 200
-VIEWS_FAILED = "the views could not be computed"
+NO_VAULT = "this account has no vault: create one with PUT /api/me/vault"
+NO_BOOK = "this account has no book"
+STALE_BOOK = "the book changed since base_version: read it again"
+SETTINGS_UNAVAILABLE = "the settings store is unavailable"
+# Room for the JSON around a ciphertext: field names, a version number, whitespace.
+ENVELOPE_BYTES = 1024
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ router = APIRouter(prefix="/api/me", dependencies=[Depends(guard)])
 def connection() -> Iterator[psycopg.Connection]:
     """One database connection for the request."""
     try:
-        conn = store.connect(config.database_url())
+        conn = vault.connect(config.database_url())
     except psycopg.OperationalError as exc:
         raise HTTPException(status_code=503, detail="the database is unavailable") from exc
     try:
@@ -94,82 +94,48 @@ def connection() -> Iterator[psycopg.Connection]:
         conn.close()
 
 
-def user_book(user: auth.User = Depends(auth.current_user),
-              conn: psycopg.Connection = Depends(connection)) -> store.Book:
-    book = store.get_book(conn, user.id)
-    if book is None:
-        raise HTTPException(status_code=404, detail=NO_BOOK)
-    return book
+# --- request bodies ------------------------------------------------------------------------
 
 
-# --- settings documents --------------------------------------------------------------------
-
-
-@lru_cache(maxsize=1)
-def _demo_plan_and_buckets() -> tuple[dict, dict]:
-    read = lambda name: yaml.safe_load((config.DEMO_DIR / name).read_text(encoding="utf-8"))  # noqa: E731
-    return read("plan.yaml"), read("buckets.yaml")
-
-
-def _demo_accounts(plan: dict, buckets: dict) -> set[str]:
-    """Every account the demo's goals and buckets name."""
-    named = {a for goal in plan.get("goals") or [] for a in goal.get("accounts") or []}
-    for bucket in (buckets.get("buckets") or {}).values():
-        named.update(bucket.get("accounts") or [])
-    return named
-
-
-def _book_accounts(conn: psycopg.Connection, book: store.Book) -> list[str]:
-    return [r[0] for r in conn.execute("select name from accounts where book_id = %s order by name",
-                                       (book.id,))]
-
-
-def _base(accounts: list[str]) -> tuple[dict, dict]:
-    """The plan and buckets a book's documents are applied to: the demo's when the book has the
-    accounts they name, empty otherwise."""
-    plan, buckets = _demo_plan_and_buckets()
-    if _demo_accounts(plan, buckets) <= set(accounts):
-        return copy.deepcopy(plan), copy.deepcopy(buckets)
-    return {}, {}
-
-
-def _choices(book: store.Book, accounts: list[str]) -> dict:
-    """What a document may reference: the book's lenses and benchmarks and its asset accounts."""
-    body = settings.choices([], lenses.parse(book.lenses))
-    body["accounts"] = [a for a in accounts if a.startswith("Assets:")]
+async def read_object(request: Request, limit: int) -> dict:
+    """The JSON object in the body, which may be at most `limit` bytes (413 beyond; 422 when
+    it is not a JSON object)."""
+    too_large = HTTPException(status_code=413, detail=f"the body is larger than {limit} bytes")
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise too_large
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise too_large
+        chunks.append(chunk)
+    try:
+        body = json.loads(b"".join(chunks))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="the body must be a JSON object") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="the body must be a JSON object")
     return body
 
 
-def _document(user_id: uuid.UUID, book: store.Book, accounts: list[str]) -> dict:
-    """The user's stored settings document, else the default document of their book."""
-    stored = kv.get_settings(user_id)
-    if stored is not None:
-        return stored
-    plan, buckets = _base(accounts)
-    cfg = lenses.parse(book.lenses)
-    if plan:
-        return settings.current_document(plan, buckets, cfg)
-    cash = next((b.id for b in cfg.benchmarks if b.kind == "cash"), None)
-    return settings.current_document({"lenses": [cfg.planning], "benchmark": cash}, buckets, cfg)
+def rejected(error: vault.Invalid) -> HTTPException:
+    return HTTPException(status_code=413 if isinstance(error, vault.TooLarge) else 422, detail=str(error))
 
 
-def _valuation_date(conn: psycopg.Connection, book: store.Book) -> str:
-    row = conn.execute(
-        "select coalesce((select max(date) from prices where book_id = %(b)s), "
-        "(select max(date) from transactions where book_id = %(b)s))", {"b": book.id}).fetchone()
-    return (row[0] or date.today()).isoformat()
+def only(body: dict, *keys: str) -> None:
+    """422 unless `body` holds exactly `keys`."""
+    if set(body) != set(keys):
+        raise HTTPException(status_code=422, detail=f"the body must hold exactly {', '.join(keys)}")
 
 
-def _summary(book: store.Book) -> dict:
-    return {"id": str(book.id), "title": book.title, "version": book.version}
-
-
-def _rejected(error: settings.SettingsError) -> HTTPException:
-    return HTTPException(status_code=422, detail=error.errors)
+def _summary(found: vault.Vault) -> dict:
+    return {"kdf": found.kdf, "wrapped_key": found.wrapped_key,
+            "book_version": found.book_version, "book_bytes": found.book_bytes}
 
 
 def _forget_settings(user_id: uuid.UUID) -> None:
-    """Drop the user's settings document once their book has changed.
+    """Drop the user's settings ciphertext once their book or vault is gone.
 
     The database commit already happened, so a settings store that is down is logged and
     the request still succeeds.
@@ -180,158 +146,105 @@ def _forget_settings(user_id: uuid.UUID) -> None:
         log.warning("could not delete the settings of user %s", user_id, exc_info=True)
 
 
-# --- account and book ----------------------------------------------------------------------
+# --- account and vault ---------------------------------------------------------------------
 
 
 @router.get("")
 def me(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
-    book = store.get_book(conn, user.id)
-    return {
-        "user": {"id": str(user.id), "email": user.email, "anonymous": user.anonymous},
-        "book": _summary(book) if book else None,
-    }
+    found = vault.get_vault(conn, user.id)
+    return {"user": {"id": str(user.id), "email": user.email},
+            "vault": _summary(found) if found else None}
 
 
-class NewBook(BaseModel):
-    seed: Literal["demo", "empty"]
-
-
-@router.post("/book", status_code=201)
-def create_book(body: NewBook, user: auth.User = Depends(auth.current_user),
-                conn: psycopg.Connection = Depends(connection)):
+@router.put("/vault")
+async def put_vault(request: Request, user: auth.User = Depends(auth.current_user),
+                    conn: psycopg.Connection = Depends(connection)):
+    body = await read_object(request, vault.MAX_WRAPPED_KEY_BYTES + vault.MAX_KDF_BYTES + ENVELOPE_BYTES)
+    only(body, "kdf", "wrapped_key")
     try:
-        book = store.create_book(conn, user.id, seed=body.seed)
-    except store.BookExists as exc:
-        raise HTTPException(status_code=409, detail="this account already has a book") from exc
-    _forget_settings(user.id)
-    return _summary(book)
+        kdf = vault.check_kdf(body["kdf"])
+        wrapped_key = vault.check_ciphertext(body["wrapped_key"], "wrapped_key", vault.MAX_WRAPPED_KEY_BYTES)
+    except vault.Invalid as error:
+        raise rejected(error) from error
+    try:
+        found, created = await run_in_threadpool(vault.put_vault, conn, user.id, kdf, wrapped_key)
+    except vault.NoVault as exc:
+        log.warning("vault of user %s refused: no account row", user.id)
+        raise HTTPException(status_code=404, detail="this account does not exist") from exc
+    return JSONResponse(_summary(found), status_code=201 if created else 200)
 
 
-@router.delete("/book", status_code=204)
-def delete_book(user: auth.User = Depends(auth.current_user),
-                conn: psycopg.Connection = Depends(connection)):
-    book = store.get_book(conn, user.id)
-    if book is not None:
-        store.delete_book(conn, book)
+@router.delete("/vault", status_code=204)
+def delete_vault(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
+    vault.delete_vault(conn, user.id)
     _forget_settings(user.id)
     return Response(status_code=204)
 
 
-# --- views and settings --------------------------------------------------------------------
+# --- the book ------------------------------------------------------------------------------
 
 
-@router.get("/views")
-def book_views(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection),
-               book: store.Book = Depends(user_book)):
-    accounts = _book_accounts(conn, book)
-    document = _document(user.id, book, accounts)
-    # The key covers everything a body depends on: the book's version, the settings and the
-    # engine that computed it, so a deployment never serves bodies another engine produced.
-    doc_hash = kv.settings_hash({"settings": document, "engine": engine_id()})
-    cached = kv.get_cached_views(user.id, book.version, doc_hash)
-    if cached is not None:
-        return {"version": book.version, "views": cached}
+@router.get("/book")
+def get_book(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
+    stored = vault.get_book(conn, user.id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail=NO_BOOK)
+    return {"version": stored[0], "ciphertext": stored[1]}
 
-    plan, buckets = _base(accounts)
+
+@router.put("/book")
+async def put_book(request: Request, user: auth.User = Depends(auth.current_user),
+                   conn: psycopg.Connection = Depends(connection)):
+    body = await read_object(request, vault.MAX_BOOK_BYTES + ENVELOPE_BYTES)
+    only(body, "ciphertext", "base_version")
     try:
-        data = store.book_data(conn, book, plan, buckets)
-        with config.valuation_as_of(_valuation_date(conn, book)):
-            computed = settings.compute_views(data, document)
-    except settings.SettingsError as error:
-        raise _rejected(error) from error
-    except store.StoredBookError as exc:
-        log.error("stored book of user %s did not load: %s", user.id, exc.detail)
-        raise HTTPException(status_code=500, detail=store.STORED_BOOK_MESSAGE) from exc
-    except RuntimeError as exc:
-        log.error("views of user %s could not be computed: %s", user.id, exc)
-        raise HTTPException(status_code=500, detail=VIEWS_FAILED) from exc
-    body = jsonable_encoder(computed)
-    kv.put_cached_views(user.id, book.version, doc_hash, body)
-    return {"version": book.version, "views": body}
+        ciphertext = vault.check_ciphertext(body["ciphertext"], "ciphertext", vault.MAX_BOOK_BYTES)
+        base_version = vault.check_base_version(body["base_version"])
+    except vault.Invalid as error:
+        raise rejected(error) from error
+    try:
+        version = await run_in_threadpool(vault.put_book, conn, user.id, ciphertext, base_version)
+    except vault.VersionConflict as exc:
+        raise HTTPException(status_code=409, detail=STALE_BOOK) from exc
+    except vault.NoVault as exc:
+        raise HTTPException(status_code=404, detail=NO_VAULT) from exc
+    return {"version": version}
+
+
+@router.delete("/book", status_code=204)
+def delete_book(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
+    vault.delete_book(conn, user.id)
+    _forget_settings(user.id)
+    return Response(status_code=204)
+
+
+# --- settings ------------------------------------------------------------------------------
 
 
 @router.get("/settings")
-def get_settings(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection),
-                 book: store.Book = Depends(user_book)):
-    accounts = _book_accounts(conn, book)
-    return {"settings": _document(user.id, book, accounts), "choices": _choices(book, accounts)}
+def get_settings(user: auth.User = Depends(auth.current_user)):
+    try:
+        return {"ciphertext": kv.get_settings(user.id)}
+    except (redis.RedisError, OSError) as exc:
+        log.error("settings of user %s could not be read", user.id, exc_info=True)
+        raise HTTPException(status_code=503, detail=SETTINGS_UNAVAILABLE) from exc
 
 
 @router.put("/settings")
 async def put_settings(request: Request, user: auth.User = Depends(auth.current_user),
-                       conn: psycopg.Connection = Depends(connection),
-                       book: store.Book = Depends(user_book)):
-    document = await _read_document(request)
-
-    def run():
-        accounts = _book_accounts(conn, book)
-        choices = _choices(book, accounts)
-        normalized = settings.validate_document(document, lenses.parse(book.lenses), choices["accounts"])
-        kv.put_settings(user.id, normalized)
-        return {"settings": normalized, "choices": choices}
-
+                       conn: psycopg.Connection = Depends(connection)):
+    body = await read_object(request, vault.MAX_SETTINGS_BYTES + ENVELOPE_BYTES)
+    only(body, "ciphertext")
     try:
-        return await run_in_threadpool(run)
-    except settings.SettingsError as error:
-        raise _rejected(error) from error
-
-
-# --- transactions --------------------------------------------------------------------------
-
-
-@router.get("/transactions")
-def transactions(limit: int = Query(50, ge=1, le=MAX_PAGE), before: int | None = Query(None, ge=1),
-                 account: str | None = Query(None, max_length=200),
-                 conn: psycopg.Connection = Depends(connection), book: store.Book = Depends(user_book)):
-    items, next_id = store.list_transactions(conn, book, limit=limit, before=before, account_prefix=account)
-    return {"items": items, "next": next_id}
-
-
-def _failure(status: int, errors: list[str]) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"ok": False, "errors": errors})
-
-
-def _stored_book_failure(user_id: uuid.UUID, exc: store.StoredBookError) -> JSONResponse:
-    log.error("stored book of user %s did not render: %s", user_id, exc.detail)
-    return _failure(500, [store.STORED_BOOK_MESSAGE])
-
-
-async def _draft_text(request: Request) -> tuple[str | None, JSONResponse | None]:
-    """(text, None) for a body `{"text": str}` of at most MAX_BODY_BYTES, else (None, the response)."""
+        ciphertext = vault.check_ciphertext(body["ciphertext"], "ciphertext", vault.MAX_SETTINGS_BYTES)
+    except vault.Invalid as error:
+        raise rejected(error) from error
+    # Settings belong to a vault: without one the key could never decrypt them.
+    if await run_in_threadpool(vault.get_vault, conn, user.id) is None:
+        raise HTTPException(status_code=404, detail=NO_VAULT)
     try:
-        body = await _read_document(request)
-    except HTTPException as exc:
-        return None, _failure(exc.status_code, exc.detail if isinstance(exc.detail, list) else [str(exc.detail)])
-    if not isinstance(body, dict) or not isinstance(body.get("text"), str):
-        return None, _failure(422, ['the body must be a JSON object {"text": "<beancount draft>"}'])
-    return body["text"], None
-
-
-@router.post("/transactions/preview")
-async def preview_transactions(request: Request, user: auth.User = Depends(auth.current_user),
-                               conn: psycopg.Connection = Depends(connection),
-                               book: store.Book = Depends(user_book)):
-    text, failure = await _draft_text(request)
-    if failure:
-        return failure
-    try:
-        errors = await run_in_threadpool(store.validate_draft, conn, book, text)
-    except store.StoredBookError as exc:
-        return _stored_book_failure(user.id, exc)
-    return {"ok": not errors, "errors": errors}
-
-
-@router.post("/transactions", status_code=201)
-async def append_transactions(request: Request, user: auth.User = Depends(auth.current_user),
-                              conn: psycopg.Connection = Depends(connection),
-                              book: store.Book = Depends(user_book)):
-    text, failure = await _draft_text(request)
-    if failure:
-        return failure
-    try:
-        ids = await run_in_threadpool(store.append_draft, conn, book, text)
-    except store.DraftRejected as rejected:
-        return _failure(422, rejected.errors)
-    except store.StoredBookError as exc:
-        return _stored_book_failure(user.id, exc)
-    return {"ok": True, "ids": ids, "version": book.version}
+        await run_in_threadpool(kv.put_settings, user.id, ciphertext)
+    except (redis.RedisError, OSError) as exc:
+        log.error("settings of user %s could not be stored", user.id, exc_info=True)
+        raise HTTPException(status_code=503, detail=SETTINGS_UNAVAILABLE) from exc
+    return {"ciphertext": ciphertext}
