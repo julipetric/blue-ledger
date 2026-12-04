@@ -334,3 +334,102 @@ test('messages returns a copy the caller cannot use to change the history', asyn
 	assert.deepEqual(chat.messages()[0], { role: 'user', content: [text('q')] });
 	assert.equal(chat.messages().length, 2);
 });
+
+test('an empty reply is no answer: the question is rolled back and the conversation goes on', async () => {
+	const empties = [
+		reply([], 'end_turn'),
+		reply([], 'max_tokens'),
+		reply([], 'pause_turn'),
+		reply([text('')], 'end_turn'),
+		reply([text('  \n'), text('')], 'max_tokens'),
+	];
+	for (const empty of empties) {
+		const send = scripted([reply([text('first')]), empty, reply([text('third')])]);
+		const chat = createConversation({ send, book: fakeBook(), confirm: async () => true });
+		await chat.ask('q1', {});
+		const before = chat.messages();
+		assert.deepEqual(await chat.ask('q2', {}), { status: 'truncated' });
+		assert.deepEqual(chat.messages(), before);
+		assert.deepEqual(await chat.ask('q3', {}), { status: 'done' });
+		const sent = send.requests[2].messages;
+		assert.deepEqual(sent.map((m) => m.role), ['user', 'assistant', 'user']);
+		assert.deepEqual(sent.at(-1), { role: 'user', content: [text('q3')] });
+	}
+});
+
+test('a reply with a block other than empty text is kept', async () => {
+	const thinking = { type: 'thinking', thinking: '', signature: 's' };
+	const send = scripted([reply([thinking, text('')])]);
+	const chat = createConversation({ send, book: fakeBook(), confirm: async () => true });
+	assert.deepEqual(await chat.ask('q', {}), { status: 'done' });
+	assert.equal(chat.messages().length, 2);
+});
+
+test('a card that is never answered does not hold the conversation after an abort', async () => {
+	const controller = new AbortController();
+	const send = scripted([reply([propose('p1')], 'tool_use'), reply([text('fine')])]);
+	const book = fakeBook();
+	const chat = createConversation({ send, book, confirm: () => new Promise(() => {}) });
+	const pending = chat.ask('buy', { signal: controller.signal });
+	setTimeout(() => controller.abort(), 10);
+	await assert.rejects(pending, (e) => e.name === 'AbortError');
+	assert.equal(book.calls.some((c) => c[0] === 'record'), false);
+	assert.deepEqual(chat.messages(), []);
+	assert.deepEqual(await chat.ask('again', {}), { status: 'done' });
+});
+
+test('a send that never settles does not hold the conversation after an abort', async () => {
+	const controller = new AbortController();
+	let lateResolve;
+	const send = scripted([
+		() => new Promise((resolve) => (lateResolve = resolve)),
+		reply([text('fine')]),
+	]);
+	const chat = createConversation({ send, book: fakeBook(), confirm: async () => true });
+	const pending = chat.ask('q', { signal: controller.signal });
+	setTimeout(() => controller.abort(), 10);
+	await assert.rejects(pending, (e) => e.name === 'AbortError');
+	assert.deepEqual(chat.messages(), []);
+	assert.deepEqual(await chat.ask('again', {}), { status: 'done' });
+	lateResolve(reply([toolUse('late')], 'tool_use'));
+	await new Promise((r) => setTimeout(r, 10));
+	assert.equal(chat.messages().length, 2);
+});
+
+test('a book call that never settles does not hold the conversation after an abort', async () => {
+	const controller = new AbortController();
+	const send = scripted([reply([toolUse('t1')], 'tool_use'), reply([text('fine')])]);
+	const book = fakeBook({ context: () => new Promise(() => {}) });
+	const chat = createConversation({ send, book, confirm: async () => true });
+	const pending = chat.ask('q', { signal: controller.signal });
+	setTimeout(() => controller.abort(), 10);
+	await assert.rejects(pending, (e) => e.name === 'AbortError');
+	assert.deepEqual(chat.messages(), []);
+	assert.deepEqual(await chat.ask('again', {}), { status: 'done' });
+});
+
+test('record is refused when the abort lands after the card was answered yes', async () => {
+	// The signal turns aborted the moment the card's promise has resolved true, before the
+	// recording step runs; no abort event is dispatched for it.
+	let aborted = false;
+	const signal = {
+		get aborted() {
+			return aborted;
+		},
+		addEventListener() {},
+		removeEventListener() {},
+	};
+	const confirm = () => {
+		const answer = Promise.resolve(true);
+		answer.then(() => {
+			aborted = true;
+		});
+		return answer;
+	};
+	const send = scripted([reply([propose('p1')], 'tool_use')]);
+	const book = fakeBook();
+	const chat = createConversation({ send, book, confirm });
+	await assert.rejects(chat.ask('buy', { signal }), (e) => e.name === 'AbortError');
+	assert.equal(book.calls.some((c) => c[0] === 'record'), false);
+	assert.deepEqual(chat.messages(), []);
+});

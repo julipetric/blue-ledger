@@ -19,6 +19,36 @@ const abortError = () => new DOMException('The operation was aborted.', 'AbortEr
 
 const textBlock = (text) => ({ type: 'text', text });
 
+/**
+ * A reply with no blocks, or only text blocks without visible text, is not an answer: the
+ * Messages API rejects such an assistant message, so keeping it would make every later request
+ * fail.
+ */
+const isEmptyReply = (content) =>
+	content.every((b) => b?.type === 'text' && (typeof b.text !== 'string' || b.text.trim() === ''));
+
+/**
+ * Settles with `promise`, or rejects with an `AbortError` as soon as `signal` aborts. A result
+ * that arrives after the abort is discarded, so a call that never settles cannot hold the
+ * conversation.
+ */
+function raceAbort(signal, promise) {
+	if (!signal) return promise;
+	return new Promise((resolve, reject) => {
+		const onAbort = () => reject(abortError());
+		const settle = (fn) => (value) => {
+			signal.removeEventListener('abort', onAbort);
+			fn(value);
+		};
+		promise.then(settle(resolve), settle(reject));
+		if (signal.aborted) onAbort();
+		else signal.addEventListener('abort', onAbort, { once: true });
+	});
+}
+
+/** Starts `fn` now and races its outcome against `signal`; a synchronous throw becomes a rejection. */
+const guarded = (signal, fn) => raceAbort(signal, (async () => fn())());
+
 const toolUses = (content) => content.filter((b) => b?.type === 'tool_use');
 
 function toolResult(id, { content, isError }) {
@@ -68,22 +98,31 @@ export function createConversation({ send, book, confirm, onText, onActivity }) 
 
 	/** Runs every tool of one assistant turn in order and returns the `tool_result` blocks. */
 	async function runTools(uses, signal) {
+		// Every book call and the card are bounded by the signal: once it aborts the loop stops
+		// waiting for them, and `record` is never started.
 		const guardedBook = {
-			context: (...a) => book.context(...a),
-			view: (...a) => book.view(...a),
-			transactions: (...a) => book.transactions(...a),
-			query: (...a) => book.query(...a),
-			preview: (...a) => book.preview(...a),
-			// Nothing is written once the signal has aborted, whatever the card answered.
+			context: (...a) => guarded(signal, () => book.context(...a)),
+			view: (...a) => guarded(signal, () => book.view(...a)),
+			transactions: (...a) => guarded(signal, () => book.transactions(...a)),
+			query: (...a) => guarded(signal, () => book.query(...a)),
+			preview: (...a) => guarded(signal, () => book.preview(...a)),
 			record: async (...a) => {
 				if (signal?.aborted) throw abortError();
-				return book.record(...a);
+				return guarded(signal, () => book.record(...a));
 			},
 		};
-		const guardedConfirm = async (card) => {
-			const answer = await confirm(card);
-			return signal?.aborted ? false : answer;
-		};
+		// An abort closes the card with a "no": the person never confirmed anything.
+		const guardedConfirm = (card) =>
+			new Promise((resolve, reject) => {
+				if (signal?.aborted) return resolve(false);
+				const onAbort = () => resolve(false);
+				const settle = (fn) => (value) => {
+					signal?.removeEventListener('abort', onAbort);
+					fn(value);
+				};
+				signal?.addEventListener('abort', onAbort, { once: true });
+				(async () => confirm(card))().then(settle(resolve), settle(reject));
+			});
 		const results = [];
 		for (const use of uses) {
 			if (signal?.aborted) throw abortError();
@@ -101,13 +140,14 @@ export function createConversation({ send, book, confirm, onText, onActivity }) 
 	async function turn(signal) {
 		for (let step = 1; step <= MAX_STEPS; step++) {
 			if (signal?.aborted) throw abortError();
-			const response = await send(history.slice(), { signal, onText });
+			const response = await guarded(signal, () => send(history.slice(), { signal, onText }));
 			if (signal?.aborted) throw abortError();
 			if (!Array.isArray(response?.content)) throw new Error('The model response has no content.');
 			const { content, stop_reason: reason } = response;
 			const uses = toolUses(content);
 
 			if (reason === 'refusal') return { status: 'refused', discard: true };
+			if (isEmptyReply(content)) return { status: 'truncated', discard: true };
 			if (reason === 'max_tokens') {
 				if (uses.length) return { status: 'truncated', discard: true };
 				history.push({ role: 'assistant', content });
