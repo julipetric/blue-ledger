@@ -127,7 +127,7 @@ class _Checker:
 
     def __init__(self, cfg: LensConfig, accounts):
         self.cfg = cfg
-        self.accounts = set(accounts)
+        self.accounts = None if accounts is None else set(accounts)
         self.errors: list[str] = []
 
     def fail(self, message: str) -> None:
@@ -178,7 +178,7 @@ class _Checker:
         for account in value:
             if not isinstance(account, str) or len(account) > MAX_STRING:
                 self.fail(f"{where}: an account must be a string of at most {MAX_STRING} characters")
-            elif account not in self.accounts:
+            elif self.accounts is not None and account not in self.accounts:
                 self.fail(f"{where}: unknown account {account}")
             else:
                 found.append(account)
@@ -343,7 +343,10 @@ def _targets(check: _Checker, raw, bucket_ids: set, goal_ids: set, rule_ids: set
 def validate_document(doc, cfg: LensConfig, accounts) -> dict:
     """A normalized copy of `doc`, or SettingsError naming every offender.
 
-    `accounts` are the accounts a goal or bucket may hold (see `choices`).
+    `accounts` are the accounts a goal or bucket may hold (see `choices`). None skips the
+    check that an account exists, for callers that validate the shape before they have
+    loaded a ledger; the document is then fully checked only once it is validated again
+    with the ledger's accounts.
     """
     if not isinstance(doc, dict):
         raise SettingsError(["the document must be an object"])
