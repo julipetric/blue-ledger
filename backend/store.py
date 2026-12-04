@@ -71,11 +71,15 @@ def database_url() -> str | None:
 
 
 def connect(url: str | None = None) -> psycopg.Connection:
-    """A connection in autocommit mode; writes group their statements in `conn.transaction()`."""
+    """A connection in autocommit mode; writes group their statements in `conn.transaction()`.
+
+    Statements are never prepared: Supabase's pooler runs in transaction mode, where a
+    prepared statement may be missing on the server connection the next statement gets.
+    """
     url = url or database_url()
     if not url:
         raise RuntimeError("no database configured: set DATABASE_URL (or POSTGRES_URL)")
-    return psycopg.connect(url, autocommit=True)
+    return psycopg.connect(url, autocommit=True, prepare_threshold=None)
 
 
 # --- books ---------------------------------------------------------------------------------

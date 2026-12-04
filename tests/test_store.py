@@ -279,3 +279,12 @@ def test_row_level_security_isolates_users(conn, db_url):
             assert c.execute("select count(*) from transactions").fetchone()[0] == 0
             c.execute("delete from books where id = %s", (a.id,))
     assert store.get_book(conn, user_a) is not None
+
+
+def test_connections_never_prepare_statements(db_url):
+    # Supabase's pooler runs in transaction mode, where a prepared statement may land on
+    # another server connection; connections must send every statement unprepared.
+    from backend import store
+
+    with store.connect(db_url) as conn:
+        assert conn.prepare_threshold is None
