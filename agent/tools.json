@@ -1,0 +1,90 @@
+[
+  {
+    "name": "get_book_context",
+    "description": "Returns the facts needed to read the book and to write entries and queries against it: today's date, the valuation date (the date the portfolio is valued at), the planning lens (the currency the plan is measured in), every account name, every commodity code, and the date of the last transaction (null when the book has none). Takes no input. Call it before the first draft of a conversation, and again when the book may have changed; a draft may only use the accounts and commodities listed here unless the draft opens them itself.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_view",
+    "description": "Returns one view of the portfolio as the engine computes it, the same numbers the dashboard shows. Read-only. `allocation`: value and share of each bucket. `drift`: one entry per plan rule (cap, target range or amount band) with its state. `goals`: progress and estimated months for each savings goal. `targets`: the plan's targets per bucket with their notes. `holdings`: positions grouped by broker and instrument. `totals`: the summary of the snapshot view (invested, current value, gain) and the portfolio value in every lens. Prefer a view to a query whenever one answers the question.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "enum": ["allocation", "drift", "goals", "targets", "holdings", "totals"],
+          "description": "The view to return."
+        }
+      },
+      "required": ["view"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_transactions",
+    "description": "Returns a page of journal transactions, newest first, each with its id, date, narration, tags and postings (units, currency, cost, price). Read-only. Use it to see what happened recently or on one account. The answer has `items` and `next`: when `next` is not null, pass it as `before` to get the following page. `limit` is an integer from 1 to 100. `account` is an account prefix such as Assets:Broker:Alpha; pass null for every account. `before` is an id cursor taken from the `next` of a previous page; pass null for the first page. For questions about totals, dates of purchases or commissions use run_query instead.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "type": ["string", "null"],
+          "description": "Account name prefix to filter by, or null for all accounts."
+        },
+        "before": {
+          "type": ["integer", "null"],
+          "description": "Id cursor: only transactions with an id below it are returned. Null for the first page."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Number of transactions per page, from 1 to 100."
+        }
+      },
+      "required": ["account", "before", "limit"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_query",
+    "description": "Runs one read-only BQL (beanquery) SELECT statement over the book and returns `columns`, `rows` and `truncated`. At most 200 rows come back; `truncated` is true when more existed, so narrow the query or aggregate. Only a single SELECT is accepted; anything else is rejected with an error message you can read and correct. Amounts are shown in each commodity's own currency; use CONVERT(..., 'EUR', date) or get_view to compare in one currency. Income accounts are negative. Use it for free-form questions the views do not cover, such as the date of a purchase, commissions paid, realized gains by year, or the remaining lots (cost and acquisition date) of a position.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "bql": {
+          "type": "string",
+          "description": "A single BQL SELECT statement, for example: SELECT account, SUM(position) WHERE account ~ '^Assets:Broker:Alpha' GROUP BY account"
+        }
+      },
+      "required": ["bql"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "propose_transaction",
+    "description": "Proposes a journal entry. Runs the validation gate on the draft against the current book; when it passes, shows the person a confirm card with the entry and waits for their decision. Nothing is recorded without the person's click. The answer is `recorded` (the person confirmed and the entry is now in the book), `declined` (the person refused; do not propose it again unless they ask), or the gate's errors as readable messages (fix the draft and propose again). A draft may contain transactions plus `open` and `price` directives only. Propose one transaction per call. Never state that something was recorded unless this tool answered `recorded`.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "draft": {
+          "type": "string",
+          "description": "The beancount text of the entry: optional open and price directives, then the transaction. English narration, accounts and commodities that exist in the book or are opened by the draft."
+        },
+        "summary": {
+          "type": "string",
+          "description": "One plain line describing the entry for the confirm card, for example: Buy 10 WRLD at 117.10 USD on Alpha."
+        }
+      },
+      "required": ["draft", "summary"],
+      "additionalProperties": false
+    }
+  }
+]
