@@ -5,16 +5,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
-		<script>
-			// Apply the theme before first paint so a dark-theme reader never sees a light flash.
-			// The stored choice wins; without one, the system preference decides.
-			(function () {
-				var stored = null;
-				try { stored = localStorage.getItem('theme'); } catch (e) {}
-				var dark = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-				document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-			})();
-		</script>
+		<script src="%sveltekit.assets%/theme-init.js"></script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
