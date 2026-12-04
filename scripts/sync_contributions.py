@@ -46,15 +46,24 @@ def read_contributions_from_ledger(ledger_file: Path | None = None) -> tuple[lis
     entries, errors, _ = loader.load_file(str(path))
     if errors:
         raise RuntimeError(f"ledger {path} loaded with {len(errors)} error(s); first: {errors[0].message}")
+    return contributions_in(entries), entries
+
+
+def contributions_in(entries) -> list[tuple[str, float, str]]:
+    """[(date, amount, currency)] of every posting to the contributions account, by date.
+
+    The amount is positive for money in: the account is an income account, so a deposit
+    posts a negative number to it.
+    """
     rows = []
     for entry in entries:
         if not isinstance(entry, bdata.Transaction):
             continue
         for posting in entry.postings:
-            if posting.account == CONTRIBUTIONS_ACCOUNT:
+            if posting.account == CONTRIBUTIONS_ACCOUNT and posting.units is not None:
                 rows.append((entry.date.isoformat(), -float(posting.units.number), posting.units.currency))
     rows.sort(key=lambda r: r[0])
-    return rows, entries
+    return rows
 
 
 def base_converter(cfg: LensConfig, entries, history_path: Path | None = None) -> Callable:

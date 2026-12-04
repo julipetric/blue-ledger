@@ -14,6 +14,8 @@ A document is a JSON object with the sections
 The document is the editable part of plan.yaml and buckets.yaml. Plan `notes` and bucket
 `display` are not editable and survive every change. Lenses and benchmarks are chosen from
 the ones lenses.yaml declares; accounts are chosen from the ledger's asset accounts.
+A benchmark with a rate history is quoted in the configuration's planning lens, so it is
+accepted only while that lens plans.
 
 `validate_document` is the only gate: it rejects unknown keys at every level, enforces the
 limits below and checks every reference, collecting one message per offender. A document
@@ -107,7 +109,17 @@ def choices(entries: list, cfg: LensConfig) -> dict:
 
 
 def _is_number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an integer too large for a float
+        return False
+
+
+def _member(value, allowed) -> bool:
+    """Whether `value` is one of `allowed`; only strings are, so a list or object is never hashed."""
+    return isinstance(value, str) and value in allowed
 
 
 class _Checker:
@@ -115,7 +127,7 @@ class _Checker:
 
     def __init__(self, cfg: LensConfig, accounts):
         self.cfg = cfg
-        self.accounts = set(accounts)
+        self.accounts = None if accounts is None else set(accounts)
         self.errors: list[str] = []
 
     def fail(self, message: str) -> None:
@@ -166,7 +178,7 @@ class _Checker:
         for account in value:
             if not isinstance(account, str) or len(account) > MAX_STRING:
                 self.fail(f"{where}: an account must be a string of at most {MAX_STRING} characters")
-            elif account not in self.accounts:
+            elif self.accounts is not None and account not in self.accounts:
                 self.fail(f"{where}: unknown account {account}")
             else:
                 found.append(account)
@@ -258,7 +270,7 @@ def _rules(check: _Checker, raw, bucket_ids: set) -> list[dict]:
         rule_id = check.identifier("rule", index, item.get("id"))
         where = f"rule {rule_id!r}" if rule_id else f"rule #{index + 1}"
         kind = item.get("kind")
-        if kind not in RULE_FIELDS:
+        if not _member(kind, RULE_FIELDS):
             check.fail(f"{where}: kind must be one of {', '.join(RULE_FIELDS)}")
             continue
         check.unknown_keys(where, item, RULE_COMMON | RULE_FIELDS[kind])
@@ -266,7 +278,7 @@ def _rules(check: _Checker, raw, bucket_ids: set) -> list[dict]:
             check.fail(f"{where}: duplicate id")
         seen.add(rule_id)
         bucket = item.get("bucket")
-        if bucket not in bucket_ids:
+        if not _member(bucket, bucket_ids):
             check.fail(f"{where}: bucket {str(bucket)[:MAX_STRING]!r} is not defined")
         rule = {"id": rule_id, "kind": kind, "bucket": bucket}
         _optional(rule, "label", check.text(where, item, "label"))
@@ -289,7 +301,7 @@ def _rules(check: _Checker, raw, bucket_ids: set) -> list[dict]:
             if not isinstance(suspended, bool):
                 check.fail(f"{where}: suspended must be true or false")
             rule["suspended"] = suspended
-        if rule_id and bucket in bucket_ids:
+        if rule_id and _member(bucket, bucket_ids):
             rules.append(rule)
     return rules
 
@@ -309,7 +321,7 @@ def _targets(check: _Checker, raw, bucket_ids: set, goal_ids: set, rule_ids: set
         check.unknown_keys(where, item, TARGET_KEYS)
         target = {}
         phase = item.get("phase")
-        if phase not in TARGET_PHASES:
+        if not _member(phase, TARGET_PHASES):
             check.fail(f"{where}: phase must be one of {', '.join(TARGET_PHASES)}")
         target["phase"] = phase
         for key in TARGET_PERCENTS:
@@ -320,7 +332,7 @@ def _targets(check: _Checker, raw, bucket_ids: set, goal_ids: set, rule_ids: set
             check.fail(f"{where}: target_pct_low must not exceed target_pct_high")
         for key, known in (("after_goal", goal_ids), ("rule", rule_ids)):
             if item.get(key) is not None:
-                if item[key] not in known:
+                if not _member(item[key], known):
                     check.fail(f"{where}: {key} {str(item[key])[:MAX_STRING]!r} is not defined")
                 target[key] = item[key]
         _optional(target, "note", check.text(where, item, "note"))
@@ -331,7 +343,10 @@ def _targets(check: _Checker, raw, bucket_ids: set, goal_ids: set, rule_ids: set
 def validate_document(doc, cfg: LensConfig, accounts) -> dict:
     """A normalized copy of `doc`, or SettingsError naming every offender.
 
-    `accounts` are the accounts a goal or bucket may hold (see `choices`).
+    `accounts` are the accounts a goal or bucket may hold (see `choices`). None skips the
+    check that an account exists, for callers that validate the shape before they have
+    loaded a ledger; the document is then fully checked only once it is validated again
+    with the ledger's accounts.
     """
     if not isinstance(doc, dict):
         raise SettingsError(["the document must be an object"])
@@ -346,7 +361,7 @@ def validate_document(doc, cfg: LensConfig, accounts) -> dict:
         if not isinstance(lenses, list) or not lenses or len(lenses) > len(cfg.ids):
             check.fail("lenses must be a non-empty list of declared lens ids")
         else:
-            bad = [l for l in lenses if l not in cfg.ids]
+            bad = [l for l in lenses if not _member(l, cfg.ids)]
             for lens in bad:
                 check.fail(f"lenses: unknown lens {str(lens)[:MAX_STRING]!r}")
             if len(set(map(str, lenses))) != len(lenses):
@@ -354,15 +369,19 @@ def validate_document(doc, cfg: LensConfig, accounts) -> dict:
             elif not bad:
                 result["lenses"] = list(lenses)
     if "planning_lens" in doc:
-        if doc["planning_lens"] in cfg.ids:
+        if _member(doc["planning_lens"], cfg.ids):
             result["planning_lens"] = doc["planning_lens"]
         else:
             check.fail(f"planning_lens: unknown lens {str(doc['planning_lens'])[:MAX_STRING]!r}")
     if "benchmark" in doc:
-        if doc["benchmark"] in {b.id for b in cfg.benchmarks}:
+        if _member(doc["benchmark"], {b.id for b in cfg.benchmarks}):
             result["benchmark"] = doc["benchmark"]
         else:
             check.fail(f"benchmark: unknown benchmark {str(doc['benchmark'])[:MAX_STRING]!r}")
+    chosen = next((b for b in cfg.benchmarks if b.id == result.get("benchmark")), None)
+    if chosen is not None and chosen.column and "planning_lens" in result and result["planning_lens"] != cfg.planning:
+        check.fail(f"benchmark: {chosen.id!r} holds a rate history quoted in {cfg.planning}, "
+                   f"so it cannot be compared in the planning lens {result['planning_lens']}")
     savings = check.number("document", {"savings_per_month": doc.get("savings_per_month", 0)},
                            "savings_per_month", 0, MAX_AMOUNT)
     result["savings_per_month"] = savings if savings is not None else 0

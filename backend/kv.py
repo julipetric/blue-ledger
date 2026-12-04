@@ -6,10 +6,13 @@ Keys:
 |-----------------------------------------|------------------------------------|-----------|
 | `bl:settings:{user_id}`                 | settings document (JSON)           | permanent |
 | `bl:views:{user_id}:{version}:{hash}`   | every computed view (JSON)         | 1 hour    |
+| `bl:views:demo:{engine}:{hash}`         | views of the bundled demo (JSON)   | 1 hour    |
 | `bl:rate:{key}:{epoch_minute}`          | request counter                    | 2 minutes |
 
 `{hash}` is the sha256 of the settings document in canonical JSON, so a view body is reused
-only for the same book version and the same settings.
+only for the same book version and the same settings. The demo entries use the user id `demo`
+and an engine identifier (the deployed commit) in place of the book version: the demo is
+fixed per deployment.
 
 The client is created on first use from `REDIS_URL` (or `KV_URL`). With no Redis URL the
 service still runs, for local work: settings live in a dict of this process (lost on
@@ -93,11 +96,11 @@ def delete_settings(user_id) -> None:
         server.delete(_settings_key(user_id))
 
 
-def _views_key(user_id, version: int, doc_hash: str) -> str:
+def _views_key(user_id, version: int | str, doc_hash: str) -> str:
     return f"bl:views:{user_id}:{version}:{doc_hash}"
 
 
-def get_cached_views(user_id, version: int, doc_hash: str) -> dict | None:
+def get_cached_views(user_id, version: int | str, doc_hash: str) -> dict | None:
     server = client()
     if server is None:
         return None
@@ -109,7 +112,7 @@ def get_cached_views(user_id, version: int, doc_hash: str) -> dict | None:
     return json.loads(raw) if raw else None
 
 
-def put_cached_views(user_id, version: int, doc_hash: str, views: dict, ttl: int = VIEWS_TTL) -> None:
+def put_cached_views(user_id, version: int | str, doc_hash: str, views: dict, ttl: int = VIEWS_TTL) -> None:
     server = client()
     if server is None:
         return
