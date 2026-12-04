@@ -7,6 +7,7 @@ import {
 	newUserKey,
 	wrapUserKey,
 	unwrapUserKey,
+	keyAad,
 	encryptJson,
 	decryptJson,
 	encryptText,
@@ -23,6 +24,7 @@ const WRAP_KEY_HEX = 'b4e59c6d2fe0d90bcc32c22f85e43be742420d582be34c8b436648bd8f
 
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 const AAD = 'user-1:book';
+const KEY_AAD = 'user-1:key';
 
 test('KDF parameters are the documented constants', () => {
 	assert.deepEqual({ ...KDF }, { alg: 'argon2id', m: 65536, t: 3, p: 1, v: 1 });
@@ -38,8 +40,8 @@ test('deriveKeys matches the independent reference and normalises the email', as
 		'decrypt'
 	]);
 	const userKey = await newUserKey();
-	const wrapped = await wrapUserKey(userKey, wrapKey);
-	const opened = await unwrapUserKey(wrapped, reference);
+	const wrapped = await wrapUserKey(userKey, wrapKey, KEY_AAD);
+	const opened = await unwrapUserKey(wrapped, reference, KEY_AAD);
 	assert.equal(
 		hex(await crypto.subtle.exportKey('raw', opened)),
 		hex(await crypto.subtle.exportKey('raw', userKey))
@@ -54,9 +56,9 @@ test('changing the email or the password changes both secrets', async () => {
 	assert.notEqual(otherEmail.authSecret, base.authSecret);
 	assert.notEqual(otherPassword.authSecret, base.authSecret);
 	const userKey = await newUserKey();
-	const wrapped = await wrapUserKey(userKey, base.wrapKey);
+	const wrapped = await wrapUserKey(userKey, base.wrapKey, KEY_AAD);
 	for (const other of [otherEmail, otherPassword]) {
-		await assert.rejects(unwrapUserKey(wrapped, other.wrapKey), DecryptError);
+		await assert.rejects(unwrapUserKey(wrapped, other.wrapKey, KEY_AAD), DecryptError);
 	}
 });
 
@@ -73,15 +75,15 @@ test('the auth secret is 32 base64url bytes and never equals or contains the pas
 test('user key wrap round-trips and rejects a wrong wrapping key', async () => {
 	const { wrapKey } = await deriveKeys(EMAIL, PASSWORD);
 	const userKey = await newUserKey();
-	const wrapped = await wrapUserKey(userKey, wrapKey);
+	const wrapped = await wrapUserKey(userKey, wrapKey, KEY_AAD);
 	assert.match(wrapped, /^v1\.[A-Za-z0-9_-]+$/);
-	const again = await unwrapUserKey(wrapped, wrapKey);
+	const again = await unwrapUserKey(wrapped, wrapKey, KEY_AAD);
 	assert.equal(
 		hex(await crypto.subtle.exportKey('raw', again)),
 		hex(await crypto.subtle.exportKey('raw', userKey))
 	);
 	const wrong = await deriveKeys(EMAIL, 'another password');
-	await assert.rejects(unwrapUserKey(wrapped, wrong.wrapKey), DecryptError);
+	await assert.rejects(unwrapUserKey(wrapped, wrong.wrapKey, KEY_AAD), DecryptError);
 });
 
 test('JSON and text round-trip', async () => {
@@ -129,4 +131,15 @@ test('every encryption uses a fresh IV', async () => {
 	const a = await encryptText('same', key, AAD);
 	const b = await encryptText('same', key, AAD);
 	assert.notEqual(a, b);
+});
+
+test('a wrapped user key is bound to its user: another id or purpose does not open it', async () => {
+	const { wrapKey } = await deriveKeys(EMAIL, PASSWORD);
+	const userKey = await newUserKey();
+	const wrapped = await wrapUserKey(userKey, wrapKey, keyAad('user-1'));
+	assert.equal(keyAad('user-1'), 'user-1:key');
+	await assert.rejects(unwrapUserKey(wrapped, wrapKey, keyAad('user-2')), DecryptError);
+	await assert.rejects(unwrapUserKey(wrapped, wrapKey, 'user-1:book'), DecryptError);
+	await assert.rejects(() => wrapUserKey(userKey, wrapKey), TypeError);
+	await assert.rejects(() => unwrapUserKey(wrapped, wrapKey, ''), TypeError);
 });

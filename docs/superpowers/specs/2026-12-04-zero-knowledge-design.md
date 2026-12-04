@@ -39,8 +39,14 @@ user key: 32 random bytes made at sign-up (AES-256-GCM); stored only wrapped by 
 - The user key encrypts every stored blob. A password change re-wraps the user key; the data
   is not re-encrypted.
 - Every blob is `v1.` + base64url(12-byte IV ‖ AES-GCM ciphertext), with additional
-  authenticated data `"<user id>:<purpose>"` (`book`, `settings`), so the server cannot swap
-  blobs between users or purposes without the decryption failing.
+  authenticated data `"<user id>:<purpose>"` (`book`, `settings`, `key`; `key` is the wrapped
+  user key), so the server cannot swap blobs between users or purposes without the decryption
+  failing. The user id is the one of the verified Supabase session.
+- The server holds enough to test password guesses offline (the wrapped key, the stored
+  sign-in secret): each guess costs one Argon2id evaluation. The client therefore requires
+  at least 12 characters and refuses the email, single-class passwords under 16 characters and
+  a built-in list of very common passwords. The server can also serve an older copy of the
+  encrypted data or delete it; it cannot read or alter it undetected.
 - The KDF parameters are constants of the client and are stored next to the wrapped key, so a
   future client can recognise and upgrade old parameters.
 - The user key lives in memory only. A reload with a valid session shows an "Unlock" screen
@@ -89,15 +95,20 @@ The browser calls these through one entry point, `vault.call(name, json_args) ->
 
 - Tokens of anonymous Supabase users are refused on every route with 403.
 - `GET /api/me` → `{user: {id, email}, vault: {kdf, wrapped_key, previous_wrapped_key | null,
-  book_version, book_bytes} | null}`
+  book_version, book_bytes} | null}`. The client treats a vault as absent only when this
+  answers 200 with `vault: null`; any other outcome is an error to retry, never a reason to
+  create a vault.
 - `POST /api/me/vault` `{kdf, wrapped_key}` → 201 with the vault; 409 when a vault already
-  exists (creation never overwrites). It first deletes the user's settings blob, because a blob
-  encrypted under another vault's key cannot be decrypted; when that delete fails the answer is
-  503 and no vault is created.
+  exists (creation never overwrites; the client then unlocks that vault). It first deletes the
+  user's settings blob, because a blob encrypted under another vault's key cannot be decrypted;
+  when that delete fails the answer is 503 and no vault is created.
 - `PUT /api/me/vault` `{kdf, wrapped_key, expected_wrapped_key, previous_wrapped_key | null}` →
   200 with the vault. It is a compare-and-set on the stored `wrapped_key`: 409 when that is not
   `expected_wrapped_key`, 404 without a vault. `previous_wrapped_key` is stored as given (null
-  clears it); all three key fields share the format and size checks of `wrapped_key`.
+  clears it); all three key fields share the format and size checks of `wrapped_key`. A password
+  change stores the new wrapped key with the old one as `previous_wrapped_key`, then updates the
+  sign-in secret, then clears the previous key (or restores the old one when the update fails);
+  sign-in and unlock repair a change that stopped half-way.
 - `GET /api/me/book` → `{version, ciphertext}`; 404 without a book.
 - `PUT /api/me/book` `{ciphertext, base_version}` → `{version}`; 409 when `base_version` is not
   the stored version; 413 above 4 MiB.

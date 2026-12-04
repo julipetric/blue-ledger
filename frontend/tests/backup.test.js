@@ -14,7 +14,7 @@ async function sample(settings = { lenses: ['USD'] }) {
 		email: EMAIL,
 		userId: USER,
 		kdf: KDF,
-		wrappedKey: await wrapUserKey(key, wrapKey),
+		wrappedKey: await wrapUserKey(key, wrapKey, `${USER}:key`),
 		book: await encryptText('2026-01-01 open Assets:Cash USD\n', key, `${USER}:book`),
 		settings: settings === null ? null : await encryptJson(settings, key, `${USER}:settings`)
 	});

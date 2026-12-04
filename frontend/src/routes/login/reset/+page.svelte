@@ -1,9 +1,11 @@
 <script>
-	// The page a password-recovery link opens. The recovery session proves the email; the new
-	// password derives new keys, replaces the old (unreadable) vault and opens an empty one.
+	// The page a password-recovery link opens. Only the recovery session it creates proves the
+	// email, so the form is offered to that session alone; the new password derives new keys,
+	// replaces the old (unreadable) vault and opens an empty one.
 	import { goto } from '$app/navigation';
 	import { auth, initAuth } from '$lib/auth.svelte.js';
 	import { vault, initVault, restartVault, warmEngine, messagesOf } from '$lib/vault.svelte.js';
+	import { passwordProblem, MIN_LENGTH, PASSWORD_HINT } from '$lib/password.js';
 	import Status from '$lib/components/Status.svelte';
 
 	let password = $state('');
@@ -20,7 +22,8 @@
 
 	async function submit() {
 		error = null;
-		if (password.length < 8) return void (error = 'Use at least 8 characters.');
+		const problem = passwordProblem(password, auth.session?.user?.email);
+		if (problem) return void (error = problem);
 		if (mismatch) return void (error = 'The passwords do not match.');
 		busy = true;
 		try {
@@ -45,9 +48,10 @@
 
 {#if !auth.ready || !vault.ready}
 	<Status state="loading" lines={3} />
-{:else if !auth.session}
+{:else if !auth.session || !auth.recovery}
 	<p class="notice section" role="alert">
-		This recovery link is invalid or has expired. <a href="/login/forgot">Request a new one.</a>
+		Open the link from the reset email to set a new password. If it is invalid or has expired,
+		<a href="/login/forgot">request a new one.</a>
 	</p>
 {:else}
 	<form class="card section" onsubmit={(e) => { e.preventDefault(); submit(); }} aria-labelledby="new-h">
@@ -58,7 +62,8 @@
 		</p>
 		<div class="field">
 			<label for="new-password">New password</label>
-			<input id="new-password" type="password" autocomplete="new-password" minlength="8" required onfocus={warmEngine} bind:value={password} />
+			<input id="new-password" type="password" autocomplete="new-password" minlength={MIN_LENGTH} required aria-describedby="new-hint" onfocus={warmEngine} bind:value={password} />
+			<p class="muted small" id="new-hint">{PASSWORD_HINT}</p>
 		</div>
 		<div class="field">
 			<label for="new-confirm">Repeat the new password</label>

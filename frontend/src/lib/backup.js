@@ -5,9 +5,10 @@
 //   { format: "blue-ledger-backup", v: 1, email, user_id, kdf, wrapped_key, book, settings }
 //
 // `book` and `settings` are the `v1.` blobs as stored (`settings` is null when none exists).
-// `user_id` is part of every blob's authenticated data, so it travels with the file.
+// `user_id` is part of the authenticated data of every blob and of the wrapped key, so it
+// travels with the file.
 
-import { KDF, DecryptError, deriveKeys, unwrapUserKey, decryptText, decryptJson } from './crypto.js';
+import { KDF, DecryptError, deriveKeys, keyAad, unwrapUserKey, decryptText, decryptJson } from './crypto.js';
 
 export const BACKUP_FORMAT = 'blue-ledger-backup';
 export const BACKUP_VERSION = 1;
@@ -80,7 +81,7 @@ export async function openBackup(text, password) {
 	const { wrapKey } = await deriveKeys(file.email, password);
 	let userKey;
 	try {
-		userKey = await unwrapUserKey(file.wrapped_key, wrapKey);
+		userKey = await unwrapUserKey(file.wrapped_key, wrapKey, keyAad(file.user_id));
 	} catch (e) {
 		if (e instanceof DecryptError) throw new BackupError('Incorrect password for this backup.');
 		throw e;

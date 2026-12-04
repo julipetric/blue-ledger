@@ -43,6 +43,9 @@
 		if (auth.recovery && page.url.pathname !== '/login/reset') goto('/login/reset');
 	});
 
+	// The sign-in pages show no portfolio data, and a sign-in changes the revision while their
+	// form is still reporting its outcome: they are not re-mounted by it.
+	let onLogin = $derived(page.url.pathname.startsWith('/login'));
 	let ownBook = $derived(vault.open && vault.hasBook);
 	let tabs = $derived(TABS.filter((t) => !t.ownBookOnly || ownBook));
 	let needsOnboarding = $derived(vault.open && !vault.hasBook);
@@ -139,7 +142,7 @@
 		<Unlock />
 	{:else}
 		{#if needsOnboarding}<Onboarding />{/if}
-		{#key revision.n}
+		{#key onLogin ? -1 : revision.n}
 			{@render children()}
 		{/key}
 	{/if}

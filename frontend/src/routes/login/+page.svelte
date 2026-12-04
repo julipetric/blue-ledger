@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { auth, isSignedIn, initAuth, WRONG_CREDENTIALS } from '$lib/auth.svelte.js';
 	import { vault, initVault, signIn, signUp, startGuest, warmEngine, messagesOf } from '$lib/vault.svelte.js';
+	import { passwordProblem, MIN_LENGTH, PASSWORD_HINT } from '$lib/password.js';
 	import Status from '$lib/components/Status.svelte';
 
 	let email = $state('');
@@ -25,8 +26,10 @@
 
 	$effect(() => {
 		// An expired session still counts as signed in until a new one replaces it, so the form
-		// stays reachable from the "Sign in again" link.
-		if (vault.ready && isSignedIn() && !auth.expired && busy === null) goto('/');
+		// stays reachable from the "Sign in again" link. A failure after the sign-in service accepted the
+		// credentials (the account could not be read, say) keeps the form and its message on screen so
+		// the person can retry.
+		if (vault.ready && isSignedIn() && !auth.expired && busy === null && !signInError && !signUpError) goto('/');
 	});
 
 	let mismatch = $derived(confirm !== '' && newPassword !== confirm);
@@ -49,7 +52,8 @@
 	async function submitSignUp() {
 		signUpError = null;
 		notice = null;
-		if (newPassword.length < 8) return void (signUpError = 'Use at least 8 characters.');
+		const problem = passwordProblem(newPassword, newEmail);
+		if (problem) return void (signUpError = problem);
 		if (mismatch) return void (signUpError = 'The passwords do not match.');
 		busy = 'signup';
 		try {
@@ -111,7 +115,8 @@
 				</div>
 				<div class="field">
 					<label for="su-password">Password</label>
-					<input id="su-password" type="password" autocomplete="new-password" minlength="8" onfocus={warmEngine} bind:value={newPassword} />
+					<input id="su-password" type="password" autocomplete="new-password" minlength={MIN_LENGTH} aria-describedby="su-hint" onfocus={warmEngine} bind:value={newPassword} />
+					<p class="muted small" id="su-hint">{PASSWORD_HINT}</p>
 				</div>
 				<div class="field">
 					<label for="su-confirm">Repeat the password</label>
