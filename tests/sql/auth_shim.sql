@@ -28,3 +28,8 @@ $$;
 grant usage on schema auth to authenticated, anon;
 grant execute on function auth.uid() to authenticated, anon;
 grant select on auth.users to authenticated;
+
+-- Supabase grants every role of the API full access to what is created in `public`; the
+-- migrations narrow that down.
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;

@@ -267,18 +267,98 @@ def test_row_level_security_isolates_users(conn, db_url):
             assert c.execute("select count(*) from transactions").fetchone()[0] > 0
             assert c.execute("select count(*) from postings").fetchone()[0] > 0
             assert c.execute("select count(*) from account_balances where book_id = %s", (b.id,)).fetchone()[0] == 0
-            c.execute("update books set title = 'x' where id = %s", (b.id,))
-            assert c.execute("select count(*) from books where title = 'x'").fetchone()[0] == 0
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                c.execute("insert into prices (book_id, date, commodity, amount, currency) "
-                          "values (%s, '2026-01-01', 'X', 1, 'USD')", (b.id,))
     with psycopg.connect(db_url) as c:
         with c.transaction():
             c.execute("set local role authenticated")
             c.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(user_b),))
             assert c.execute("select count(*) from transactions").fetchone()[0] == 0
-            c.execute("delete from books where id = %s", (a.id,))
+            assert c.execute("select count(*) from books where id = %s", (a.id,)).fetchone()[0] == 0
     assert store.get_book(conn, user_a) is not None
+
+
+API_TABLES = ("books", "commodities", "accounts", "transactions", "postings", "prices")
+
+
+def _as(c, role: str, user: uuid.UUID | None = None):
+    c.execute(f"set local role {role}")
+    if user is not None:
+        c.execute("select set_config('request.jwt.claim.sub', %s, true)", (str(user),))
+
+
+@pytest.mark.parametrize("statement", [
+    "insert into books (user_id, title) values ('{user}', 'x')",
+    "insert into commodities (book_id, symbol, date) values ('{book}', 'X', '2026-01-01')",
+    "insert into accounts (book_id, name, open_date) values ('{book}', 'Assets:X', '2026-01-01')",
+    "insert into transactions (book_id, date) values ('{book}', '2026-01-01')",
+    "insert into postings (transaction_id, position, account, units, currency) values (1, 0, 'A:B', 1, 'USD')",
+    "insert into prices (book_id, date, commodity, amount, currency) values ('{book}', '2026-01-01', 'X', 1, 'USD')",
+    "update books set title = 'x'",
+    "update commodities set symbol = 'X'",
+    "update accounts set name = 'x'",
+    "update transactions set narration = 'x'",
+    "update postings set currency = 'X'",
+    "update prices set amount = 2",
+    "delete from books",
+    "delete from commodities",
+    "delete from accounts",
+    "delete from transactions",
+    "delete from postings",
+    "delete from prices",
+    "truncate books cascade",
+    "truncate postings",
+])
+def test_signed_in_users_cannot_write_through_postgrest(conn, db_url, statement):
+    # PostgREST runs as `authenticated`: a write that reached the tables would skip the
+    # validation gate, so the role holds no write privilege on any table.
+    from backend import store
+
+    user = new_user(conn)
+    book = store.create_book(conn, user, seed="demo")
+    sql = statement.format(user=user, book=book.id)
+    with psycopg.connect(db_url) as c:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with c.transaction():
+                _as(c, "authenticated", user)
+                c.execute(sql)
+
+
+def test_authenticated_holds_only_select_on_the_tables_and_view(conn):
+    rows = conn.execute(
+        "select table_name, privilege_type from information_schema.role_table_grants "
+        "where table_schema = 'public' and grantee = 'authenticated'").fetchall()
+    assert {r[1] for r in rows} == {"SELECT"}
+    assert {r[0] for r in rows} == {*API_TABLES, "account_balances"}
+
+
+def test_policies_are_select_only(conn):
+    rows = conn.execute("select tablename, cmd from pg_policies where schemaname = 'public'").fetchall()
+    assert {r[0] for r in rows} == set(API_TABLES)
+    assert {r[1] for r in rows} == {"SELECT"}
+
+
+@pytest.mark.parametrize("table", [*API_TABLES, "account_balances"])
+def test_anon_can_read_nothing(conn, db_url, table):
+    from backend import store
+
+    store.create_book(conn, new_user(conn), seed="empty")
+    with psycopg.connect(db_url) as c:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with c.transaction():
+                _as(c, "anon")
+                c.execute(f"select * from {table}")
+
+
+def test_account_balances_respects_row_level_security(conn, db_url):
+    from backend import store
+
+    user_a, user_b = new_user(conn), new_user(conn)
+    store.create_book(conn, user_a, seed="demo")
+    b = store.create_book(conn, user_b, seed="empty")
+    with psycopg.connect(db_url) as c:
+        with c.transaction():
+            _as(c, "authenticated", user_b)
+            assert c.execute("select count(*) from account_balances").fetchone()[0] == 0
+            assert c.execute("select count(*) from account_balances where book_id = %s", (b.id,)).fetchone()[0] == 0
 
 
 def test_connections_never_prepare_statements(db_url):
