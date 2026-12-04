@@ -386,3 +386,26 @@ def test_deeply_nested_json_is_422(client):
     body = b"[" * 30000
     response = client.post("/api/compute", content=body, headers={"content-type": "application/json"})
     assert response.status_code == 422
+
+
+def _street_config():
+    from scripts import lenses
+
+    return lenses.parse({
+        "base": "USD", "planning": "USD",
+        "lenses": [{"id": "USD", "kind": "base"}, {"id": "EUR", "kind": "rate"}],
+        "benchmarks": [{"id": "cash", "kind": "cash"},
+                       {"id": "street", "kind": "cash", "column": "street",
+                        "history": {"source": "example"}}],
+    })
+
+
+def test_a_rate_history_benchmark_needs_the_lens_its_rates_are_quoted_in():
+    cfg = _street_config()
+    base = {"lenses": ["USD", "EUR"], "benchmark": "street"}
+    assert settings.validate_document({**base, "planning_lens": "USD"}, cfg, [])["benchmark"] == "street"
+    with pytest.raises(settings.SettingsError) as info:
+        settings.validate_document({**base, "planning_lens": "EUR"}, cfg, [])
+    assert any("street" in m and "USD" in m and "EUR" in m for m in info.value.errors)
+    # a benchmark without a rate column is expressed in whichever lens plans
+    assert settings.validate_document({"benchmark": "cash", "planning_lens": "EUR"}, cfg, [])

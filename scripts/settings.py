@@ -14,6 +14,8 @@ A document is a JSON object with the sections
 The document is the editable part of plan.yaml and buckets.yaml. Plan `notes` and bucket
 `display` are not editable and survive every change. Lenses and benchmarks are chosen from
 the ones lenses.yaml declares; accounts are chosen from the ledger's asset accounts.
+A benchmark with a rate history is quoted in the configuration's planning lens, so it is
+accepted only while that lens plans.
 
 `validate_document` is the only gate: it rejects unknown keys at every level, enforces the
 limits below and checks every reference, collecting one message per offender. A document
@@ -373,6 +375,10 @@ def validate_document(doc, cfg: LensConfig, accounts) -> dict:
             result["benchmark"] = doc["benchmark"]
         else:
             check.fail(f"benchmark: unknown benchmark {str(doc['benchmark'])[:MAX_STRING]!r}")
+    chosen = next((b for b in cfg.benchmarks if b.id == result.get("benchmark")), None)
+    if chosen is not None and chosen.column and "planning_lens" in result and result["planning_lens"] != cfg.planning:
+        check.fail(f"benchmark: {chosen.id!r} holds a rate history quoted in {cfg.planning}, "
+                   f"so it cannot be compared in the planning lens {result['planning_lens']}")
     savings = check.number("document", {"savings_per_month": doc.get("savings_per_month", 0)},
                            "savings_per_month", 0, MAX_AMOUNT)
     result["savings_per_month"] = savings if savings is not None else 0
