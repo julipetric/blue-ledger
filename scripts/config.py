@@ -34,6 +34,8 @@ process sees the environment as it is when the value is needed.
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
 
@@ -140,13 +142,35 @@ def supabase_jwt_secret() -> str | None:
     return _first_env("SUPABASE_JWT_SECRET")
 
 
+_valuation_override: ContextVar[str | None] = ContextVar("valuation_override", default=None)
+
+
+@contextmanager
+def valuation_as_of(day: str | date):
+    """Value everything computed inside the block at `day`, whatever the environment says.
+
+    The override lives in a context variable, so it is private to the calling thread or
+    task: concurrent requests, each valuing its own book on its own date, do not see each
+    other's value and the process environment is never touched.
+    """
+    token = _valuation_override.set(date.fromisoformat(str(day)).isoformat())
+    try:
+        yield
+    finally:
+        _valuation_override.reset(token)
+
+
 def valuation_date() -> str:
     """ISO date every valuation uses.
 
-    VALUATION_DATE when set. Otherwise, with LEDGER_FILE unset the engine reads the bundled
+    The date of an enclosing `valuation_as_of` block when there is one, else VALUATION_DATE
+    when set. Otherwise, with LEDGER_FILE unset the engine reads the bundled
     demo, a fixed dataset that ends on DEMO_END, and values it on that date so every
     output derived from it is reproducible. With a ledger of one's own, today.
     """
+    override = _valuation_override.get()
+    if override:
+        return override
     value = os.environ.get("VALUATION_DATE")
     if value:
         return date.fromisoformat(value).isoformat()
