@@ -11,8 +11,8 @@
 <div class="page-head">
 	<h1>Privacy</h1>
 	<p>
-		Blue Ledger is built so the people who run it cannot read your portfolio. This page says how, and where the
-		limits are.
+		Blue Ledger is built so the people who run it cannot read your portfolio without your password. This page says
+		how, and where the limits are.
 	</p>
 </div>
 
@@ -22,8 +22,9 @@
 		<p>
 			When you create an account, your browser turns your email and password into two secrets with a deliberately slow
 			function (Argon2id). One of them is sent to the sign-in service in place of your password. The other never
-			leaves your browser: it protects a random key, and that key encrypts your portfolio (AES-256-GCM). Only the
-			protected key and the encrypted portfolio are stored on the server.
+			leaves your browser: it protects a random key, and that key encrypts your portfolio (AES-256-GCM). The server
+			stores the protected key and the encrypted portfolio, and the sign-in service stores the first secret. Neither
+			is your password, and none of them opens the portfolio without it.
 		</p>
 		<p>
 			Every number you see is computed in your browser. The portfolio is decrypted there, a copy of the ledger engine
@@ -49,14 +50,16 @@
 	<section class="section" aria-labelledby="cannot-h">
 		<h2 id="cannot-h">What it cannot see</h2>
 		<ul>
-			<li>Your password, or any secret that could open your portfolio.</li>
+			<li>Your password, or the key that opens your portfolio in the clear.</li>
 			<li>Your holdings, transactions, goals, settings or any computed number.</li>
 			<li>The content of your backups or of the file you export.</li>
 		</ul>
 		<p>
 			This holds for the database, its backups and the server logs alike: nobody with access to them can read a
-			portfolio, the operator included. Each encrypted item is also bound to your account and its purpose, so the
-			server cannot swap one user's data for another's without the decryption failing.
+			portfolio without the password, the operator included. The password is the only thing that stands in the way,
+			so see "What you have to trust" about guessing. Each encrypted item, and the protected key, is also bound to
+			your account and its purpose, so the server cannot swap one user's data for another's without the decryption
+			failing.
 		</p>
 	</section>
 
@@ -86,6 +89,18 @@
 			source, the engine and its libraries are served from this site itself and pinned by hash (no third party serves
 			code that sees your portfolio), and a strict content security policy limits where the page may load code from
 			and send data to. You can also read the source and run it yourself.
+		</p>
+		<p>
+			<strong>Password guessing.</strong> Whoever holds a copy of the database can try passwords offline: the protected
+			key and the stored sign-in secret are enough to check a guess. Each guess costs one Argon2id evaluation (64 MiB
+			of memory, 3 passes), which slows an attacker down but does not stop one. A long, unique password is what keeps
+			your data private. Blue Ledger asks for at least 12 characters and refuses the most common passwords; a
+			passphrase of several unrelated words is better still.
+		</p>
+		<p>
+			<strong>Old copies and deletion.</strong> The server cannot read your encrypted data, and it cannot change it
+			without the decryption failing. It can, however, serve you an older copy of it, or delete it. Keep an encrypted
+			backup.
 		</p>
 		<p>
 			Features that need the plain portfolio on a server, such as fetching prices on your behalf or an assistant that

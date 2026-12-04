@@ -15,6 +15,7 @@
 		checkDraft,
 		recordDraft,
 		recompute,
+		BookConflict,
 		messagesOf
 	} from '$lib/vault.svelte.js';
 	import Status from '$lib/components/Status.svelte';
@@ -170,6 +171,11 @@
 			await reload();
 		} catch (e) {
 			recordErrors = messagesOf(e);
+			// A conflict means the book was read again: the list shows the other session's entries.
+			if (e instanceof BookConflict) {
+				recompute().catch(() => {});
+				await reload();
+			}
 		} finally {
 			busy = null;
 		}

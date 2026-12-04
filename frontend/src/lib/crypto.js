@@ -7,8 +7,8 @@
 //   user key: 32 random bytes (AES-256-GCM), stored only wrapped by the wrapping key.
 //
 // Every stored blob is `v1.` + base64url(12-byte IV || AES-GCM ciphertext) with additional
-// authenticated data `${userId}:${purpose}`, so a blob cannot be replayed for another user or
-// purpose.
+// authenticated data `${userId}:${purpose}` (`book`, `settings`, `key`), so a blob cannot be
+// replayed for another user or purpose; the wrapped user key is bound the same way.
 
 import { argon2id } from 'hash-wasm';
 
@@ -126,14 +126,31 @@ async function open(key, blob, aad) {
 	}
 }
 
-/** Wraps the user key with the wrapping key. @returns {Promise<string>} a `v1.` blob */
-export async function wrapUserKey(userKey, wrapKey) {
-	return seal(wrapKey, new Uint8Array(await crypto.subtle.exportKey('raw', userKey)), undefined);
+/** The authenticated data of a wrapped user key. */
+export const keyAad = (userId) => `${userId}:key`;
+
+function requireAad(aad) {
+	if (typeof aad !== 'string' || aad.length === 0) throw new TypeError('A wrapped key needs its authenticated data');
 }
 
-/** Opens a wrapped user key; throws DecryptError when the wrapping key is wrong. */
-export async function unwrapUserKey(wrapped, wrapKey) {
-	const raw = await open(wrapKey, wrapped, undefined);
+/**
+ * Wraps the user key with the wrapping key.
+ * @param {string} aad `${userId}:key`
+ * @returns {Promise<string>} a `v1.` blob
+ */
+export async function wrapUserKey(userKey, wrapKey, aad) {
+	requireAad(aad);
+	return seal(wrapKey, new Uint8Array(await crypto.subtle.exportKey('raw', userKey)), aad);
+}
+
+/**
+ * Opens a wrapped user key; throws DecryptError when the wrapping key or the authenticated
+ * data is wrong.
+ * @param {string} aad `${userId}:key`
+ */
+export async function unwrapUserKey(wrapped, wrapKey, aad) {
+	requireAad(aad);
+	const raw = await open(wrapKey, wrapped, aad);
 	if (raw.length !== KEY_BYTES) throw new DecryptError();
 	return crypto.subtle.importKey('raw', raw, 'AES-GCM', true, ['encrypt', 'decrypt']);
 }

@@ -19,6 +19,7 @@
 		messagesOf
 	} from '$lib/vault.svelte.js';
 	import { downloadText } from '$lib/download.js';
+	import { passwordProblem, MIN_LENGTH, PASSWORD_HINT } from '$lib/password.js';
 
 	/** @type {'main' | 'password' | 'import' | 'plain' | 'delete-book' | 'delete-vault' | 'delete-guest'} */
 	let view = $state('main');
@@ -102,7 +103,8 @@
 	}
 
 	async function submitPassword() {
-		if (next.length < 8) return void (error = 'Use at least 8 characters for the new password.');
+		const problem = passwordProblem(next, vault.email ?? '');
+		if (problem) return void (error = problem);
 		if (mismatch) return void (error = 'The new passwords do not match.');
 		if (
 			await run(async () => {
@@ -236,7 +238,8 @@
 						</div>
 						<div class="field">
 							<label for="pw-new">New password</label>
-							<input id="pw-new" type="password" autocomplete="new-password" minlength="8" required bind:value={next} />
+							<input id="pw-new" type="password" autocomplete="new-password" minlength={MIN_LENGTH} required aria-describedby="pw-hint" bind:value={next} />
+							<p class="muted small" id="pw-hint">{PASSWORD_HINT}</p>
 						</div>
 						<div class="field">
 							<label for="pw-again">Repeat the new password</label>

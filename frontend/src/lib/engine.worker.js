@@ -4,8 +4,8 @@
 // Messages in:   {id, type: 'init'} | {id, type: 'call', name, args}
 // Messages out:  {type: 'progress', stage} | {id, ok: true, result} | {id, ok: false, message, errors?}
 //
-// The worker never talks to the network after boot: fetch, XMLHttpRequest and WebSocket are
-// replaced so that the plain book can only be read, never sent, by anything running here.
+// The network lock (see lockNetwork) is installed before the runtime boots, so nothing that
+// runs in this worker, boot included, can reach any address but the engine's own files.
 
 const BASE = new URL('/engine/', self.location.origin).href;
 
@@ -29,26 +29,75 @@ let pyodide = null;
 let booting = null;
 let vault = null;
 
-function lockNetwork() {
-	const reject = () => {
-		throw new Error('The engine has no network access');
-	};
-	const nativeFetch = self.fetch.bind(self);
-	self.fetch = (input, init) => {
-		const url = new URL(input instanceof Request ? input.url : String(input), self.location.href);
-		if (!url.href.startsWith(BASE)) return Promise.reject(new Error('The engine has no network access'));
-		return nativeFetch(input, init);
-	};
-	self.XMLHttpRequest = function () {
-		reject();
-	};
-	self.WebSocket = function () {
-		reject();
-	};
-	self.EventSource = function () {
-		reject();
-	};
+/**
+ * Whether `target` names a file of the engine directory: same origin, path under `/engine/`,
+ * no query string and no fragment (a query or fragment is the one place a request could carry
+ * data to the origin's server).
+ */
+function isEnginePath(target) {
+	let url;
+	try {
+		url = new URL(target, self.location.href);
+	} catch {
+		return false;
+	}
+	return url.origin === self.location.origin && url.href.startsWith(BASE) && url.search === '' && url.hash === '';
 }
+
+const NO_NETWORK = 'The engine has no network access';
+
+/**
+ * Replaces the browser's network entry points in this worker's global scope. What stays
+ * possible: `fetch` and `importScripts` of the engine's own files, with GET or HEAD only. What
+ * is refused: every other address, XMLHttpRequest, WebSocket, EventSource and
+ * `navigator.sendBeacon`. The replacements are read-only and not configurable, so code in the
+ * worker cannot put the originals back through the global object.
+ *
+ * This is a guard against code in the worker reaching the network by the usual APIs, not a
+ * sandbox: the worker's Content-Security-Policy (`connect-src 'self'`, `worker-src 'self'`) is
+ * what the browser enforces, and neither covers what a script that already runs here could
+ * still try through APIs this lock does not name (for example nested workers or WebRTC).
+ * The engine's Python and JavaScript are first-party code served from this origin.
+ */
+function lockNetwork() {
+	const refuse = () => {
+		throw new Error(NO_NETWORK);
+	};
+	const lock = (target, name, value) =>
+		Object.defineProperty(target, name, { value, writable: false, configurable: false, enumerable: true });
+	const nativeFetch = self.fetch.bind(self);
+	lock(self, 'fetch', (input, init) => {
+		const request = input instanceof Request ? input : null;
+		const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+		const hasBody = init?.body != null || (request !== null && request.body !== null);
+		if (!isEnginePath(request ? request.url : String(input)) || !['GET', 'HEAD'].includes(method) || hasBody) {
+			return Promise.reject(new Error(NO_NETWORK));
+		}
+		return nativeFetch(input, init);
+	});
+	if (typeof self.importScripts === 'function') {
+		const nativeImport = self.importScripts.bind(self);
+		lock(self, 'importScripts', (...urls) => {
+			if (!urls.every((u) => isEnginePath(String(u)))) refuse();
+			return nativeImport(...urls);
+		});
+	}
+	lock(self, 'XMLHttpRequest', function () {
+		refuse();
+	});
+	lock(self, 'WebSocket', function () {
+		refuse();
+	});
+	lock(self, 'EventSource', function () {
+		refuse();
+	});
+	if (self.navigator && 'sendBeacon' in self.navigator) {
+		// `sendBeacon` lives on the navigator's prototype; an own property on the instance shadows it.
+		lock(self.navigator, 'sendBeacon', () => false);
+	}
+}
+
+lockNetwork();
 
 async function boot() {
 	const progress = (stage) => self.postMessage({ type: 'progress', stage });
@@ -73,7 +122,6 @@ async function boot() {
 		pyodide.FS.writeFile(target, bytes);
 	}
 	await pyodide.runPythonAsync(BOOT_PY);
-	lockNetwork();
 	progress('Ready');
 }
 

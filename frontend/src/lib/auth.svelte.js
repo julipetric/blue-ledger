@@ -13,6 +13,9 @@
  */
 
 import { invalidateViews } from './revision.svelte.js';
+import { ApiError, SERVER_UNREACHABLE, fetchMe, requestJson, rejectionMessages } from './me.js';
+
+export { ApiError, SERVER_UNREACHABLE, rejectionMessages };
 
 export const auth = $state({
 	ready: false,
@@ -27,24 +30,15 @@ export const auth = $state({
 export const account = $state({
 	loaded: false,
 	user: null,
-	/** `{kdf, wrapped_key, book_version, book_bytes}` or null when no vault exists yet. */
+	/**
+	 * `{kdf, wrapped_key, previous_wrapped_key, book_version, book_bytes}`, or null when the
+	 * server answered that no vault exists yet. Stays null, with `loaded` false, while the
+	 * answer is unknown.
+	 */
 	vault: null,
 	/** True once the API answered 503: signed-in routes are off and the app shows the demo. */
 	unavailable: false
 });
-
-/** A failed API call; `messages` are shown to the person as they are. */
-export class ApiError extends Error {
-	/**
-	 * @param {number} status
-	 * @param {string[]} messages
-	 */
-	constructor(status, messages) {
-		super(messages.join(' '));
-		this.status = status;
-		this.messages = messages;
-	}
-}
 
 let client = null;
 let initPromise = null;
@@ -143,10 +137,15 @@ export async function signUpWithSecret(email, authSecret) {
 	return { needsConfirmation: !data.session };
 }
 
-/** Sets the signed-in user's sign-in secret. */
-export async function updateSecret(authSecret) {
+/**
+ * Sets the signed-in user's sign-in secret. With `tolerateSame`, a refusal because the secret
+ * is already the current one counts as success (a recovery that repeats the same password).
+ */
+export async function updateSecret(authSecret, { tolerateSame = false } = {}) {
 	await initAuth();
-	fail((await client.auth.updateUser({ password: authSecret })).error);
+	const { error } = await client.auth.updateUser({ password: authSecret });
+	if (tolerateSame && error?.code === 'same_password') return;
+	fail(error);
 }
 
 /** Emails a password-recovery link that opens `/login/reset`. */
@@ -187,70 +186,49 @@ export async function authFetch(path, init = {}) {
 	return res;
 }
 
-const messageOf = (m) => (typeof m === 'string' ? m : (m?.msg ?? 'The request was rejected.'));
-
-/** Messages of a 422 body: `{detail: [...]}` or `{errors: [...]}`. */
-export function rejectionMessages(body) {
-	const list = body?.detail ?? body?.errors;
-	if (Array.isArray(list) && list.length > 0) return list.map(messageOf);
-	if (typeof list === 'string') return [list];
-	return ['The request was rejected.'];
-}
-
 /**
- * authFetch with a JSON body and a parsed JSON answer.
+ * authFetch with a JSON body and a parsed JSON answer (see `requestJson`). A 503 turns the
+ * accounts off for this session.
  * @param {string} path
  * @param {{method?: string, json?: any}} [options]
  * @returns {Promise<any>} the body, or null for 204
- * @throws {ApiError} with messages for 401, 422, 429, 503 and any other non-2xx status
+ * @throws {ApiError} with messages for 401, 409, 422, 429, 503 and any other non-2xx status
  */
-export async function authJson(path, { method = 'GET', json } = {}) {
-	const init = { method };
-	if (json !== undefined) {
-		init.body = JSON.stringify(json);
-		init.headers = { 'Content-Type': 'application/json' };
-	}
-	let res;
-	try {
-		res = await authFetch(path, init);
-	} catch {
-		throw new ApiError(0, ['The server is not reachable. Check your connection and try again.']);
-	}
-	if (res.status === 204) return null;
-	const body = await res.json().catch(() => null);
-	if (res.ok) return body;
-	if (res.status === 401) throw new ApiError(401, ['Your session expired. Sign in again.']);
-	if (res.status === 429) throw new ApiError(429, ['Too many requests, try again in a minute.']);
-	if (res.status === 503) {
-		account.unavailable = true;
-		invalidateViews({ remount: true });
-		throw new ApiError(503, ['Accounts are unavailable right now. Showing the demo portfolio.']);
-	}
-	if (res.status === 413) throw new ApiError(413, ['That is larger than the server accepts.']);
-	if (res.status === 422) throw new ApiError(422, rejectionMessages(body));
-	throw new ApiError(res.status, [`The request failed (${res.status}).`]);
+export function authJson(path, options = {}) {
+	return requestJson((init) => authFetch(path, init), options, {
+		onUnavailable() {
+			account.unavailable = true;
+			invalidateViews({ remount: true });
+		}
+	});
 }
 
 /**
- * Load `GET /api/me` once per session; `force` reads it again. Resolves with the account state.
+ * Load `GET /api/me` once per session; `force` reads it again. Resolves with the account state
+ * when the server answered 200; `account.vault` is null only if that answer says the account has
+ * no vault. Any failure rejects with an `ApiError` (and is not remembered, so the next call asks
+ * again): a failed read says nothing about whether a vault exists.
  * @param {boolean} [force]
  */
 export function loadAccount(force = false) {
 	if (force) accountPromise = null;
-	accountPromise ??= (async () => {
-		try {
-			const me = await authJson('/api/me');
-			account.user = me.user;
-			account.vault = me.vault;
-		} catch (e) {
-			if (!(e instanceof ApiError)) throw e;
-			// 401 leaves `auth.expired` set and 503 leaves `account.unavailable` set; the
-			// app falls back to the demo either way.
-			account.vault = null;
-		} finally {
-			account.loaded = true;
-		}
+	const mine = (accountPromise ??= (async () => {
+		const me = await fetchMe(authJson);
+		account.user = me.user;
+		account.vault = me.vault;
+		account.loaded = true;
 		return account;
-	})();
-	return accountPromise;
+	})());
+	mine.catch(() => {
+		if (accountPromise === mine) accountPromise = null;
+	});
+	return mine;
+}
+
+/** The id of the user the sign-in service says is signed in, or null. */
+export async function sessionUserId() {
+	await initAuth();
+	if (!client) return null;
+	const { data } = await client.auth.getSession();
+	return data.session?.user?.id ?? null;
 }
