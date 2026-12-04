@@ -14,13 +14,24 @@ Rules this module keeps:
   the `books.version` bump. The book row is locked for the duration, so concurrent writers
   to one book are serialised and each validates against the book the other left.
 * A draft may contain only transactions, prices and account openings, and no `option`,
-  `plugin` or `include` line: those would change how the whole book loads.
+  `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` or `popmeta` line: those would change
+  how the whole book loads.
+* Rendering writes a stored value into beancount text only when it fits the token it is
+  written as: accounts match beancount's account grammar, currencies its currency grammar,
+  tags and links its tag grammar, and text fields hold no line break or control character.
+  The same checks run on a draft's entries, so a book the gate accepts always renders.
+  `load` also refuses text with a directive the store does not emit (`include`, `plugin`,
+  tag and metadata pushes, or more `option` lines than the book's options produce), so a
+  stored value cannot make the loader read a file or run code.
+* Loader failures are reported to callers as `StoredBookError`, whose message is fixed;
+  the loader's own text stays in `StoredBookError.detail` for logging.
 
 Numbers in `list_transactions` are decimal strings, so no precision is lost in JSON.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import uuid
@@ -34,12 +45,39 @@ from beancount import loader
 from beancount.core import data as bdata
 from psycopg.types.json import Jsonb
 
-from scripts import config, lenses, views
+from scripts import config, lenses, portfolio, views
+
+log = logging.getLogger(__name__)
 
 SEEDS = ("demo", "empty")
+# Per-book caps, checked when a draft is appended: they bound what one account can store.
+MAX_TRANSACTIONS = 5_000
+MAX_ACCOUNTS = 1_000
+MAX_COMMODITIES = 1_000
+MAX_PRICES = 100_000
 ALLOWED_DRAFT_ENTRIES = (bdata.Transaction, bdata.Price, bdata.Open)
-_FORBIDDEN_DRAFT_LINE = re.compile(r"^\s*(option|plugin|include)\b", re.MULTILINE)
+_FORBIDDEN_DRAFT_LINE = re.compile(
+    r"^\s*(option|plugin|include|pushtag|poptag|pushmeta|popmeta)\b", re.MULTILINE)
+_FORBIDDEN_DRAFT_MESSAGE = (
+    "a draft may not contain option, plugin, include, pushtag, poptag, pushmeta or popmeta lines")
+# Directives the loader acts on outside the entries: `render` never emits these, and emits
+# `option` only in its header.
+_FOREIGN_DIRECTIVE = re.compile(r"^\s*(include|plugin|pushtag|poptag|pushmeta|popmeta)\b", re.MULTILINE)
+_OPTION_DIRECTIVE = re.compile(r"^\s*option\b", re.MULTILINE)
 _DRAFT_SOURCE = "<string>"
+BOOKING_METHODS = ("STRICT", "STRICT_WITH_SIZE", "FIFO", "LIFO", "HIFO", "AVERAGE", "NONE")
+
+STORED_BOOK_MESSAGE = "the stored book could not be loaded"
+
+# Beancount's lexer accepts any non-ASCII character inside account names.
+_NON_ASCII = r"[^\x00-\x7f\s]"
+_ACCOUNT = re.compile(
+    rf"(?:[A-Z]|{_NON_ASCII})(?:[A-Za-z0-9-]|{_NON_ASCII})*"
+    rf"(?::(?:[A-Z0-9]|{_NON_ASCII})(?:[A-Za-z0-9-]|{_NON_ASCII})*)+")
+_CURRENCY = re.compile(r"/?[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?")
+_TAG = re.compile(r"[A-Za-z0-9_/.-]+")
+_FLAG = re.compile(r"[*!&#?%A-Z]")
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 
 
 class DraftRejected(Exception):
@@ -48,6 +86,18 @@ class DraftRejected(Exception):
     def __init__(self, errors: list[str]):
         super().__init__("; ".join(errors))
         self.errors = errors
+
+
+class StoredBookError(RuntimeError):
+    """The stored book cannot be rendered or loaded.
+
+    `str(error)` is a fixed message that is safe to show a client; `detail` carries the
+    specifics (loader messages, the offending value) for logs only.
+    """
+
+    def __init__(self, detail: str):
+        super().__init__(STORED_BOOK_MESSAGE)
+        self.detail = detail
 
 
 class BookExists(Exception):
@@ -126,8 +176,6 @@ def create_book(conn: psycopg.Connection, user_id: uuid.UUID, seed: str = "demo"
     entries: list = []
     options = {"operating_currencies": ["USD"], "booking_method": "FIFO"}
     if seed == "demo":
-        from scripts import portfolio
-
         entries, beancount_options = portfolio.load_ledger(config.DEMO_DIR / "ledger" / "main.beancount")
         options = {
             "operating_currencies": list(beancount_options["operating_currency"]),
@@ -228,21 +276,50 @@ def _insert_entries(conn: psycopg.Connection, book_id: uuid.UUID, entries: list)
 # --- rows to beancount text ----------------------------------------------------------------
 
 
+def _token(pattern: re.Pattern, kind: str):
+    def check(value) -> str:
+        if not isinstance(value, str) or not pattern.fullmatch(value):
+            raise StoredBookError(f"{kind} {value!r} is not valid beancount")
+        return value
+    return check
+
+
+_account = _token(_ACCOUNT, "account")
+_currency = _token(_CURRENCY, "currency")
+_tag = _token(_TAG, "tag or link")
+_flag = _token(_FLAG, "flag")
+
+
+def _text(value: str) -> str:
+    """`value` when it holds no line break or control character."""
+    if _CONTROL.search(value):
+        raise StoredBookError(f"text {value!r} contains a line break or control character")
+    return value
+
+
 def _quote(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return '"' + _text(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _option_lines(book: Book) -> list[str]:
+    method = book.options.get("booking_method", "FIFO")
+    if method not in BOOKING_METHODS:
+        raise StoredBookError(f"booking method {method!r} is not one of {BOOKING_METHODS}")
+    lines = [f'option "title" {_quote(book.title)}']
+    lines += [f'option "operating_currency" {_quote(_currency(c))}'
+              for c in book.options.get("operating_currencies", [])]
+    lines.append(f'option "booking_method" {_quote(method)}')
+    return lines
 
 
 def render(conn: psycopg.Connection, book: Book) -> str:
     """The book as beancount text, ordered by date and then id, so equal rows give equal text."""
-    out = [f"option \"title\" {_quote(book.title)}"]
-    for currency in book.options.get("operating_currencies", []):
-        out.append(f'option "operating_currency" {_quote(currency)}')
-    out.append(f'option "booking_method" {_quote(book.options.get("booking_method", "FIFO"))}')
+    out = _option_lines(book)
     out.append("")
 
     for symbol, name, d in conn.execute(
             "select symbol, name, date from commodities where book_id = %s order by date, symbol", (book.id,)):
-        out.append(f"{d} commodity {symbol}")
+        out.append(f"{d} commodity {_currency(symbol)}")
         if name:
             out.append(f"  name: {_quote(name)}")
     out.append("")
@@ -250,11 +327,11 @@ def render(conn: psycopg.Connection, book: Book) -> str:
     for name, open_date, close_date, currencies in conn.execute(
             "select name, open_date, close_date, currencies from accounts where book_id = %s "
             "order by open_date, name", (book.id,)).fetchall():
-        out.append(f"{open_date} open {name} {','.join(currencies)}".rstrip())
+        out.append(f"{open_date} open {_account(name)} {','.join(_currency(c) for c in currencies)}".rstrip())
     for name, close_date in conn.execute(
             "select name, close_date from accounts where book_id = %s and close_date is not null "
             "order by close_date, name", (book.id,)):
-        out.append(f"{close_date} close {name}")
+        out.append(f"{close_date} close {_account(name)}")
     out.append("")
 
     postings: dict[int, list[str]] = {}
@@ -263,21 +340,21 @@ def render(conn: psycopg.Connection, book: Book) -> str:
             "p.cost_date, p.price, p.price_currency from postings p "
             "join transactions t on t.id = p.transaction_id where t.book_id = %s "
             "order by p.transaction_id, p.position", (book.id,)):
-        line = f"  {account}  {_num(units)} {currency}"
+        line = f"  {_account(account)}  {_num(units)} {_currency(currency)}"
         if cost is not None:
-            line += f" {{{_num(cost)} {cost_currency}, {cost_date}}}"
+            line += f" {{{_num(cost)} {_currency(cost_currency)}, {cost_date}}}"
         if price is not None:
-            line += f" @ {_num(price)} {price_currency}"
+            line += f" @ {_num(price)} {_currency(price_currency)}"
         postings.setdefault(tx_id, []).append(line)
 
     for tx_id, d, flag, payee, narration, tags, links in conn.execute(
             "select id, date, flag, payee, narration, tags, links from transactions where book_id = %s "
             "order by date, id", (book.id,)):
-        head = f"{d} {flag}"
+        head = f"{d} {_flag(flag)}"
         if payee is not None:
             head += f" {_quote(payee)}"
         head += f" {_quote(narration)}"
-        head += "".join(f" #{t}" for t in tags) + "".join(f" ^{k}" for k in links)
+        head += "".join(f" #{_tag(t)}" for t in tags) + "".join(f" ^{_tag(k)}" for k in links)
         out.append(head)
         out.extend(postings.get(tx_id, []))
         out.append("")
@@ -285,7 +362,7 @@ def render(conn: psycopg.Connection, book: Book) -> str:
     for d, commodity, amount, currency in conn.execute(
             "select date, commodity, amount, currency from prices where book_id = %s "
             "order by date, commodity, currency", (book.id,)):
-        out.append(f"{d} price {commodity} {_num(amount)} {currency}")
+        out.append(f"{d} price {_currency(commodity)} {_num(amount)} {_currency(currency)}")
     return "\n".join(out) + "\n"
 
 
@@ -300,11 +377,18 @@ def _format_error(error, draft_start: int | None = None) -> str:
 
 
 def load(conn: psycopg.Connection, book: Book) -> tuple[list, dict]:
-    """(entries, options) of the stored book; RuntimeError when the loader reports errors."""
-    entries, errors, options = loader.load_string(render(conn, book))
+    """(entries, options) of the stored book.
+
+    Raises StoredBookError when the text holds a directive the store does not emit or when
+    the loader reports errors.
+    """
+    text = render(conn, book)
+    if _FOREIGN_DIRECTIVE.search(text) or len(_OPTION_DIRECTIVE.findall(text)) > len(_option_lines(book)):
+        raise StoredBookError("the rendered book contains a directive the store does not emit")
+    entries, errors, options = loader.load_string(text)
     if errors:
-        raise RuntimeError(
-            f"Stored book has {len(errors)} error(s):\n" + "\n".join(_format_error(e) for e in errors))
+        raise StoredBookError(
+            f"stored book has {len(errors)} error(s):\n" + "\n".join(_format_error(e) for e in errors))
     return entries, options
 
 
@@ -317,16 +401,90 @@ def book_data(conn: psycopg.Connection, book: Book, plan: dict, buckets: dict) -
 # --- the validation gate -------------------------------------------------------------------
 
 
+def _entry_problems(entry) -> list[str]:
+    """Why `entry` could not be written into beancount text, one message per offending value."""
+    checks: list[tuple] = []
+    if isinstance(entry, bdata.Transaction):
+        checks += [(_flag, entry.flag or "*")]
+        checks += [(_text, v) for v in (entry.payee, entry.narration or "") if v is not None]
+        checks += [(_tag, t) for t in (*(entry.tags or ()), *(entry.links or ()))]
+        for p in entry.postings:
+            checks += [(_account, p.account), (_currency, p.units.currency)]
+            if p.cost is not None:
+                checks.append((_currency, p.cost.currency))
+            if p.price is not None:
+                checks.append((_currency, p.price.currency))
+    elif isinstance(entry, bdata.Open):
+        checks += [(_account, entry.account)] + [(_currency, c) for c in entry.currencies or ()]
+    elif isinstance(entry, bdata.Price):
+        checks += [(_currency, entry.currency), (_currency, entry.amount.currency)]
+    problems = []
+    for check, value in checks:
+        try:
+            check(value)
+        except StoredBookError as exc:
+            problems.append(exc.detail)
+    return problems
+
+
+def _limit_problems(entries: list) -> list[str]:
+    """Messages for each per-book cap the combined entries exceed."""
+    transactions = accounts = prices = 0
+    commodities: set[str] = set()
+    for e in entries:
+        if isinstance(e, bdata.Transaction):
+            transactions += 1
+            commodities.update(p.units.currency for p in e.postings)
+        elif isinstance(e, bdata.Open):
+            accounts += 1
+        elif isinstance(e, bdata.Price):
+            prices += 1
+            commodities.update((e.currency, e.amount.currency))
+        elif isinstance(e, bdata.Commodity):
+            commodities.add(e.currency)
+    found = []
+    for name, count, cap in (("transactions", transactions, MAX_TRANSACTIONS),
+                             ("accounts", accounts, MAX_ACCOUNTS),
+                             ("commodities", len(commodities), MAX_COMMODITIES),
+                             ("prices", prices, MAX_PRICES)):
+        if count > cap:
+            found.append(f"a book holds at most {cap} {name}; this draft would bring it to {count}")
+    return found
+
+
+def _unvalued_problems(entries: list, options: dict, book: Book) -> list[str]:
+    """Messages for each commodity the book holds that has no price path to its planning lens.
+
+    A view values every held commodity in the planning lens at the book's latest date, so a
+    commodity without a `price` directive linking it to that lens (directly or through
+    another commodity) makes every view fail. The cost a lot was bought at is not a price.
+    """
+    lens = lenses.parse(book.lenses).planning
+    dates = [e.date for e in entries if isinstance(e, (bdata.Transaction, bdata.Price))]
+    as_of = max(dates).isoformat() if dates else config.valuation_date()
+    try:
+        portfolio.query_account_values(entries, options, lens, as_of)
+        portfolio.query_liabilities(entries, options, lens, as_of)
+    except RuntimeError as exc:
+        named = re.search(rf"no price path to {re.escape(lens)} for (.+?) \(", str(exc))
+        names = named.group(1) if named else "a commodity"
+        return [f"no price for {names}: the book cannot be valued in {lens}. Add a price "
+                f"directive in the same draft, for example `{as_of} price {names.split(',')[0]} 10 {lens}`"]
+    return []
+
+
 def _check_draft(conn: psycopg.Connection, book: Book, text: str) -> tuple[list[str], list]:
     """(errors, booked draft entries) of the stored book with `text` appended."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     if _FORBIDDEN_DRAFT_LINE.search(text):
-        return ["a draft may not contain option, plugin or include lines"], []
+        return [_FORBIDDEN_DRAFT_MESSAGE], []
     rendered = render(conn, book)
     draft_start = rendered.count("\n") + 2  # first line of the draft in the combined text
     try:
-        entries, errors, _ = loader.load_string(rendered + "\n" + text)
-    except Exception as exc:  # a loader crash is a rejection, never a pass
-        return [f"loader raised: {exc}"], []
+        entries, errors, options = loader.load_string(rendered + "\n" + text)
+    except Exception:  # a loader crash is a rejection, never a pass
+        log.exception("the loader raised on a draft")
+        return ["the draft could not be parsed"], []
 
     in_draft = [
         e for e in entries
@@ -340,6 +498,12 @@ def _check_draft(conn: psycopg.Connection, book: Book, text: str) -> tuple[list[
     messages = disallowed + [_format_error(e, draft_start) for e in errors]
     if not messages and not in_draft:
         messages = ["the draft contains no transactions, prices or opens"]
+    if not messages:
+        for e in in_draft:
+            messages += [f"draft line {e.meta['lineno'] - draft_start + 1}: {problem}"
+                         for problem in _entry_problems(e)]
+    if not messages:
+        messages = _limit_problems(entries) or _unvalued_problems(entries, options, book)
     return messages, in_draft
 
 
