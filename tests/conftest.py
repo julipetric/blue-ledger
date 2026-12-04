@@ -102,3 +102,34 @@ def ledger_copy(tmp_path, monkeypatch):
     monkeypatch.setenv("YEAR_FILE", str(tmp_path / "ledger" / "2026.beancount"))
     monkeypatch.setenv("VALUATION_DATE", engine_config.DEMO_END)
     return tmp_path
+
+
+@pytest.fixture(scope="module")
+def vault_db_url():
+    """A disposable Postgres database with the `auth` shim and every migration applied, in order.
+
+    The server is named by TEST_DATABASE_URL; each module that asks for this fixture gets its
+    own database and drops it at the end. Tests that need it are skipped without the variable.
+    """
+    server = os.environ.get("TEST_DATABASE_URL")
+    if not server:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    import uuid
+
+    psycopg = pytest.importorskip("psycopg")
+    from psycopg.conninfo import make_conninfo
+
+    root = Path(__file__).resolve().parent.parent
+    scripts = [root / "tests" / "sql" / "auth_shim.sql", *sorted((root / "supabase" / "migrations").glob("*.sql"))]
+    name = f"bl_test_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(server, autocommit=True) as admin:
+        admin.execute(f'create database "{name}"')
+    url = make_conninfo(server, dbname=name)
+    try:
+        with psycopg.connect(url, autocommit=True) as conn:
+            for path in scripts:
+                conn.execute(path.read_text(encoding="utf-8"))
+        yield url
+    finally:
+        with psycopg.connect(server, autocommit=True) as admin:
+            admin.execute(f'drop database "{name}" with (force)')
