@@ -1,0 +1,23 @@
+# Local Supabase stack (`npx supabase start`): Postgres with the migrations in
+# supabase/migrations/ plus Auth with email sign-up and anonymous guests.
+project_id = "blue-ledger"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+enable_signup = true
+enable_anonymous_sign_ins = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
