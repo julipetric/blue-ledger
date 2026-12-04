@@ -792,12 +792,40 @@ def compute_book_benchmark(entries, options, plan: dict, cfg: LensConfig, histor
             days.append(month_end)
         cursor = month_end + timedelta(days=1)
     days.append(end)
-    records = []
-    for day in days:
-        held = [e for e in entries if e.date <= day]
-        records.append({"date": day.isoformat(),
-                        "totals": available_lens_totals(held, options, (lens,), as_of=day.isoformat())})
+    records = [{"date": day.isoformat(), "totals": totals}
+               for day, totals in _lens_totals_by_day(entries, lens, days)]
     return _benchmark_series(entries, plan, cfg, records, events, history_path)
+
+
+def _lens_totals_by_day(entries, lens: str, days: list[date]):
+    """(day, {lens: total}) for each of the ascending `days`, as available_lens_totals()
+    gives it for the entries up to that day, in one walk of the ledger.
+
+    Each sample sums the market value of every asset position at that day's prices and
+    converts the sum to `lens`, which is what CONVERT(SUM(VALUE(position))) computes. A day
+    with a position that has no price path to `lens` gets no total.
+    """
+    price_map = prices.build_price_map(entries)
+    transactions = sorted((e for e in entries if isinstance(e, bdata.Transaction)), key=lambda e: e.date)
+    balances: dict[str, Inventory] = defaultdict(Inventory)
+    next_txn = 0
+    for day in days:
+        while next_txn < len(transactions) and transactions[next_txn].date <= day:
+            for posting in transactions[next_txn].postings:
+                if posting.account.startswith("Assets"):
+                    balances[posting.account].add_position(posting)
+            next_txn += 1
+        market = Inventory()
+        for inventory in balances.values():
+            for position in inventory:
+                market.add_amount(convert.get_value(position, price_map, day))
+        reduced = market.reduce(convert.convert_position, lens, price_map, day)
+        try:
+            value = converted(reduced, lens, f"total on {day}")
+        except RuntimeError:
+            yield day, {}
+            continue
+        yield day, {lens: round(float(value) if value is not None else 0.0, 2)}
 
 
 def _benchmark_series(entries, plan: dict, cfg: LensConfig, records: list[dict],
