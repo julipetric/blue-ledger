@@ -50,6 +50,7 @@ from beancount import loader
 from beancount.core import data as bdata
 from beancount.parser import parser, printer
 
+from scripts import bql as engine_bql
 from scripts import config, lenses
 from scripts import portfolio
 from scripts import settings as engine_settings
@@ -64,6 +65,7 @@ MAX_ACCOUNTS = 1_000
 MAX_COMMODITIES = 1_000
 MAX_PRICES = 100_000
 MAX_PAGE = 200
+MAX_QUERY_ROWS = 200
 ALLOWED_DRAFT_ENTRIES = (bdata.Transaction, bdata.Price, bdata.Open)
 # `option` names a book's text may carry.
 BOOK_OPTIONS = ("title", "operating_currency", "booking_method")
@@ -525,9 +527,72 @@ def append(journal: str, draft: str) -> str:
     return journal + ("\n" if journal else "") + written
 
 
+def preview(journal: str, draft: str) -> dict:
+    """`{errors, entry}`: the draft's errors, and its booked text when there are none.
+
+    Nothing is written; `entry` is exactly what `append` would add, empty when `errors` is not.
+    """
+    errors, entries, _ = _check(journal, draft)
+    return {"errors": errors, "entry": "" if errors else _print(entries)}
+
+
+def _query_cell(value):
+    """A query cell as a JSON type; values with no JSON form are shown as their text."""
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return value
+    return str(value)
+
+
+def query(journal: str, bql: str) -> dict:
+    """`{columns, rows, truncated}` of one read-only BQL SELECT over the book.
+
+    Only a single SELECT statement runs (a trailing semicolon is allowed), so a query can read
+    the book and nothing else. At most MAX_QUERY_ROWS rows come back, `truncated` saying
+    whether more existed. Raises DraftRejected for any other statement or a query the engine
+    cannot run.
+    """
+    text = bql.strip()
+    body = text[:-1].rstrip() if text.endswith(";") else text
+    if not re.match(r"select\b", body, re.IGNORECASE) or ";" in body:
+        raise DraftRejected(["only a single SELECT query is allowed"])
+    entries, options = _load(journal)
+    try:
+        columns, rows = engine_bql.run_query(entries, options, body)
+    except Exception as exc:  # any engine failure is a rejected query, never a crash
+        raise DraftRejected([str(exc) or type(exc).__name__]) from exc
+    return {
+        "columns": [c.name for c in columns],
+        "rows": [[_query_cell(cell) for cell in row] for row in rows[:MAX_QUERY_ROWS]],
+        "truncated": len(rows) > MAX_QUERY_ROWS,
+    }
+
+
+def context(journal: str) -> dict:
+    """What a reader needs to write entries and queries against the book: today's date, the
+    valuation date, the planning lens, and the book's accounts, commodities and last
+    transaction date (null when it has none)."""
+    entries, _ = _load(journal)
+    commodities = {e.currency for e in entries if isinstance(e, bdata.Commodity)}
+    for e in entries:
+        if isinstance(e, bdata.Transaction):
+            for p in e.postings:
+                if p.units is not None:
+                    commodities.add(p.units.currency)
+    dates = [e.date for e in entries if isinstance(e, bdata.Transaction)]
+    return {
+        "today": date.today().isoformat(),
+        "valuation_date": _valuation_date(entries),
+        "planning_lens": _cfg().planning,
+        "accounts": _accounts(entries),
+        "commodities": sorted(commodities),
+        "last_transaction_date": max(dates).isoformat() if dates else None,
+    }
+
+
 # --- the browser entry point ---------------------------------------------------------------
 
-PUBLIC = ("seed", "check_draft", "append", "settings", "validate_settings", "views", "transactions")
+PUBLIC = ("seed", "check_draft", "append", "settings", "validate_settings", "views", "transactions",
+          "preview", "query", "context")
 
 
 def call(name: str, args_json: str) -> str:
