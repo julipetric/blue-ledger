@@ -26,6 +26,10 @@ Without the database variables the API answers 503 on `/api/me/*`, `/api/config`
    applies `supabase/migrations/` and deploys to production.
 3. In the Supabase dashboard (Authentication):
    - Sign In / Providers: enable **Anonymous sign-ins** (the "Try it as a guest" button).
+     Every guest is a real `auth.users` row, so in production also turn on **CAPTCHA
+     protection** (Authentication > Attack Protection) and keep the sign-in rate limits
+     (Authentication > Rate Limits) at their defaults or lower: without them anyone can
+     create guests, and with them books, without bound.
    - URL Configuration: set the **Site URL** to the production URL and add it to the
      redirect URLs, so magic links land on the app.
    - Email: keep confirmations on; the built-in mailer is rate limited, so a custom SMTP
@@ -46,6 +50,27 @@ Without the database variables the API answers 503 on `/api/me/*`, `/api/config`
 
 `POSTGRES_URL` is Supabase's transaction pooler: the store sends every statement
 unprepared and strips the pooler's extra URL parameters, so it works as is.
+
+## Purging stale guests
+
+Anonymous users that never signed in again leave their book behind. Run this in the SQL
+editor (or on a schedule) to remove guests older than 30 days; their books and every row in
+them go with them (`on delete cascade`):
+
+```sql
+delete from auth.users where is_anonymous and created_at < now() - interval '30 days';
+```
+
+Each book is also capped by the backend (5,000 transactions, 1,000 accounts, 1,000
+commodities, 100,000 prices; `backend/store.py`).
+
+## Database access
+
+The API roles are read-only: `authenticated` may only `select` (limited to the caller's own
+rows by row-level security) and `anon` has no access. Every write goes through the backend,
+which connects with `DATABASE_URL` as the database owner and runs the validation gate. Keep
+it that way when adding migrations: do not grant `insert`, `update` or `delete` on these
+tables to `anon` or `authenticated`.
 
 ## Schema changes
 
