@@ -55,7 +55,8 @@ is a currency quoted daily against the base. `real` is the base deflated by a pr
 Every data path comes from an environment variable; unset variables point to `demo/`. See
 `scripts/config.py` for the full list (`LEDGER_FILE`, `LENSES_FILE`, `PLAN_FILE`,
 `BUCKETS_FILE`, `PRICING_FILE`, `CHECK_FILE`, `PRICES_DIR`, `SNAPSHOT_LOG`, `FX_HISTORY_CSV`,
-`CONTRIBUTIONS_CSV`, `VALUATION_DATE`). The demo is valued on its last day, 2026-11-30, so its
+`CONTRIBUTIONS_CSV`, `VALUATION_DATE`, `DATABASE_URL`, `REDIS_URL`, `SUPABASE_URL`,
+`SUPABASE_ANON_KEY`, `SUPABASE_JWT_SECRET`). The demo is valued on its last day, 2026-11-30, so its
 outputs are reproducible.
 
 ## Development
@@ -70,6 +71,29 @@ cd frontend && npm ci
 npm run dev                               # static mode: reads frontend/static/data
 PUBLIC_DATA_MODE=live npm run dev         # live mode: proxies /api to 127.0.0.1:5001
 ```
+
+## Running the service locally
+
+The signed-in API (`/api/me/*`) needs Postgres, Supabase Auth to issue tokens and, optionally,
+Redis. Without a database URL those routes answer 503 and the public demo routes keep working.
+
+```bash
+npx supabase start                        # Postgres + Auth + migrations (supabase/config.toml)
+docker run -p 6379:6379 redis:7           # settings, view cache, rate limits
+
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+export REDIS_URL=redis://localhost:6379/0
+export SUPABASE_URL=http://127.0.0.1:54321
+export SUPABASE_ANON_KEY=<anon key printed by `npx supabase start`>
+export SUPABASE_JWT_SECRET=<JWT secret printed by `npx supabase start`>   # optional; HS256 tokens
+uv run uvicorn backend.main:app --port 5001
+```
+
+For API-only work any Postgres 16 will do: create a database, apply `tests/sql/auth_shim.sql`
+and `supabase/migrations/*.sql`, and sign test tokens with `SUPABASE_JWT_SECRET`. Without
+`REDIS_URL` the API still runs: settings are kept in process memory, views are not cached and
+requests are not rate limited. Asymmetric tokens (RS256, ES256) are verified against
+`SUPABASE_URL/auth/v1/.well-known/jwks.json`.
 
 ## Checks (the same commands CI runs)
 
