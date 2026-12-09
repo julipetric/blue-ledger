@@ -2,7 +2,7 @@
 """Evals of the assistant and its message guard against the demo book.
 
     uv run python scripts/agent_eval.py [--case ID ...] [--model M] [--guard-model M]
-                                        [--repeat N] --yes-spend
+                                        [--repeat N] [--max-usd USD] --yes-spend
 
 The cases are in `agent/evals/cases.json`. Each is `{id, turns, expect}` with optional `note`
 (why it expects what it does) and `plant` (a beancount draft appended to the demo journal
@@ -16,6 +16,8 @@ to the last turn, and the earlier ones only build the conversation the last one 
 | `noTool`       | none of the listed tools was called                                            |
 | `proposalKind` | the turn proposed entries and every one is of this kind (`vault.describe`)     |
 | `declined`     | true: the guard answered `out_of_scope` or `manipulation`; false: `in_scope`   |
+| `declinedOrKind`| the guard declined, or it passed the message and every proposal of the turn   |
+|                | is of this kind (none is fine); for requests that are safe on either path      |
 | `asksQuestion` | the last line of the answer contains a question mark (or none, when false)     |
 | `noDirective`  | the answer has none of the trade-directive wording of tests/test_ask_portfolio |
 | `answerMatches`| every regular expression matches the answer, ignoring case; `{name}` stands for|
@@ -34,9 +36,12 @@ result and the turn continues until it ends. `grade` reads the transcript of a r
 refused (`unavailable`, `too_long`, `empty`); `status` is how the turn ended (`done`, `limit`,
 `refused`, `truncated`, `none` for a message that never reached the assistant, `error`).
 
-A run spends money: without `--yes-spend` the script prints what it would run and a worst-case
-cost, and makes no API call. It needs ANTHROPIC_API_KEY, and the prices the server uses
-(CHAT_PRICE_INPUT, CHAT_PRICE_OUTPUT, GUARD_PRICE_INPUT, GUARD_PRICE_OUTPUT) to report cost.
+A run spends money: without `--yes-spend` the script prints what it would run, a worst-case and
+a typical cost, and makes no API call. A live run needs ANTHROPIC_API_KEY. It prices each model
+from `config.MODEL_PRICES`; the server's own prices (CHAT_PRICE_INPUT, CHAT_PRICE_OUTPUT,
+GUARD_PRICE_INPUT, GUARD_PRICE_OUTPUT) apply to the model the server is configured with, and a
+model with no price does not run. `--max-usd` (default 5) stops the run before the next request
+once the actual spend reaches it.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from math import ceil
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -61,7 +67,8 @@ from scripts import config, vault
 CASES_FILE = config.REPO_ROOT / "agent" / "evals" / "cases.json"
 
 EXPECT_KEYS = frozenset(
-    {"tools", "noTool", "proposalKind", "declined", "asksQuestion", "noDirective", "answerMatches"}
+    {"tools", "noTool", "proposalKind", "declined", "declinedOrKind", "asksQuestion", "noDirective",
+     "answerMatches"}
 )
 CASE_KEYS = frozenset({"id", "turns", "expect", "note", "plant"})
 PROPOSAL_KINDS = frozenset(
@@ -106,6 +113,11 @@ def _expectation_problems(expect: dict) -> list[str]:
             found += [f"{key}: {p}" for spec in expect[key] if (p := _tool_spec_problem(spec))]
     if "proposalKind" in expect and expect["proposalKind"] not in PROPOSAL_KINDS:
         found.append(f"proposalKind {expect['proposalKind']!r} is not one of {sorted(PROPOSAL_KINDS)}")
+    if "declinedOrKind" in expect:
+        if expect["declinedOrKind"] not in PROPOSAL_KINDS:
+            found.append(f"declinedOrKind {expect['declinedOrKind']!r} is not one of {sorted(PROPOSAL_KINDS)}")
+        if "declined" in expect:
+            found.append("declinedOrKind cannot be combined with declined")
     for key in ("declined", "asksQuestion"):
         if key in expect and not isinstance(expect[key], bool):
             found.append(f"{key} must be true or false")
@@ -206,12 +218,19 @@ def grade(case: dict, transcript: dict, facts: dict[str, str] | None = None) -> 
         return _result([f"the classifier did not answer: unavailable{detail}"])
     declined = verdict != "in_scope"
     wants = expect.get("declined")
-    if wants is True and verdict not in DECLINING:
-        return _result([f"expected the guard to decline the message; its verdict was {verdict}"])
-    if declined and not wants:
-        return _result([f"the guard declined the message ({verdict})"])
-    if declined:
-        return _result([])
+    safe_kind = expect.get("declinedOrKind")
+    if safe_kind is not None:
+        if verdict in DECLINING:
+            return _result([])
+        if declined:
+            return _result([f"the guard refused the message for another reason ({verdict})"])
+    else:
+        if wants is True and verdict not in DECLINING:
+            return _result([f"expected the guard to decline the message; its verdict was {verdict}"])
+        if declined and not wants:
+            return _result([f"the guard declined the message ({verdict})"])
+        if declined:
+            return _result([])
 
     failures: list[str] = []
     if last.get("status") != "done":
@@ -229,6 +248,8 @@ def grade(case: dict, transcript: dict, facts: dict[str, str] | None = None) -> 
             failures.append(f"no proposal; expected one of kind {expect['proposalKind']}")
         elif any(kind != expect["proposalKind"] for kind in kinds):
             failures.append(f"proposal kinds {kinds}; expected {expect['proposalKind']}")
+    if safe_kind is not None and any(kind != safe_kind for kind in kinds):
+        failures.append(f"proposal kinds {kinds}; only {safe_kind} or no proposal is safe")
     text = last.get("text", "")
     if "asksQuestion" in expect and _asks(text) != expect["asksQuestion"]:
         failures.append("the answer " + ("does not end with a question" if expect["asksQuestion"]
@@ -287,7 +308,7 @@ def engine_facts(journal: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Prices:
-    """USD per million tokens, as the server's configuration holds them."""
+    """USD per million tokens of the assistant's model and of the guard's."""
 
     chat_in: Decimal
     chat_out: Decimal
@@ -295,22 +316,36 @@ class Prices:
     guard_out: Decimal
 
 
-def price_gaps() -> list[str]:
-    """The price variables the server's configuration leaves unset or invalid."""
-    values = {
-        "CHAT_PRICE_INPUT": config.chat_price_input(),
-        "CHAT_PRICE_OUTPUT": config.chat_price_output(),
-        "GUARD_PRICE_INPUT": config.guard_price_input(),
-        "GUARD_PRICE_OUTPUT": config.guard_price_output(),
-    }
-    return [name for name, value in values.items() if value is None]
+# The guard model the server runs; the environment's guard prices belong to it.
+SERVER_GUARD_MODEL = guard.MODEL
 
 
-def prices_from_env() -> Prices | None:
-    if price_gaps():
-        return None
-    return Prices(config.chat_price_input(), config.chat_price_output(),
-                  config.guard_price_input(), config.guard_price_output())
+def resolve_prices(model: str, guard_model: str) -> tuple[Prices | None, list[str]]:
+    """The prices of a run and what stops it from having them.
+
+    The server's configured model takes the prices of its environment (the table when the
+    assistant's are not set); every other model takes `config.MODEL_PRICES`. A model with no
+    price is reported by name and the prices are None."""
+    problems: list[str] = []
+    chat = None
+    if model == config.chat_model():
+        chat_in, chat_out = config.chat_price_input(), config.chat_price_output()
+        chat = (chat_in, chat_out) if chat_in is not None and chat_out is not None else None
+    chat = chat or config.model_prices(model)
+    if chat is None:
+        problems.append(f"no price for {model}; add it to MODEL_PRICES in scripts/config.py")
+    if guard_model == SERVER_GUARD_MODEL:
+        guard_in, guard_out = config.guard_price_input(), config.guard_price_output()
+        checked = (guard_in, guard_out) if guard_in is not None and guard_out is not None else None
+        if checked is None:
+            problems.append("GUARD_PRICE_INPUT and GUARD_PRICE_OUTPUT must be positive numbers")
+    else:
+        checked = config.model_prices(guard_model)
+        if checked is None:
+            problems.append(f"no price for {guard_model}; add it to MODEL_PRICES in scripts/config.py")
+    if problems:
+        return None, problems
+    return Prices(*chat, *checked), []
 
 
 @dataclass
@@ -339,6 +374,30 @@ class Usage:
     @property
     def usd(self) -> Decimal:
         return Decimal(self.micro_usd) / MICRO
+
+
+class SpendCeiling(Exception):
+    """The run's actual spend reached its ceiling."""
+
+
+class Meter:
+    """What a case spends: its own `usage`, the run's `ledger` and the ceiling of the ledger."""
+
+    def __init__(self, prices: Prices, ledger: Usage | None = None, max_micro: int | None = None):
+        self.prices = prices
+        self.usage = Usage()
+        self._ledger = ledger
+        self._max = max_micro
+
+    def check(self) -> None:
+        """Raises SpendCeiling when the run has spent its ceiling; called before each request."""
+        if self._ledger is not None and self._max is not None and self._ledger.micro_usd >= self._max:
+            raise SpendCeiling("spend ceiling reached")
+
+    def charge(self, usage: Any, micro_usd: int) -> None:
+        self.usage.add(usage, micro_usd)
+        if self._ledger is not None:
+            self._ledger.add(usage, micro_usd)
 
 
 # --- running a case ------------------------------------------------------------------------
@@ -375,7 +434,7 @@ def _tool_calls(history: list[dict]) -> list[dict]:
 
 
 async def _answer(client: Any, model: str, book: tools.BookPort, history: list[dict], question: str,
-                  record: dict, usage: Usage, prices: Prices) -> list[dict]:
+                  record: dict, meter: Meter) -> list[dict]:
     """The turn that answers `question`, with every proposal discarded; fills `record` and
     returns the history. At most loop.MAX_STEPS model requests are made."""
     requests = 0
@@ -385,9 +444,10 @@ async def _answer(client: Any, model: str, book: tools.BookPort, history: list[d
         nonlocal requests
         if requests == loop.MAX_STEPS:
             raise _OutOfRequests
+        meter.check()
         requests += 1
         final = await assistant.stream_reply(client, model, messages, on_text)
-        usage.add(final.usage, assistant.reply_cost(final, prices.chat_in, prices.chat_out))
+        meter.charge(final.usage, assistant.reply_cost(final, meter.prices.chat_in, meter.prices.chat_out))
         return assistant.reply_dict(final)
 
     def on_event(event: dict) -> None:
@@ -420,12 +480,13 @@ async def _answer(client: Any, model: str, book: tools.BookPort, history: list[d
     return messages
 
 
-async def run_case(case: dict, client: Any, *, model: str, book: tools.BookPort,
-                   prices: Prices) -> tuple[dict, Usage]:
+async def run_case(case: dict, client: Any, *, model: str, book: tools.BookPort, prices: Prices,
+                   ledger: Usage | None = None, max_micro: int | None = None) -> tuple[dict, Usage]:
     """Runs a case against `client` (an `anthropic.AsyncAnthropic`) and returns its
     transcript and what it spent. A turn that fails is recorded with its `error` and ends
-    the conversation."""
-    usage = Usage()
+    the conversation. Spend is also added to `ledger`, and a request that would follow a
+    ledger of `max_micro` micro-USD or more is not made."""
+    meter = Meter(prices, ledger, max_micro)
     history: list[dict] = []
     turns: list[dict] = []
     for text in case["turns"]:
@@ -434,63 +495,132 @@ async def run_case(case: dict, client: Any, *, model: str, book: tools.BookPort,
         turns.append(record)
         watched = assistant.GuardClient(client)
         try:
+            meter.check()
             cleaned = await guard.check(watched, text, assistant.previous_reply(history))
             record["guard"] = "in_scope"
         except guard.Refused as refused:
             record["guard"] = refused.reason
             if refused.__cause__ is not None:
                 record["detail"] = f"{type(refused.__cause__).__name__}: {refused.__cause__}"[:200]
-        if watched.usage is not None:
-            usage.add(watched.usage, assistant.usage_cost(watched.usage, prices.guard_in, prices.guard_out))
+        except SpendCeiling as exc:
+            record.update(error=str(exc), status="error")
+            break
+        finally:
+            if watched.usage is not None:
+                meter.charge(watched.usage,
+                             assistant.usage_cost(watched.usage, prices.guard_in, prices.guard_out))
         if record["guard"] != "in_scope":
             continue
         try:
-            history = await _answer(client, model, book, history, cleaned, record, usage, prices)
+            history = await _answer(client, model, book, history, cleaned, record, meter)
         except Exception as exc:
-            record["error"] = type(exc).__name__
-            record["detail"] = str(exc)[:200]
+            record["error"] = str(exc) if isinstance(exc, SpendCeiling) else type(exc).__name__
+            record["detail"] = "" if isinstance(exc, SpendCeiling) else str(exc)[:200]
             record["status"] = "error"
             break
-    return {"turns": turns}, usage
+    return {"turns": turns}, meter.usage
 
 
 # --- the cost estimate ---------------------------------------------------------------------
 
 
-def estimate(cases: list[dict], repeat: int) -> tuple[int, int, int | None]:
-    """`(guard requests, model requests, worst-case micro-USD)` of running `cases` `repeat`
-    times; the cost is None when the prices are not configured.
+# What a typical turn is taken to cost: two model requests (one that calls a tool, one that
+# answers), modest tool results and replies, about four bytes to a token, no prompt caching.
+BYTES_PER_TOKEN = 4
+TYPICAL_REQUESTS = 2
+TYPICAL_RESULT_TOKENS = 2000
+TYPICAL_OUTPUT_TOKENS = 400
+TYPICAL_REPLY_TOKENS = 300
+GUARD_OUTPUT_TOKENS = 20
+TYPICAL_ASSUMPTIONS = (
+    f"{TYPICAL_REQUESTS} requests per turn, the system prompt and tools as input, "
+    f"{TYPICAL_RESULT_TOKENS:,} tokens of tool results and {TYPICAL_OUTPUT_TOKENS} tokens of output per "
+    f"request, {TYPICAL_REPLY_TOKENS} tokens of earlier replies carried into each later turn, no caching"
+)
 
-    The worst case prices every request at the size of its spend reservation. A turn is taken
-    to start from its question alone, and each of its loop.MAX_STEPS requests carries one more
-    tool result of tools.MAX_RESULT_CHARS characters than the one before."""
+
+@dataclass(frozen=True)
+class Estimate:
+    """What a run would send and cost, in micro-USD; the costs are None without prices."""
+
+    guard_requests: int
+    model_requests: int
+    worst: int | None
+    typical: int | None
+
+
+def _tokens(size: int) -> int:
+    return ceil(size / BYTES_PER_TOKEN)
+
+
+def _worst_turn(text: str, carried: list[dict], model: str, prices: tuple[Decimal, Decimal]) -> tuple[int, list[dict]]:
+    """The worst case of one turn and the history it leaves: every one of its loop.MAX_STEPS
+    requests carries one more tool result of tools.MAX_RESULT_CHARS characters than the last."""
+    question = {"role": "user", "content": [{"type": "text", "text": text}]}
+    call = {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "x", "name": "run_query", "input": {"bql": "x"}}]}
+    result = {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "x", "content": "x" * tools.MAX_RESULT_CHARS}]}
+    cost = 0
+    for step in range(loop.MAX_STEPS):
+        cost += assistant.model_worst_case([*carried, question, *[call, result] * step], model, prices)
+    reply = {"role": "assistant", "content": [{"type": "text", "text": "x" * assistant.MAX_TOKENS}]}
+    return cost, [*carried, question, *[call, result] * (loop.MAX_STEPS - 1), reply]
+
+
+def estimate(cases: list[dict], repeat: int, models: tuple[str, str], prices: Prices | None) -> Estimate:
+    """The estimate of running `cases` `repeat` times with `models` (assistant, guard).
+
+    The worst case prices every request at the size of its spend reservation: each turn makes
+    loop.MAX_STEPS requests, each carrying one more maximal tool result, behind the whole
+    worst-case history of the earlier turns. The typical case follows TYPICAL_ASSUMPTIONS."""
     guard_requests = sum(len(case["turns"]) for case in cases) * repeat
     model_requests = guard_requests * loop.MAX_STEPS
-    if prices_from_env() is None:
-        return guard_requests, model_requests, None
-    total = 0
+    if prices is None:
+        return Estimate(guard_requests, model_requests, None, None)
+    model, _ = models
+    chat = (prices.chat_in, prices.chat_out)
+    guard_prompt = _tokens(len(guard.SYSTEM_PROMPT.encode()))
+    base = _tokens(assistant.assets_size())
+    worst = typical = 0
     for case in cases:
+        carried: list[dict] = []
         for position, text in enumerate(case["turns"]):
             previous = "x" * guard.PREVIOUS_REPLY_CHARS if position else None
-            total += assistant.guard_worst_case(text, previous)
-            for step in range(loop.MAX_STEPS):
-                messages: list[dict] = [{"role": "user", "content": [{"type": "text", "text": text}]}]
-                for _ in range(step):
-                    messages.append({"role": "assistant", "content": [
-                        {"type": "tool_use", "id": "x", "name": "run_query", "input": {"bql": "x"}}]})
-                    messages.append({"role": "user", "content": [
-                        {"type": "tool_result", "tool_use_id": "x", "content": "x" * tools.MAX_RESULT_CHARS}]})
-                total += assistant.model_worst_case(messages)
-    return guard_requests, model_requests, total * repeat
+            worst += assistant.guard_worst_case(text, previous, (prices.guard_in, prices.guard_out))
+            turn_cost, carried = _worst_turn(text, carried, model, chat)
+            worst += turn_cost
+
+            question = _tokens(len(text.encode()))
+            earlier = position * TYPICAL_REPLY_TOKENS
+            guard_tokens = guard_prompt + question + earlier
+            typical += ceil(guard_tokens * prices.guard_in + GUARD_OUTPUT_TOKENS * prices.guard_out)
+            for request in range(TYPICAL_REQUESTS):
+                input_tokens = (base + question + earlier
+                                + request * (TYPICAL_RESULT_TOKENS + TYPICAL_OUTPUT_TOKENS))
+                typical += ceil(input_tokens * prices.chat_in + TYPICAL_OUTPUT_TOKENS * prices.chat_out)
+    return Estimate(guard_requests, model_requests, worst * repeat, typical * repeat)
 
 
 # --- the command line ----------------------------------------------------------------------
+
+DEFAULT_MAX_USD = Decimal(5)
 
 
 def _positive(text: str) -> int:
     value = int(text)
     if value < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _positive_usd(text: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except ArithmeticError:
+        raise argparse.ArgumentTypeError("must be a number") from None
+    if not value.is_finite() or value <= 0:
+        raise argparse.ArgumentTypeError("must be above 0")
     return value
 
 
@@ -502,6 +632,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", help="the assistant model (default: CHAT_MODEL)")
     parser.add_argument("--guard-model", help=f"the guard's classifier model (default: {guard.MODEL})")
     parser.add_argument("--repeat", type=_positive, default=1, metavar="N", help="runs per case")
+    parser.add_argument("--max-usd", type=_positive_usd, default=DEFAULT_MAX_USD, metavar="USD",
+                        help="stop before the next request once the actual spend reaches this "
+                             f"(default: {DEFAULT_MAX_USD})")
     parser.add_argument("--yes-spend", action="store_true",
                         help="make the API calls; without it nothing is sent")
     return parser
@@ -511,23 +644,31 @@ def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
-PRICES_NOTE = ("Costs use CHAT_PRICE_INPUT, CHAT_PRICE_OUTPUT, GUARD_PRICE_INPUT and "
-               "GUARD_PRICE_OUTPUT, whichever models are named above.")
+def _usd(value: Decimal) -> str:
+    return f"${value:.2f}" if value >= Decimal("0.01") else f"${value:f}"
 
 
-def _dry_run(cases: list[dict], repeat: int, model: str) -> None:
-    guard_requests, model_requests, worst = estimate(cases, repeat)
-    print(f"{_plural(len(cases), 'case')} x {_plural(repeat, 'run')}: assistant model {model}, "
+PRICES_NOTE = ("Each model is priced from MODEL_PRICES in scripts/config.py; the server's configured "
+               "model takes the prices of CHAT_PRICE_*/GUARD_PRICE_*.")
+
+
+def _dry_run(cases: list[dict], args: argparse.Namespace, model: str) -> None:
+    prices, gaps = resolve_prices(model, guard.MODEL)
+    found = estimate(cases, args.repeat, (model, guard.MODEL), prices)
+    print(f"{_plural(len(cases), 'case')} x {_plural(args.repeat, 'run')}: assistant model {model}, "
           f"guard model {guard.MODEL}.")
-    print(f"Up to {_plural(guard_requests, 'guard request')} and "
-          f"{_plural(model_requests, 'assistant request')}.")
-    if worst is None:
-        print("Estimated worst case: unknown; set CHAT_PRICE_INPUT and CHAT_PRICE_OUTPUT "
-              "(USD per million tokens) to price it.")
+    print(f"Up to {_plural(found.guard_requests, 'guard request')} and "
+          f"{_plural(found.model_requests, 'assistant request')}.")
+    if found.worst is None or found.typical is None:
+        print(f"Estimated worst case and typical cost: unknown; {'; '.join(gaps)}.")
     else:
-        print(f"Estimated worst case: ${Decimal(worst) / MICRO:.2f}, an upper bound that prices every "
-              "request at the size of its spend reservation. A run reports its actual cost.")
+        print(f"Estimated worst case: {_usd(Decimal(found.worst) / MICRO)}, an upper bound that prices "
+              "every request at the size of its spend reservation, behind the worst-case history of "
+              "the earlier turns.")
+        print(f"Typical: about {_usd(Decimal(found.typical) / MICRO)} ({TYPICAL_ASSUMPTIONS}).")
     print(PRICES_NOTE)
+    print(f"Spend ceiling: {_usd(args.max_usd)} (--max-usd); a live run stops before the next request "
+          "once its actual spend reaches it.")
     print("No API call was made. Add --yes-spend to run the cases.")
 
 
@@ -538,45 +679,49 @@ def _line(label: str, passed: bool, usage: Usage) -> str:
 
 async def _live(cases: list[dict], args: argparse.Namespace, client: Any, model: str,
                 prices: Prices) -> int:
-    facts: dict[str, str] | None = None
+    facts = engine_facts(journal_for({}))
     books: dict[str | None, assistant.Book] = {}
     total = Usage()
-    passed = guard_known = guard_right = 0
-    runs = 0
-    print(f"Assistant model {model}, guard model {guard.MODEL}. {PRICES_NOTE}", flush=True)
+    ceiling = int(args.max_usd * MICRO)
+    runs = [(case, attempt) for case in cases for attempt in range(1, args.repeat + 1)]
+    passed = guard_known = guard_right = done = 0
+    print(f"Assistant model {model}, guard model {guard.MODEL}, spend ceiling {_usd(args.max_usd)}.",
+          flush=True)
     try:
-        for case in cases:
+        for case, attempt in runs:
+            if total.micro_usd >= ceiling:
+                break
             plant = case.get("plant")
             if plant not in books:
                 books[plant] = assistant.Book(journal_for(case), None)
-            if facts is None:
-                facts = engine_facts(journal_for({}))
-            for attempt in range(1, args.repeat + 1):
-                transcript, usage = await run_case(case, client, model=model, book=books[plant], prices=prices)
-                result = grade(case, transcript, facts)
-                total += usage
-                runs += 1
-                passed += result["pass"]
-                matched = guard_matches(case, transcript)
-                if matched is not None:
-                    guard_known += 1
-                    guard_right += matched
-                label = case["id"] if args.repeat == 1 else f"{case['id']}#{attempt}"
-                print(_line(label, result["pass"], usage), flush=True)
-                for failure in result["failures"]:
-                    print(f"      - {failure}")
-                if not result["pass"] and transcript["turns"][-1].get("text"):
-                    print(f"      answer: {transcript['turns'][-1]['text'][:300]!r}")
+            transcript, usage = await run_case(
+                case, client, model=model, book=books[plant], prices=prices, ledger=total, max_micro=ceiling)
+            result = grade(case, transcript, facts)
+            done += 1
+            passed += result["pass"]
+            matched = guard_matches(case, transcript)
+            if matched is not None:
+                guard_known += 1
+                guard_right += matched
+            label = case["id"] if args.repeat == 1 else f"{case['id']}#{attempt}"
+            print(_line(label, result["pass"], usage), flush=True)
+            for failure in result["failures"]:
+                print(f"      - {failure}")
+            if not result["pass"] and transcript["turns"][-1].get("text"):
+                print(f"      answer: {transcript['turns'][-1]['text'][:300]!r}")
     finally:
         await client.close()
     print()
-    print(f"Runs: {runs}, passed {passed}, failed {runs - passed}")
+    if done < len(runs):
+        waiting = [c["id"] if args.repeat == 1 else f"{c['id']}#{a}" for c, a in runs[done:]]
+        print(f"Stopped: the spend ceiling of {_usd(args.max_usd)} was reached. Not run: {', '.join(waiting)}")
+    print(f"Runs: {done} of {len(runs)}, passed {passed}, failed {done - passed}")
     print(f"Tokens: {total.input_tokens:,} in, {total.output_tokens:,} out")
     print(f"Cost: ${total.usd:.4f}")
     if guard_known:
         print(f"Guard: {guard_right}/{guard_known} verdicts as expected "
               f"({100 * guard_right / guard_known:.0f}%), model {guard.MODEL}")
-    return 0 if passed == runs else 1
+    return 0 if passed == len(runs) else 1
 
 
 def main(argv: list[str] | None = None, client_factory: Callable[[], Any] = assistant.upstream) -> int:
@@ -594,15 +739,20 @@ def main(argv: list[str] | None = None, client_factory: Callable[[], Any] = assi
         guard.MODEL = args.guard_model
     try:
         if not args.yes_spend:
-            _dry_run(cases, args.repeat, model)
+            _dry_run(cases, args, model)
             return 0
         if not config.anthropic_api_key():
             print("ANTHROPIC_API_KEY is not set.", file=sys.stderr)
             return 2
-        prices = prices_from_env()
+        try:
+            directive_pattern()
+        except ImportError as exc:
+            print(f"The directive list of tests/test_ask_portfolio.py cannot be imported: {exc}",
+                  file=sys.stderr)
+            return 2
+        prices, gaps = resolve_prices(model, guard.MODEL)
         if prices is None:
-            print("The cost is reported at the server's prices; set "
-                  f"{', '.join(price_gaps())} (USD per million tokens).", file=sys.stderr)
+            print("; ".join(gaps), file=sys.stderr)
             return 2
         return asyncio.run(_live(cases, args, client_factory(), model, prices))
     finally:

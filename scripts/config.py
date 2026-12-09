@@ -212,6 +212,21 @@ def chat_price_output() -> Decimal | None:
     return _positive_decimal("CHAT_PRICE_OUTPUT")
 
 
+# USD per million input and output tokens of the models the assistant and its guard run on.
+# The server prices its requests from the environment alone; the evals use this table for any
+# model other than the configured one.
+MODEL_PRICES: dict[str, tuple[Decimal, Decimal]] = {
+    "claude-opus-5-5": (Decimal(4), Decimal(20)),
+    "claude-sonnet-5-5": (Decimal(2), Decimal(10)),
+    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50")),
+}
+
+
+def model_prices(model: str) -> tuple[Decimal, Decimal] | None:
+    """`(input, output)` USD per million tokens of `model`, or None when it is not listed."""
+    return MODEL_PRICES.get(model)
+
+
 DEFAULT_GUARD_PRICE_INPUT = Decimal("0.10")
 DEFAULT_GUARD_PRICE_OUTPUT = Decimal("0.50")
 

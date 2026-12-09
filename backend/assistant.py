@@ -171,17 +171,28 @@ def _json_bytes(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False).encode())
 
 
-def model_worst_case(messages: list[dict]) -> int:
-    price_in, price_out = config.chat_price_input(), config.chat_price_output()
+def assets_size() -> int:
+    """Bytes of the system prompt and the tool definitions every request carries."""
+    return _assets()[2]
+
+
+def model_worst_case(messages: list[dict], model: str | None = None,
+                     prices: tuple[Decimal, Decimal] | None = None) -> int:
+    """The worst case of a model request over `messages`. By default the configured model at
+    the environment's prices, and 503 when those are not set; `model` and `prices` (USD per
+    million input and output tokens) price a request to another model."""
+    price_in, price_out = prices or (config.chat_price_input(), config.chat_price_output())
     if price_in is None or price_out is None:
         raise chat_limits.Limited(503, NOT_AVAILABLE)
     # A model with fallbacks can be answered by a dearer model, which settles at the margin.
-    factor = FALLBACK_PRICE_FACTOR if config.chat_model() in FALLBACK_MODELS else Decimal(1)
+    factor = FALLBACK_PRICE_FACTOR if (model or config.chat_model()) in FALLBACK_MODELS else Decimal(1)
     return _worst_case(_json_bytes(messages) + _assets()[2], MAX_TOKENS, price_in, price_out, factor)
 
 
-def guard_worst_case(text: str, previous_reply: str | None) -> int:
-    price_in, price_out = config.guard_price_input(), config.guard_price_output()
+def guard_worst_case(text: str, previous_reply: str | None,
+                     prices: tuple[Decimal, Decimal] | None = None) -> int:
+    """The worst case of the guard's request; `prices` default to the environment's."""
+    price_in, price_out = prices or (config.guard_price_input(), config.guard_price_output())
     if price_in is None or price_out is None:
         raise chat_limits.Limited(503, NOT_AVAILABLE)
     texts = len(text.encode()) + len((previous_reply or "")[:message_guard.PREVIOUS_REPLY_CHARS].encode())
