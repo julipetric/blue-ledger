@@ -371,7 +371,7 @@ class Store:
     # --- export ------------------------------------------------------------------------
 
     def export(self) -> dict:
-        """Everything stored for the user, decrypted, as plain JSON types."""
+        """The user's journal, settings, preferences, conversations and activity, decrypted, as plain JSON types."""
         book = self.book()
         prefs = asdict(self.preferences())
         prefs["consented_at"] = _iso(prefs["consented_at"])
