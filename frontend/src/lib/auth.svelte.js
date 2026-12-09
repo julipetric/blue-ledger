@@ -30,6 +30,10 @@ export const auth = $state({
 	recovery: false,
 	/** The server offers the assistant (`assistant` of the public configuration). */
 	assistant: false,
+	/** The labels of the data the assistant sends to the model, as the consent screen lists them. */
+	assistantCategories: /** @type {string[]} */ ([]),
+	/** The version of the consent text the assistant can be turned on with. */
+	consentVersion: /** @type {number | null} */ (null),
 	/** The session has not yet entered the code of the user's authenticator app. */
 	needsCode: false,
 	/** Why the account could not be read after the session was known, or null. */
@@ -113,6 +117,8 @@ export function initAuth() {
 			if (!res.ok || !type.includes('json')) return;
 			const config = await res.json();
 			auth.assistant = config.assistant === true;
+			auth.assistantCategories = Array.isArray(config.assistant_categories) ? config.assistant_categories.map(String) : [];
+			auth.consentVersion = Number.isInteger(config.consent_version) ? config.consent_version : null;
 			if (!config.auth || !config.supabase_url || !config.supabase_anon_key) return;
 			const { createClient } = await import('@supabase/supabase-js');
 			client = createClient(config.supabase_url, config.supabase_anon_key);
@@ -129,6 +135,7 @@ export function initAuth() {
 			});
 			configureAccount({
 				json: transport.json,
+				request: transport.request,
 				signOut: (scope) => signOut(scope),
 				signInAnonymously
 			});

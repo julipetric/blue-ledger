@@ -12,6 +12,8 @@
  * client):
  * - `json(path, {method, json})` sends an authenticated request and resolves to the parsed
  *   answer (null for 204), or rejects with an `ApiError`;
+ * - `request(path, init)` sends an authenticated request and resolves to the raw `Response`,
+ *   for answers that are read as a stream;
  * - `signOut(scope)` ends the session (`'global'` ends every device's, `'local'` this one's);
  * - `signInAnonymously()` starts the session of a sandbox.
  */
@@ -40,12 +42,12 @@ export const BOOK_CHANGED = 'The portfolio changed since this entry was prepared
 /** What the confirmation of an account deletion has to say. */
 export const DELETE_CONFIRMATION = 'DELETE';
 
-/** @type {{json: Function, signOut: Function, signInAnonymously: Function} | null} */
+/** @type {{json: Function, request: Function, signOut: Function, signInAnonymously: Function} | null} */
 let helpers = null;
 
 /**
  * Supplies the request and session helpers.
- * @param {{json: Function, signOut: Function, signInAnonymously: Function}} given
+ * @param {{json: Function, request: Function, signOut: Function, signInAnonymously: Function}} given
  */
 export function configureAccount(given) {
 	helpers = given;
@@ -111,6 +113,14 @@ export function ensureLoaded() {
 	loading = mine;
 	return mine;
 }
+
+/**
+ * An authenticated request whose answer is read as a stream (the assistant's events).
+ * @param {string} path
+ * @param {RequestInit} [init]
+ * @returns {Promise<Response>}
+ */
+export const stream = (path, init = {}) => need().request(path, init);
 
 /** Every view of the book, computed with its settings. */
 export const views = () => call('/api/me/views');

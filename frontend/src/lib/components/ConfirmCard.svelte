@@ -1,27 +1,34 @@
 <script>
-	// The card that asks the person to record an entry. It reads the entry back in plain
-	// language (`summary.title` and `summary.lines`, the engine's description of the entry);
-	// the beancount text is behind "Technical detail", in the monospace face, exactly as it
-	// will be written to the book. Nothing is recorded until "Record" is pressed.
-	// `onDecide(true)` records, `onDecide(false)` discards. Keyboard focus moves to the card
-	// when it appears, so the person can answer without hunting for it.
+	// The card that asks the person to record an entry, in the journal and in the assistant's
+	// conversation. It reads the entry back in plain language (`summary.title` and
+	// `summary.lines`, the engine's description of the entry); the beancount text is behind
+	// "Technical detail", in the monospace face, exactly as it will be written to the book.
+	// Nothing is recorded until "Record" is pressed. `onDecide(true)` records, `onDecide(false)`
+	// discards; `busy` disables both buttons while an answer is under way.
+	// A card whose `outcome` is set has been answered: the outcome replaces the buttons and the
+	// card no longer takes keyboard focus. An open card takes it when it appears, so the person
+	// can answer without hunting for it.
 	import { onMount } from 'svelte';
 
-	/** @type {{entry: string, summary: {title: string, lines: string[]}, busy?: boolean, onDecide: (record: boolean) => void}} */
-	let { entry, summary, busy = false, onDecide } = $props();
+	/** @type {{entry: string, summary: {title: string, lines: string[]}, busy?: boolean, outcome?: string | null, onDecide: (record: boolean) => void}} */
+	let { entry, summary, busy = false, outcome = null, onDecide } = $props();
+
+	// Several cards can be on one page, so the ids that tie the labels to their parts are per card.
+	const uid = $props.id();
 
 	/** @type {HTMLElement | undefined} */
 	let card = $state();
 	let detail = $state(false);
 
 	onMount(() => {
+		if (outcome !== null) return;
 		card?.focus();
 		card?.scrollIntoView({ block: 'end' });
 	});
 </script>
 
-<section class="confirm" bind:this={card} tabindex="-1" aria-labelledby="confirm-h">
-	<h2 id="confirm-h">Record this entry?</h2>
+<section class="confirm" class:settled={outcome !== null} bind:this={card} tabindex="-1" aria-labelledby="{uid}-h">
+	<h2 id="{uid}-h">{outcome === null ? 'Record this entry?' : 'Proposed entry'}</h2>
 	<p class="title">{summary.title}</p>
 	{#if summary.lines.length > 0}
 		<ul class="lines">
@@ -29,17 +36,21 @@
 		</ul>
 	{/if}
 	<div class="technical">
-		<button class="toggle" type="button" aria-expanded={detail} aria-controls="confirm-entry" onclick={() => (detail = !detail)}>
+		<button class="toggle" type="button" aria-expanded={detail} aria-controls="{uid}-entry" onclick={() => (detail = !detail)}>
 			Technical detail
 		</button>
 		{#if detail}
-			<pre class="entry" id="confirm-entry">{entry}</pre>
+			<pre class="entry" id="{uid}-entry">{entry}</pre>
 		{/if}
 	</div>
-	<div class="actions">
-		<button class="btn primary" type="button" disabled={busy} onclick={() => onDecide(true)}>Record</button>
-		<button class="btn" type="button" disabled={busy} onclick={() => onDecide(false)}>Discard</button>
-	</div>
+	{#if outcome === null}
+		<div class="actions">
+			<button class="btn primary" type="button" disabled={busy} onclick={() => onDecide(true)}>Record</button>
+			<button class="btn" type="button" disabled={busy} onclick={() => onDecide(false)}>Discard</button>
+		</div>
+	{:else}
+		<p class="outcome" role="status">{outcome}</p>
+	{/if}
 </section>
 
 <style>
@@ -53,6 +64,14 @@
 		background: var(--sheet);
 		/* The composer is pinned to the foot of the window; keep the buttons clear of it. */
 		scroll-margin-bottom: 12rem;
+	}
+
+	.confirm.settled {
+		border-left-color: var(--rule-strong);
+	}
+
+	.outcome {
+		font-weight: 600;
 	}
 
 	.confirm:focus {
