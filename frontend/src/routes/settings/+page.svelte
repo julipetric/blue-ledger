@@ -7,7 +7,7 @@
 	// and Apply stores it with the book. Without one, Apply sends the document to /api/compute
 	// and, when it is accepted, keeps it in this browser so every page shows the demo recomputed
 	// from it. A signed-in user also finds the account's security and deletion controls below
-	// the editor.
+	// the editor, whether or not the settings loaded.
 	import { onMount } from 'svelte';
 	import { plainJson } from '$lib/api.js';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
@@ -586,11 +586,12 @@
 			</div>
 		</div>
 	</form>
-	{#if isSignedIn() && !auth.needsCode}
-		<div class="editor">
-			<AccountControls />
-		</div>
-	{/if}
+{/if}
+
+{#if isSignedIn() && !auth.needsCode}
+	<div class="editor">
+		<AccountControls />
+	</div>
 {/if}
 
 <style>

@@ -95,6 +95,23 @@ export async function refresh() {
 	return account;
 }
 
+let loading = null;
+
+/**
+ * Reads the account unless it is already read, and shares one read among concurrent callers.
+ * A read the server counts (a sandbox's first one is) is therefore made once however many
+ * parts of the app ask for the account at the same moment. Rejects as `refresh` does.
+ */
+export function ensureLoaded() {
+	if (loading) return loading;
+	if (account.ready) return Promise.resolve(account);
+	const mine = refresh().finally(() => {
+		if (loading === mine) loading = null;
+	});
+	loading = mine;
+	return mine;
+}
+
 /** Every view of the book, computed with its settings. */
 export const views = () => call('/api/me/views');
 
@@ -193,12 +210,13 @@ export async function deleteBook() {
  */
 export async function deleteAccount() {
 	await call('/api/me', { method: 'DELETE', json: { confirm: DELETE_CONFIRMATION } });
-	try {
-		await need().signOut('local');
-	} finally {
-		clearAccount();
-		invalidateViews({ remount: true });
-	}
+	// The account is gone, so the session is useless whether or not the sign-in service
+	// confirms its end.
+	await need()
+		.signOut('local')
+		.catch(() => {});
+	clearAccount();
+	invalidateViews({ remount: true });
 }
 
 /** Ends the session on every device, then forgets the account here. */
@@ -210,13 +228,13 @@ export async function signOutEverywhere() {
 
 /**
  * Starts a sandbox: an anonymous session whose book the server seeds with the demo on the
- * first read. When the sandbox cannot be had, the session is ended again so the visitor is
+ * first read (`ensureLoaded`, so the session change the sign-in causes does not read twice). When the sandbox cannot be had, the session is ended again so the visitor is
  * not left signed in to an empty account.
  */
 export async function startSandbox() {
 	await need().signInAnonymously();
 	try {
-		await refresh();
+		await ensureLoaded();
 	} catch (e) {
 		await need()
 			.signOut('local')

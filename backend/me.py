@@ -8,8 +8,8 @@ Every route runs in one database transaction scoped to the token's user id
 Every route requires a valid access token (backend/auth.py), answers 503 when the server has
 no database, and is limited to RATE_LIMIT requests per user per minute (429 beyond). A user
 with a verified second factor (`public.has_verified_factor`) is served only on a token whose
-`aal` is `aal2`: a token obtained with the password alone is answered 401 `SECOND_FACTOR`.
-When that cannot be looked up the answer is 503. Tokens
+`aal` is `aal2`: a token obtained with the password alone is answered 401 "Enter the code
+from your authenticator app." When that cannot be looked up the answer is 503. Tokens
 of anonymous Supabase users are accepted: such a user is a sandbox, a throwaway account
 holding the demo book (see below). Every route except `DELETE /api/me` records that the
 account was used just now.
@@ -152,12 +152,13 @@ def guard(user: auth.User = Depends(auth.current_user)) -> auth.User:
 
 
 def has_verified_factor(user: auth.User) -> bool:
-    """Whether the user enrolled and confirmed a second factor. A lookup that fails is 503, so
-    a token without the second factor is never served for want of an answer."""
+    """Whether the user enrolled and confirmed a second factor. A lookup that fails for any
+    database reason (no connection, a missing function, a missing privilege) is 503, so a token
+    without the second factor is never served for want of an answer."""
     try:
         with db.user_tx(user.id) as conn:
             row = conn.execute("select public.has_verified_factor(%s)", (user.id,)).fetchone()
-    except (db.Unavailable, psycopg.OperationalError, psycopg.errors.UndefinedFunction) as exc:
+    except (db.Unavailable, psycopg.Error) as exc:
         log.error("the second factor of a user could not be looked up: %s", exc)
         raise HTTPException(status_code=503, detail=DATABASE_UNAVAILABLE) from exc
     return bool(row and row[0])

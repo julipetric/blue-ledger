@@ -228,6 +228,74 @@ test('startSandbox signs in anonymously and reads the account', async () => {
 	assert.equal(account.user.sandbox, true);
 });
 
+test('a sign-in that triggers the auth-change read still costs one GET /api/me', async () => {
+	const reads = [];
+	const transport = createTransport({
+		fetch: async (path, init) => {
+			reads.push(`${init.method ?? 'GET'} ${path}`);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			return json(200, { ...ME, user: { ...ME.user, sandbox: true } });
+		},
+		token: async () => 'tok'
+	});
+	let stray;
+	configureAccount({
+		json: transport.json,
+		signOut: async () => {},
+		// The session-change handler schedules its own read right after the sign-in.
+		signInAnonymously: async () => {
+			stray = new Promise((resolve) => setTimeout(resolve, 0)).then(() => accountModule.ensureLoaded().catch(() => {}));
+		}
+	});
+	await accountModule.startSandbox();
+	await stray;
+	assert.deepEqual(reads, ['GET /api/me']);
+	assert.equal(account.ready, true);
+});
+
+test('a session-change read that arrives after the account is loaded does not read again', async () => {
+	const { calls } = connect(() => json(200, ME));
+	await accountModule.startSandbox();
+	await accountModule.ensureLoaded();
+	assert.equal(calls.filter((c) => c.path === '/api/me').length, 1);
+});
+
+test('a refused sandbox read is made once even when the session-change read joins it', async () => {
+	const reads = [];
+	const transport = createTransport({
+		fetch: async (path) => {
+			reads.push(path);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			return json(429, { detail: 'too many sandboxes from this address' });
+		},
+		token: async () => 'tok'
+	});
+	let stray;
+	configureAccount({
+		json: transport.json,
+		signOut: async () => {},
+		signInAnonymously: async () => {
+			stray = new Promise((resolve) => setTimeout(resolve, 0)).then(() => accountModule.ensureLoaded().catch((e) => e));
+		}
+	});
+	await assert.rejects(accountModule.startSandbox(), (e) => e.status === 429);
+	assert.equal((await stray).status, 429);
+	assert.deepEqual(reads, ['/api/me']);
+});
+
+test('deleteAccount ends in the signed-out state when only the local sign-out fails', async () => {
+	const { events } = connect((path, init) => (init.method === 'DELETE' ? json(204) : json(200, ME)), {
+		signOut: async () => {
+			throw new Error('the sign-in service is not reachable');
+		}
+	});
+	await refresh();
+	await accountModule.deleteAccount();
+	assert.deepEqual(events.signOut, ['local']);
+	assert.equal(account.ready, false);
+	assert.equal(account.user, null);
+});
+
 test('a sandbox the server refuses leaves no session behind', async () => {
 	const { events } = connect(() => json(429, { detail: 'too many sandboxes from this address' }));
 	await assert.rejects(accountModule.startSandbox(), (e) => e.status === 429 && /tomorrow/.test(e.message));

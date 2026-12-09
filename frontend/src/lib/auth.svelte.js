@@ -14,7 +14,7 @@
  * (`verifyCode`); until then `auth.needsCode` is true.
  */
 
-import { account, clearAccount, configureAccount, refresh } from './account.svelte.js';
+import { account, clearAccount, configureAccount, ensureLoaded } from './account.svelte.js';
 import { invalidateViews } from './revision.svelte.js';
 import { ApiError, SERVER_UNREACHABLE, createTransport, messagesOf, rejectionMessages } from './transport.js';
 
@@ -44,6 +44,8 @@ export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters.`;
 let client = null;
 let initPromise = null;
 let settling = null;
+/** Counts sign-ins in progress: each loads the account itself once it completes. */
+let signingIn = 0;
 /** @type {Set<(session: any) => void>} */
 const sessionListeners = new Set();
 
@@ -92,7 +94,7 @@ function settle() {
 			}
 		}
 		try {
-			await refresh();
+			await ensureLoaded();
 		} catch (e) {
 			if (e?.code !== 'second-factor' && !account.unavailable) auth.loadError = messagesOf(e).join(' ');
 		}
@@ -149,7 +151,7 @@ export function initAuth() {
 				if (recovered || before !== session?.user?.id) {
 					clearAccount();
 					invalidateViews({ remount: true });
-					if (session) setTimeout(settle, 0);
+					if (session && signingIn === 0) setTimeout(settle, 0);
 				}
 				for (const fn of sessionListeners) fn(session);
 			});
@@ -178,6 +180,16 @@ export function passwordProblem(password) {
 	return password.length < MIN_PASSWORD_LENGTH ? `The password needs at least ${MIN_PASSWORD_LENGTH} characters.` : null;
 }
 
+/** Runs a sign-in step that loads the account itself, so the session change it causes does not. */
+async function explicitSignIn(step) {
+	signingIn += 1;
+	try {
+		await step();
+	} finally {
+		signingIn -= 1;
+	}
+}
+
 /**
  * Sign in with email and password. A refused sign-in is reported with one fixed message whether
  * the email or the password is wrong, so the answer does not reveal which emails have accounts.
@@ -187,26 +199,33 @@ export function passwordProblem(password) {
  */
 export async function signIn(email, password) {
 	await initAuth();
-	const { error } = await client.auth.signInWithPassword({ email, password });
-	if (error?.code === 'invalid_credentials') throw new Error(WRONG_CREDENTIALS);
-	fail(error);
-	await settle();
+	await explicitSignIn(async () => {
+		const { error } = await client.auth.signInWithPassword({ email, password });
+		if (error?.code === 'invalid_credentials') throw new Error(WRONG_CREDENTIALS);
+		fail(error);
+		await settle();
+	});
 }
 
 /** @returns {Promise<{needsConfirmation: boolean}>} */
 export async function signUp(email, password) {
 	await initAuth();
-	const { data, error } = await client.auth.signUp({ email, password });
-	fail(error);
-	if (data.session) await settle();
-	return { needsConfirmation: !data.session };
+	let session = null;
+	await explicitSignIn(async () => {
+		const { data, error } = await client.auth.signUp({ email, password });
+		fail(error);
+		session = data.session;
+		if (session) await settle();
+	});
+	return { needsConfirmation: !session };
 }
 
 /** Starts the session of a sandbox: an anonymous Supabase user. */
 export async function signInAnonymously() {
 	await initAuth();
 	if (!client) throw new Error('Accounts are not available on this server.');
-	fail((await client.auth.signInAnonymously()).error);
+	// The caller loads the account when this resolves.
+	await explicitSignIn(async () => fail((await client.auth.signInAnonymously()).error));
 }
 
 /**

@@ -14,6 +14,7 @@ import os
 import re
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import date as date_, datetime, timezone
 from pathlib import Path
 
@@ -1047,10 +1048,36 @@ def test_a_sandbox_is_never_asked_for_a_code(api, vault_db_url):
     assert api.get("/api/me", headers=sandbox[1]).status_code == 200
 
 
-def test_a_missing_or_unreadable_check_fails_closed(api, booked, monkeypatch):
-    monkeypatch.setattr(me.db, "user_tx", lambda user_id: (_ for _ in ()).throw(me.db.Unavailable("down")))
+class RefusingConnection:
+    """A connection whose every statement fails with `error`."""
+
+    def __init__(self, error):
+        self.error = error
+
+    def execute(self, *args, **kwargs):
+        raise self.error
+
+
+@pytest.mark.parametrize("failure", [
+    "unavailable", "connection-lost", "missing-function", "missing-privilege",
+], ids=lambda f: f)
+def test_a_missing_or_unreadable_check_fails_closed(api, booked, monkeypatch, failure):
+    errors = {
+        "connection-lost": psycopg.OperationalError("server closed the connection"),
+        "missing-function": psycopg.errors.UndefinedFunction("function public.has_verified_factor does not exist"),
+        "missing-privilege": psycopg.errors.InsufficientPrivilege("permission denied for function has_verified_factor"),
+    }
+
+    @contextmanager
+    def user_tx(user_id):
+        if failure == "unavailable":
+            raise db.Unavailable("down")
+        yield RefusingConnection(errors[failure])
+
+    monkeypatch.setattr(me.db, "user_tx", user_tx)
     response = api.get("/api/me", headers=booked[1])
     assert response.status_code == 503 and response.json() == {"detail": "the database is unavailable"}
+    assert "has_verified_factor" not in response.text
 
 
 def test_the_factor_check_is_callable_by_the_api_role_only(vault_db_url, bl_api_url):
