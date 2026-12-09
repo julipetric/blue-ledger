@@ -145,6 +145,7 @@ class FakeUpstream:
     def __init__(self):
         self.verdicts: list = []
         self.replies: list = []
+        self.on_turn = None
         self.calls: list[tuple[str, dict]] = []
         self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self._stream))
 
@@ -162,6 +163,8 @@ class FakeUpstream:
 
     def _stream(self, **kwargs):
         self.calls.append(("turn", kwargs))
+        if self.on_turn is not None:
+            self.on_turn()
         outcome = self.replies.pop(0) if self.replies else reply(text("ok"))
         if isinstance(outcome, BaseException):
             raise outcome
@@ -536,8 +539,7 @@ def test_the_declined_quota_is_checked_before_the_classifier_is_called(api, user
     blocked = ask(api, user, "What do I hold?")
     assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) > 0
     assert len(fake.of("guard")) == 2 and fake.of("turn") == []
-    # Messages refused by input hygiene cost nothing and are not counted.
-    assert fake.calls and not descriptions(api, user, "assistant_sent")[2:]
+    assert len(descriptions(api, user, "assistant_sent")) == 2  # the refused request sent nothing
 
 
 def test_quotas_are_per_user_and_per_utc_day(api, user, other, fake, server, monkeypatch):
@@ -638,9 +640,24 @@ def test_the_reservation_is_the_worst_case_of_the_request(api, user, fake, serve
     messages = [{"role": "user", "content": [text("What do I hold?")]}]
     system, definitions, size = assistant._assets()
     assert size == len(system.encode()) + len(json.dumps(definitions).encode())
-    expected = (-(-(len(json.dumps(messages).encode()) + size) * PRICE_IN * 5 // 4) + 8000 * PRICE_OUT)
+    request = len(json.dumps(messages).encode()) + size
+    # The default model has fallbacks: the worst case carries the 1.25 margin.
+    expected = -(-((request * PRICE_IN * 5 + 8000 * PRICE_OUT * 4) * 5) // 16)
     assert assistant._model_worst_case(messages) == expected
     assert spend(server) == GUARD_COST + expected
+
+
+def test_the_reservation_of_a_model_with_fallbacks_covers_their_margin(monkeypatch):
+    messages = [{"role": "user", "content": [text("What do I hold?")]}]
+    monkeypatch.setenv("CHAT_MODEL", "claude-haiku-5-5")
+    plain = assistant._model_worst_case(messages)
+    monkeypatch.setenv("CHAT_MODEL", "claude-opus-5-5")
+    with_fallbacks = assistant._model_worst_case(messages)
+    assert with_fallbacks == -(-plain * 5 // 4)
+    # A settled reply from a fallback model costs at most what was reserved.
+    assert round(micro({"input_tokens": len(json.dumps(messages)) + assistant._assets()[2],
+                        "cache_creation_input_tokens": 0, "output_tokens": 8000}, PRICE_IN, PRICE_OUT) * 1.25
+                 ) <= with_fallbacks
 
 
 def test_spend_settles_to_reported_usage_and_adds_up(api, user, fake, server):
@@ -762,7 +779,9 @@ def test_upstream_errors_do_not_leak_text(api, user, fake, caplog, failure, mess
     assert response.status_code == 200 and LEAK not in response.text
     assert names(response) == ["conversation", "error"]
     assert event_of(response, "error")["message"] == message
-    assert any(r.exc_info for r in caplog.records)  # the cause is logged on the server
+    [record] = [r for r in caplog.records if r.getMessage() in (
+        "an assistant turn failed", "an assistant request failed")]
+    assert record.exc_info[1] is failure  # the cause is logged on the server
     assert "my private question" not in caplog.text
 
 
@@ -914,8 +933,11 @@ def test_a_new_message_waits_for_the_pending_proposal(api, user, fake):
 
 
 def test_record_appends_once_on_double_click(api, user, fake, vault_db_url):
-    proposal, cid = proposal_of(api, user, fake)
+    proposal, _ = proposal_of(api, user, fake)
     before = version(api, user)
+    narrated = lambda: sum(1 for t in api.get("/api/me/transactions?limit=200", headers=user[1]).json()["items"]  # noqa: E731
+                           if t["date"] == "2026-11-30" and t["narration"] == "Buy WRLD on Alpha")
+    entries_before = narrated()
     first = decide(api, user, proposal, "record")
     second = decide(api, user, proposal, "record")
     assert first.status_code == 200
@@ -925,14 +947,12 @@ def test_record_appends_once_on_double_click(api, user, fake, vault_db_url):
     assert len(fake.of("turn")) == 2  # the question and one continuation
     assert raw(vault_db_url, "select status from proposals where id = %s", proposal)[0][0] == "recorded"
     assert descriptions(api, user, "proposal_recorded") == ["Recorded the entry the assistant proposed"]
-    entries = api.get("/api/me/transactions?limit=200", headers=user[1]).json()["items"]
-    assert sum(1 for t in entries if t["date"] == "2026-11-30" and t["narration"] == "Buy WRLD on Alpha") >= 1
+    assert narrated() == entries_before + 1
     # The model was told the entry is in the book.
     continuation = fake.of("turn")[1]["messages"]
     assert continuation[-1]["content"][0] == {
         "type": "tool_result", "tool_use_id": "tu_p", "content": '{"status":"recorded"}'}
     assert [m["role"] for m in continuation] == ["user", "assistant", "user"]
-    assert cid
 
 
 def test_the_continuation_sees_the_book_with_the_entry(api, user, fake):
@@ -1080,7 +1100,7 @@ def test_the_real_client_streams_the_request_the_server_builds_and_its_reply_is_
         http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)))
     reservation = chat_limits.reserve("user", 99999)
     chunks = []
-    sent = asyncio.run(assistant._Sender(client, "user", reservation)(
+    sent = asyncio.run(assistant._Sender(client, "user", reservation, lambda: True)(
         [{"role": "user", "content": [text("hi")]}], chunks.append))
     assert sent == {"content": [{"type": "text", "text": "Hello"}], "stop_reason": "end_turn"}
     assert chunks == ["Hello"]
@@ -1088,3 +1108,106 @@ def test_the_real_client_streams_the_request_the_server_builds_and_its_reply_is_
     assert seen["body"]["output_config"] == {"effort": "medium"} and "thinking" not in seen["body"]
     assert "server-side-fallback-2026-07-01" in seen["beta"]
     assert spend(server) == TURN_COST
+
+
+# --- the assistant switched off while a request runs ---------------------------------------
+
+
+def switch_off(db_url, user_id):
+    raw(db_url, "update preferences set assistant_enabled = false where user_id = %s", user_id)
+
+
+def test_record_refuses_when_the_assistant_is_switched_off_before_it_settles(
+        api, user, fake, vault_db_url, server, monkeypatch):
+    proposal, _ = proposal_of(api, user, fake)
+    before, calls, reserved = version(api, user), len(fake.calls), spend(server)
+    real = assistant._load_proposal
+
+    def load_then_switch_off(*args):
+        loaded = real(*args)
+        switch_off(vault_db_url, user[0])
+        return loaded
+
+    monkeypatch.setattr(assistant, "_load_proposal", load_then_switch_off)
+    response = decide(api, user, proposal, "record")
+    assert response.status_code == 403 and response.json()["detail"] == assistant.ASSISTANT_OFF
+    assert version(api, user) == before and len(fake.calls) == calls
+    assert raw(vault_db_url, "select status from proposals where id = %s", proposal)[0][0] == "pending"
+    assert spend(server) == reserved  # the reservation made for the continuation is given back
+    assert not descriptions(api, user, "proposal_recorded")
+
+
+def test_a_turn_ends_when_the_assistant_is_switched_off_between_requests(api, user, fake, vault_db_url, server):
+    fake.replies.append(reply(tool_use("tu_1", "get_book_context", {}), stop_reason="tool_use"))
+    fake.on_turn = lambda: switch_off(vault_db_url, user[0])
+    response = ask(api, user)
+    assert names(response) == ["conversation", "activity", "error"]
+    assert event_of(response, "error")["message"] == assistant.ASSISTANT_OFF
+    assert len(fake.of("turn")) == 1  # the second request was never made
+    assert spend(server) == GUARD_COST + TURN_COST  # and reserved nothing
+    with db.user_tx(user[0]) as conn:
+        assert Store(conn, user[0]).conversation(conversation_of(response)).messages == []
+
+
+def test_the_first_request_checks_consent_too_and_gives_its_reservation_back(
+        api, user, fake, vault_db_url, server, monkeypatch):
+    real = assistant._Sender.__call__
+
+    async def off_before_sending(self, messages, on_text):
+        switch_off(vault_db_url, user[0])
+        return await real(self, messages, on_text)
+
+    monkeypatch.setattr(assistant._Sender, "__call__", off_before_sending)
+    response = ask(api, user)
+    assert names(response) == ["conversation", "error"]
+    assert fake.of("turn") == [] and spend(server) == GUARD_COST
+
+
+def test_a_consent_text_that_changes_mid_turn_ends_it_too(api, user, fake, vault_db_url):
+    fake.replies.append(reply(tool_use("tu_1", "get_book_context", {}), stop_reason="tool_use"))
+    fake.on_turn = lambda: raw(vault_db_url, "update preferences set consent_version = %s where user_id = %s",
+                               CONSENT_VERSION + 1, user[0])
+    assert names(ask(api, user))[-1] == "error" and len(fake.of("turn")) == 1
+
+
+# --- concurrent and refused records --------------------------------------------------------
+
+
+def test_two_simultaneous_records_append_once(api, user, fake, vault_db_url, server):
+    proposal, _ = proposal_of(api, user, fake)
+    before, spent = version(api, user), spend(server)
+    barrier = threading.Barrier(2)
+    codes = []
+
+    def click():
+        barrier.wait()
+        codes.append(decide(api, user, proposal, "record").status_code)
+
+    threads = [threading.Thread(target=click) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(codes) == [200, 409]
+    assert version(api, user) == before + 1
+    assert raw(vault_db_url, "select status from proposals where id = %s", proposal)[0][0] == "recorded"
+    assert len(descriptions(api, user, "proposal_recorded")) == 1
+    assert len(fake.of("turn")) == 2  # the question and one continuation
+    assert spend(server) == spent + TURN_COST  # the loser's reservation was given back
+
+
+def test_an_entry_the_gate_refuses_at_the_same_version_is_a_conflict(api, user, fake, vault_db_url, monkeypatch):
+    proposal, _ = proposal_of(api, user, fake)
+    before = version(api, user)
+
+    def refuse(journal, draft):
+        raise assistant.vault.DraftRejected(["the gate refuses this entry"])
+
+    monkeypatch.setattr(assistant.vault, "append", refuse)
+    response = decide(api, user, proposal, "record")
+    assert event_of(response, "decision")["status"] == "conflict"
+    assert version(api, user) == before
+    assert raw(vault_db_url, "select status from proposals where id = %s", proposal)[0][0] == "conflict"
+    answered = fake.of("turn")[1]["messages"][-1]["content"][0]
+    assert json.loads(answered["content"])["status"] == "conflict"
+    assert len(descriptions(api, user, "proposal_conflict")) == 1 and not descriptions(api, user, "proposal_recorded")

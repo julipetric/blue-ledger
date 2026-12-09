@@ -44,11 +44,13 @@ takes no new message while a proposal of it awaits an answer (409).
 Spend: every upstream request, the guard's classifier request included, reserves its worst
 case against the global daily cap before it is sent and settles to the usage the upstream
 reports (backend/chat_limits.py). The worst case counts every byte of the request as an input
-token (a token is at least one byte) written to the cache, and the output cap as output. A
+token (a token is at least one byte) written to the cache, and the output cap as output; for a
+model with fallbacks it also carries FALLBACK_PRICE_FACTOR. A
 request the upstream rejects with an HTTP status, or that fails locally before anything is
 sent, generated nothing and gives its reservation back; any other failure keeps it. A
 reservation refused in the middle of a turn ends it with an `error` event. A reply that came
-from a fallback model settles at FALLBACK_PRICE_FACTOR times the price of the assistant model.
+from a fallback model settles at FALLBACK_PRICE_FACTOR times the price of the assistant model,
+which the reservation already covers.
 
 A turn that has started runs to its end and saves even when the client disconnects.
 
@@ -100,7 +102,8 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = frozenset({"claude-opus-5-5", "claude-sonnet-5-5"})
 CACHE_WRITE_FACTOR = Decimal("1.25")
 CACHE_READ_FACTOR = Decimal("0.1")
-# A fallback model may cost more than the model the prices describe.
+# A fallback model may cost more than the model the prices describe; the reservation of a model
+# that has fallbacks covers it.
 FALLBACK_PRICE_FACTOR = Decimal("1.25")
 # Bytes the guard's request holds beyond its system prompt and the escaped texts: the wrapper
 # tags and the request envelope. Escaping makes `&` five characters.
@@ -121,7 +124,6 @@ BUSY = "the assistant is busy; try again shortly"
 OVERLOADED = "the assistant is overloaded; try again shortly"
 TURN_FAILED = "the assistant failed; try again later"
 DECLINED_ACTIVITY = "Message declined: outside the assistant's scope"
-SCOPE_REASONS = ("out_of_scope", "manipulation")
 
 router = APIRouter(prefix="/api/me/assistant")
 
@@ -158,9 +160,11 @@ def _cost(usage: Any, price_in: Decimal, price_out: Decimal, factor: Decimal = D
     return ceil(total * factor)
 
 
-def _worst_case(request_bytes: int, max_tokens: int, price_in: Decimal, price_out: Decimal) -> int:
-    """The most a request can cost: every byte a cache-write input token and a full reply."""
-    return ceil(request_bytes * price_in * CACHE_WRITE_FACTOR + max_tokens * price_out)
+def _worst_case(request_bytes: int, max_tokens: int, price_in: Decimal, price_out: Decimal,
+                factor: Decimal = Decimal(1)) -> int:
+    """The most a request can cost: every byte a cache-write input token and a full reply,
+    times `factor`."""
+    return ceil((request_bytes * price_in * CACHE_WRITE_FACTOR + max_tokens * price_out) * factor)
 
 
 def _json_bytes(value: Any) -> int:
@@ -171,7 +175,9 @@ def _model_worst_case(messages: list[dict]) -> int:
     price_in, price_out = config.chat_price_input(), config.chat_price_output()
     if price_in is None or price_out is None:
         raise chat_limits.Limited(503, NOT_AVAILABLE)
-    return _worst_case(_json_bytes(messages) + _assets()[2], MAX_TOKENS, price_in, price_out)
+    # A model with fallbacks can be answered by a dearer model, which settles at the margin.
+    factor = FALLBACK_PRICE_FACTOR if config.chat_model() in FALLBACK_MODELS else Decimal(1)
+    return _worst_case(_json_bytes(messages) + _assets()[2], MAX_TOKENS, price_in, price_out, factor)
 
 
 def _guard_worst_case(text: str, previous_reply: str | None) -> int:
@@ -269,17 +275,24 @@ def _fell_back(final: Any) -> bool:
     return any(getattr(entry, "type", None) == "fallback_message" for entry in iterations)
 
 
+class _AssistantOff(Exception):
+    """The assistant was switched off, or its consent text changed, while a turn ran."""
+
+
 class _Sender:
     """`loop.Send` over the Messages API: one streaming request per call.
 
-    Each request reserves its worst case first; the first request uses `first`, the
-    reservation the route made before the stream began. The reply comes back as plain dicts,
-    the blocks exactly as the API returned them."""
+    Each request first checks with `allowed` that the assistant is still on, then reserves its
+    worst case; the first request uses `first`, the reservation the route made before the
+    stream began. The reply comes back as plain dicts, the blocks exactly as the API returned
+    them."""
 
-    def __init__(self, client: Any, user_key: str, first: chat_limits.Reservation | None):
+    def __init__(self, client: Any, user_key: str, first: chat_limits.Reservation | None,
+                 allowed: Callable[[], bool]):
         self._client = client
         self._user_key = user_key
         self._first = first
+        self._allowed = allowed
         self.attempted = False
 
     async def __call__(self, messages: list[dict], on_text: Callable[[str], None]) -> dict:
@@ -288,6 +301,10 @@ class _Sender:
         if price_in is None or price_out is None:
             raise chat_limits.Limited(503, NOT_AVAILABLE)
         reservation, self._first = self._first, None
+        if not await run_in_threadpool(self._allowed):
+            if reservation is not None:
+                await run_in_threadpool(reservation.release)
+            raise _AssistantOff
         if reservation is None:
             reservation = await run_in_threadpool(
                 chat_limits.reserve, self._user_key, _model_worst_case(messages))
@@ -379,13 +396,26 @@ def _identifier(value: Any, name: str) -> uuid.UUID:
         raise HTTPException(status_code=422, detail=f"{name} must be an identifier") from exc
 
 
+def _require_consent(store: Any) -> Any:
+    """The preferences of the user; 403 unless the assistant is on with the current consent text."""
+    prefs = store.preferences()
+    if not prefs.assistant_enabled or prefs.consent_version != CONSENT_VERSION:
+        raise HTTPException(status_code=403, detail=ASSISTANT_OFF)
+    return prefs
+
+
+def _consent_current(user: auth.User) -> bool:
+    """Whether the assistant is on with the current consent text, read now."""
+    with me.account(user) as store:
+        prefs = store.preferences()
+        return prefs.assistant_enabled and prefs.consent_version == CONSENT_VERSION
+
+
 def _load(user: auth.User, conversation_id: uuid.UUID | None) -> _Session:
     """The session of a request; 403 unless the assistant is on with the current consent text,
     404 for a conversation that does not exist (or is another user's), 404 without a book."""
     with me.account(user) as store:
-        prefs = store.preferences()
-        if not prefs.assistant_enabled or prefs.consent_version != CONSENT_VERSION:
-            raise HTTPException(status_code=403, detail=ASSISTANT_OFF)
+        prefs = _require_consent(store)
         book = me.require_book(store)
         history: list[dict] = []
         new = conversation_id is None
@@ -487,6 +517,8 @@ def _public_failure(exc: BaseException) -> str:
     """The fixed message that stands for a failure; the exception's own text is not used."""
     if isinstance(exc, chat_limits.Limited):
         return exc.message
+    if isinstance(exc, _AssistantOff):
+        return ASSISTANT_OFF
     if isinstance(exc, anthropic.APIStatusError):
         if exc.status_code == 429:
             return BUSY
@@ -579,7 +611,7 @@ async def _drive(
     `base` is the history a refused or truncated turn keeps; a turn that fails keeps the stored
     history. `sent` holds the data the request already carries; `reached` says whether an
     earlier step of the request (the guard) already reached Anthropic."""
-    sender = _Sender(client, session.key, first)
+    sender = _Sender(client, session.key, first, lambda: _consent_current(session.user))
     held: list[dict] = []
 
     def on_event(event: dict) -> None:
@@ -755,9 +787,7 @@ def _load_proposal(user: auth.User, proposal_id: uuid.UUID) -> tuple[_Session, P
     """The session of a proposal's conversation and what its history leaves to answer: 403 with
     the assistant off, 404 for an unknown proposal, 409 for one that is no longer pending."""
     with me.account(user) as store:
-        prefs = store.preferences()
-        if not prefs.assistant_enabled or prefs.consent_version != CONSENT_VERSION:
-            raise HTTPException(status_code=403, detail=ASSISTANT_OFF)
+        prefs = _require_consent(store)
         book = me.require_book(store)
         proposal = store.proposal(proposal_id)
         if proposal is None:
@@ -791,8 +821,10 @@ def _settle(session: _Session, proposal: Proposal, before: list[dict], siblings:
     """Settle the proposal and, for Record, append its entry, in one transaction that also
     stores the history with the answer to the proposal's tool call. Returns the outcome, the
     book's journal and version afterwards and the history; 409 when the proposal was already
-    settled."""
+    settled, 403 when the assistant was switched off or its consent text changed since the
+    proposal was loaded (the proposal stays pending)."""
     with me.account(session.user) as store:
+        _require_consent(store)
         book = me.require_book(store)
         if not accept:
             status = "discarded"
