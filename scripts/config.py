@@ -32,11 +32,13 @@ process sees the environment as it is when the value is needed.
 | SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
 | SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
 | SUPABASE_SERVICE_ROLE_KEY | unset                            | key that deletes auth users on account deletion |
-| ANTHROPIC_API_KEY | unset                                    | key the demo chat proxy calls the API with |
-| CHAT_MODEL        | claude-opus-5-5                          | model the demo chat proxy uses    |
-| CHAT_DAILY_USD_CAP | unset                                   | USD the proxy may spend per UTC day |
+| ANTHROPIC_API_KEY | unset                                    | key the assistant calls the API with |
+| CHAT_MODEL        | claude-opus-5-5                          | model the assistant uses          |
+| CHAT_DAILY_USD_CAP | unset                                   | USD the assistant may spend per UTC day |
 | CHAT_PRICE_INPUT  | unset                                    | USD per million input tokens of CHAT_MODEL |
 | CHAT_PRICE_OUTPUT | unset                                    | USD per million output tokens of CHAT_MODEL |
+| GUARD_PRICE_INPUT | 0.10                                     | USD per million input tokens of the guard model |
+| GUARD_PRICE_OUTPUT | 0.50                                    | USD per million output tokens of the guard model |
 """
 
 from __future__ import annotations
@@ -203,6 +205,26 @@ def chat_price_input() -> Decimal | None:
 
 def chat_price_output() -> Decimal | None:
     return _positive_decimal("CHAT_PRICE_OUTPUT")
+
+
+DEFAULT_GUARD_PRICE_INPUT = Decimal("0.10")
+DEFAULT_GUARD_PRICE_OUTPUT = Decimal("0.50")
+
+
+def guard_price_input() -> Decimal | None:
+    """USD per million input tokens of the guard model; the default when unset, None when set
+    to something that is not a positive number."""
+    if not os.environ.get("GUARD_PRICE_INPUT", "").strip():
+        return DEFAULT_GUARD_PRICE_INPUT
+    return _positive_decimal("GUARD_PRICE_INPUT")
+
+
+def guard_price_output() -> Decimal | None:
+    """USD per million output tokens of the guard model; the default when unset, None when set
+    to something that is not a positive number."""
+    if not os.environ.get("GUARD_PRICE_OUTPUT", "").strip():
+        return DEFAULT_GUARD_PRICE_OUTPUT
+    return _positive_decimal("GUARD_PRICE_OUTPUT")
 
 
 _valuation_override: ContextVar[str | None] = ContextVar("valuation_override", default=None)

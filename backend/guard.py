@@ -13,7 +13,8 @@ Two stages, both of which must pass:
 
 The guard fails closed. A classifier that times out, errors, refuses, is cut off or answers
 anything other than a single valid verdict raises `Refused("unavailable")`, so the message
-never reaches the assistant. `Refused.message` is the fixed text shown to the person.
+never reaches the assistant. `Refused.message` is the fixed text shown to the person; the
+error that made the classifier fail is the `__cause__` of the `Refused`, for the server log.
 """
 
 from __future__ import annotations
@@ -162,8 +163,8 @@ async def classify(client: Any, text: str, previous_reply: str | None) -> str:
         return _verdict(response)
     except Refused:
         raise
-    except Exception:
-        raise Refused("unavailable") from None
+    except Exception as exc:
+        raise Refused("unavailable") from exc
 
 
 async def check(client: Any, text: str, previous_reply: str | None) -> str:

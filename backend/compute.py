@@ -9,8 +9,9 @@ document in Redis for an hour. The data is fixed for a deployment, so the cache 
 the engine identifier (`engine_id`); an install that can rewrite its own plan
 (CONFIG_WRITABLE=1) does not cache. `PUT /api/settings` writes the YAML files and is
 available only on installs that set CONFIG_WRITABLE=1. `GET /api/config` publishes the
-values the browser needs to reach the authentication service and whether the demo chat proxy
-(backend/chat.py) is configured (`chat_demo`).
+values the browser needs to reach the authentication service and whether the assistant
+(backend/assistant.py) is configured (`assistant`), with the labels of the data it sends to
+the model (`assistant_categories`) and the version of the consent text (`consent_version`).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 
 from backend import chat_limits, kv
+from backend.agent import categories
 from scripts import config, lenses, settings, views
 
 log = logging.getLogger(__name__)
@@ -149,5 +151,7 @@ def public_config():
         "supabase_url": url,
         "supabase_anon_key": key,
         "auth": bool(url and key and config.database_url()),
-        "chat_demo": chat_limits.demo_enabled(),
+        "assistant": bool(chat_limits.enabled() and config.api_database_url()),
+        "assistant_categories": categories.consent_labels(),
+        "consent_version": categories.CONSENT_VERSION,
     }

@@ -149,6 +149,12 @@ def test_timeout_error_refusal_and_bad_output_fail_closed(outcome):
     assert error.message == "The assistant can't check messages right now. Try again in a moment."
 
 
+def test_a_classifier_failure_is_the_cause_of_the_refusal():
+    failure = RuntimeError("down")
+    error = refusal_of(guard.check(FakeClient(failure), "How is my portfolio doing?", None))
+    assert error.__cause__ is failure
+
+
 def test_thinking_blocks_alongside_the_verdict_are_ignored():
     content = [
         SimpleNamespace(type="thinking", thinking=""),

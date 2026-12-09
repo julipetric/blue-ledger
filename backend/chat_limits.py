@@ -1,21 +1,26 @@
-"""Limits of the demo chat proxy: request rate per client address and a daily spend cap.
+"""Limits of the assistant: a global daily spend cap and per-user daily quotas.
 
-Keys (all in the Redis of backend/kv.py):
+Keys (all in the Redis of backend/kv.py; the ones that carry a user id are removed with the
+account by `kv.delete_user_keys`):
 
-| key                                        | value                          | lifetime |
-|--------------------------------------------|--------------------------------|----------|
-| `bl:chat:rate:min:{address}:{epoch_minute}`| requests this minute           | 2 minutes |
-| `bl:chat:rate:day:{address}:{utc_date}`    | requests this UTC day          | 2 days   |
-| `bl:chat:spend:{utc_date}`                 | micro-USD reserved or spent    | 2 days   |
+| key                                  | value                              | lifetime |
+|--------------------------------------|------------------------------------|----------|
+| `bl:chat:spend:{utc_date}`           | micro-USD reserved or spent        | 2 days   |
+| `bl:chat:questions:{user}:{utc_date}`| questions the guard accepted       | 2 days   |
+| `bl:chat:declined:{user}:{utc_date}` | messages the guard declined        | 2 days   |
 
 Money is an integer count of micro-USD. A price in USD per million tokens is therefore also
 the micro-USD cost of one token.
 
-Every limit fails closed: when Redis is missing or a Redis call fails, `reserve` raises
+Quotas: an account may ask QUESTIONS_PER_DAY questions a UTC day and a sandbox
+SANDBOX_QUESTIONS_PER_DAY; a user whose messages the guard declined DECLINED_PER_DAY times
+that day is refused further messages without a classifier call.
+
+Every limit fails closed: when Redis is missing or a Redis call fails, the check raises
 `Limited(503, ...)`, so no request is sent upstream without its limits having been counted.
 
-Spend is reserved before a request is sent: `reserve` adds the request's worst case to the
-day's counter with one atomic INCRBY and refuses when the new total is above the cap, so
+Spend is reserved before each upstream request: `reserve` adds the request's worst case to
+the day's counter with one atomic INCRBY and refuses when the new total is above the cap, so
 concurrent requests can never jointly pass it. The reservation is then corrected to the
 usage the upstream reported (`Reservation.settle`) or given back when the request never
 reached the upstream (`Reservation.release`). A reservation that is neither settled nor
@@ -26,7 +31,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import redis
 
@@ -35,11 +40,14 @@ from scripts import config
 
 log = logging.getLogger(__name__)
 
-PER_MINUTE = 10
-PER_DAY = 100
+QUESTIONS_PER_DAY = 50
+SANDBOX_QUESTIONS_PER_DAY = 20
+DECLINED_PER_DAY = 20
 MICRO = 1_000_000
-RATE_MINUTE_TTL = 120
 DAY_TTL = 2 * 24 * 3600
+
+NOT_AVAILABLE = "the assistant is not available"
+BUDGET_USED_UP = "the assistant's daily budget is used up; try again tomorrow"
 
 
 class Limited(Exception):
@@ -57,13 +65,15 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def demo_enabled() -> bool:
-    """Whether every setting the proxy needs is present: key, cap, both prices and Redis.
+def enabled() -> bool:
+    """Whether every setting the assistant needs is present: key, cap, the prices of the
+    assistant model and of the guard model, and Redis.
 
     Creating the Redis client does not connect, so this never contacts the server.
     """
     if not (config.anthropic_api_key() and config.chat_daily_usd_cap()
-            and config.chat_price_input() and config.chat_price_output()):
+            and config.chat_price_input() and config.chat_price_output()
+            and config.guard_price_input() and config.guard_price_output()):
         return False
     try:
         return kv.client() is not None
@@ -75,12 +85,24 @@ def cap_micro() -> int:
     """The daily cap in micro-USD."""
     cap = config.chat_daily_usd_cap()
     if cap is None:
-        raise Limited(503, "the demo assistant is not available")
+        raise Limited(503, NOT_AVAILABLE)
     return int(cap * MICRO)
 
 
 def _spend_key(day: str) -> str:
     return f"bl:chat:spend:{day}"
+
+
+def _seconds_to_midnight(now: datetime) -> int:
+    midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int((midnight - now).total_seconds()) + 1
+
+
+def _server() -> redis.Redis:
+    server = kv.client()
+    if server is None:
+        raise Limited(503, NOT_AVAILABLE)
+    return server
 
 
 class Reservation:
@@ -125,40 +147,79 @@ class Reservation:
             log.error("spend release failed; the reservation stays counted", exc_info=True)
 
 
-def _count(server: redis.Redis, key: str, ttl: int) -> int:
-    pipe = server.pipeline()
-    pipe.incr(key)
-    pipe.expire(key, ttl)
-    return pipe.execute()[0]
+def reserve(user_key: str, micro_usd: int) -> Reservation:
+    """Reserve `micro_usd` of today's spend for a request of `user_key`.
 
-
-def reserve(address: str, micro_usd: int) -> Reservation:
-    """Count one request of `address` and reserve `micro_usd` of today's spend.
-
-    Raises `Limited` with 429 when the address is over its per-minute or per-day allowance or
-    the reservation would take the day's spend above the cap, and with 503 when the limits
-    cannot be checked.
+    Raises `Limited` with 429 when the reservation would take the day's spend above the cap
+    and with 503 when the cap cannot be checked.
     """
-    server = kv.client()
-    if server is None:
-        raise Limited(503, "the demo assistant is not available")
+    server = _server()
     cap = cap_micro()
-    now = _now()
-    day = now.date().isoformat()
+    day = _now().date().isoformat()
+    key = _spend_key(day)
     try:
-        if _count(server, f"bl:chat:rate:min:{address}:{int(now.timestamp() // 60)}", RATE_MINUTE_TTL) > PER_MINUTE:
-            raise Limited(429, f"too many requests: limit is {PER_MINUTE} per minute", retry_after=60)
-        if _count(server, f"bl:chat:rate:day:{address}:{day}", DAY_TTL) > PER_DAY:
-            raise Limited(429, f"daily limit of {PER_DAY} requests reached")
-        key = _spend_key(day)
         pipe = server.pipeline()
         pipe.incrby(key, micro_usd)
         pipe.expire(key, DAY_TTL)
         total = pipe.execute()[0]
         if total > cap:
             server.decrby(key, micro_usd)
-            raise Limited(429, "the demo's daily budget is used up; try again tomorrow")
-    except redis.RedisError as exc:
+            log.warning("the daily spend cap refused a request of user %s", user_key)
+            raise Limited(429, BUDGET_USED_UP)
+    except (redis.RedisError, OSError) as exc:
         log.error("chat limits unavailable: %s", type(exc).__name__)
-        raise Limited(503, "the demo assistant is not available") from exc
+        raise Limited(503, NOT_AVAILABLE) from exc
     return Reservation(server, key, micro_usd)
+
+
+def _user_key(kind: str, user_key: str, now: datetime) -> str:
+    return f"bl:chat:{kind}:{user_key}:{now.date().isoformat()}"
+
+
+def check_declined(user_key: str) -> None:
+    """Raise `Limited(429)` when the user's messages were declined DECLINED_PER_DAY times
+    today; nothing is counted."""
+    now = _now()
+    try:
+        declined = int(_server().get(_user_key("declined", user_key, now)) or 0)
+    except (redis.RedisError, OSError) as exc:
+        log.error("chat quotas unavailable: %s", type(exc).__name__)
+        raise Limited(503, NOT_AVAILABLE) from exc
+    if declined >= DECLINED_PER_DAY:
+        raise Limited(429, "too many declined messages today; try again tomorrow",
+                      retry_after=_seconds_to_midnight(now))
+
+
+def count_declined(user_key: str) -> None:
+    """Count one declined message of the user."""
+    now = _now()
+    key = _user_key("declined", user_key, now)
+    try:
+        pipe = _server().pipeline()
+        pipe.incr(key)
+        pipe.expire(key, DAY_TTL)
+        pipe.execute()
+    except (redis.RedisError, OSError) as exc:
+        log.error("chat quotas unavailable: %s", type(exc).__name__)
+        raise Limited(503, NOT_AVAILABLE) from exc
+
+
+def count_question(user_key: str, sandbox: bool) -> None:
+    """Count one accepted question of the user; `Limited(429)` when it is beyond the day's
+    quota (the refused question is not counted)."""
+    now = _now()
+    key = _user_key("questions", user_key, now)
+    limit = SANDBOX_QUESTIONS_PER_DAY if sandbox else QUESTIONS_PER_DAY
+    server = _server()
+    try:
+        pipe = server.pipeline()
+        pipe.incr(key)
+        pipe.expire(key, DAY_TTL)
+        count = pipe.execute()[0]
+        if count > limit:
+            server.decr(key)
+            raise Limited(429, f"daily limit of {limit} questions reached",
+                          retry_after=_seconds_to_midnight(now))
+    except (redis.RedisError, OSError) as exc:
+        log.error("chat quotas unavailable: %s", type(exc).__name__)
+        raise Limited(503, NOT_AVAILABLE) from exc

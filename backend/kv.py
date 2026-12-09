@@ -1,5 +1,5 @@
 """Redis: the demo's computed-view cache, request rate limits, the sandbox-creation counter and
-the demo chat's counters (backend/chat_limits.py, which fails closed where this module degrades).
+the assistant's counters (backend/chat_limits.py, which fails closed where this module degrades).
 
 Keys:
 
@@ -8,9 +8,9 @@ Keys:
 | `bl:views:demo:{engine}:{hash}`         | views of the bundled demo (JSON)   | 1 hour    |
 | `bl:rate:{key}:{epoch_minute}`          | request counter                    | 2 minutes |
 | `bl:sandbox:{address}:{utc_date}`       | sandboxes created from an address  | 2 days    |
-| `bl:chat:rate:min:{address}:{epoch_minute}` | demo chat request counter      | 2 minutes |
-| `bl:chat:rate:day:{address}:{utc_date}` | demo chat request counter          | 2 days    |
-| `bl:chat:spend:{utc_date}`              | demo chat micro-USD reserved or spent | 2 days |
+| `bl:chat:spend:{utc_date}`              | assistant micro-USD reserved or spent | 2 days |
+| `bl:chat:questions:{user}:{utc_date}`   | questions the assistant accepted   | 2 days    |
+| `bl:chat:declined:{user}:{utc_date}`    | messages the guard declined        | 2 days    |
 
 `{hash}` is the sha256 of a demo settings document in canonical JSON, so a demo view body is
 reused only for the same engine (the deployed commit) and the same document: the demo is

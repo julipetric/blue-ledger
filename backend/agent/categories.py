@@ -8,7 +8,12 @@ A key is a tool name, except `get_view`, which has one key per view (`get_view:<
 labels name kinds of data, never values; they are the only description of tool results that
 the consent screen and the activity record use.
 
-`category_of` gives the category label of one tool call.
+Besides tool results, three kinds of text reach the model: the person's message, the
+assistant's previous reply (as context for the message guard) and the earlier messages of the
+conversation, which every request repeats. The person's decision on a proposed entry reaches it
+as the answer to that proposal. `CONTEXT_CATEGORIES` labels them.
+
+`category_of` gives the category label of one tool call; `consent_labels` lists every label.
 """
 
 from __future__ import annotations
@@ -24,6 +29,21 @@ CATEGORIES: dict[str, str] = {
     "run_query": "query results",
     "propose_transaction": "proposed entry",
 }
+
+
+MESSAGE_CATEGORY = "your message"
+REPLY_CATEGORY = "the assistant's previous reply"
+HISTORY_CATEGORY = "earlier messages of the conversation"
+DECISION_CATEGORY = "your decision on a proposed entry"
+
+# In the order the activity record lists them, ahead of the tool results.
+CONTEXT_CATEGORIES = (MESSAGE_CATEGORY, REPLY_CATEGORY, HISTORY_CATEGORY, DECISION_CATEGORY)
+
+
+def consent_labels() -> list[str]:
+    """Every label of data that can be sent to the model, in the order the consent screen
+    shows them."""
+    return [*CONTEXT_CATEGORIES, *CATEGORIES.values()]
 
 
 def category_of(name: object, tool_input: object) -> str | None:
