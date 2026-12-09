@@ -7,6 +7,14 @@ create table if not exists auth.users (
   is_anonymous boolean not null default false
 );
 
+-- Enrolled second factors; `status` is `unverified` until the user proves the code once.
+create table if not exists auth.mfa_factors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  status text not null default 'unverified' check (status in ('unverified', 'verified')),
+  factor_type text not null default 'totp'
+);
+
 do $$
 begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then

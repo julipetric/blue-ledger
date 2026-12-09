@@ -4,10 +4,10 @@
  * fetch() themselves.
  *
  * Where a view's data comes from, in order:
- * 1. An open portfolio (an account's, once unlocked, or a guest's): the views the engine
- *    computes in this browser from the portfolio's own book and settings (vault.svelte.js).
- *    Nothing about it is requested from the server.
- * 2. A settings document saved in this browser without a portfolio: the demo's views computed
+ * 1. A signed-in account or a sandbox that has a book: the views the server computes from the
+ *    book and its settings (`GET /api/me/views`, account.svelte.js), fetched once per book
+ *    version and settings change.
+ * 2. A settings document saved in this browser without an account: the demo's views computed
  *    from it by `POST /api/compute`. When the compute endpoint cannot be reached, or rejects
  *    the saved document, the demo data is shown and `settingsState` says why.
  * 3. Otherwise the demo data. PUBLIC_DATA_MODE picks how it is served:
@@ -16,11 +16,12 @@
  *    - `live`: /api/<name>, served by the FastAPI backend (proxied to 127.0.0.1:5001 by the
  *      Vite dev server).
  *
- * `history` is not part of a portfolio's views; no view reads it.
+ * `history` is not part of an account's views; no view reads it.
  */
 
 import { env } from '$env/dynamic/public';
-import { initVault, vault, vaultJournal, recompute } from './vault.svelte.js';
+import { account, views as accountViews } from './account.svelte.js';
+import { auth, initAuth, isSignedIn } from './auth.svelte.js';
 import { computedViews, savedDocument } from './settings.svelte.js';
 import { store } from './revision.svelte.js';
 
@@ -56,8 +57,11 @@ function cached(key, make) {
 
 /** The bundle of views to read from, or null to read the demo data per view. */
 async function currentBundle() {
-	await initVault();
-	if (vault.open && vaultJournal() !== null) return { views: await recompute(), own: true };
+	await initAuth();
+	if (isSignedIn() && !auth.needsCode && account.book) {
+		const key = `own:${account.user.id}:${account.book.version}`;
+		return { views: await cached(key, accountViews), own: true };
+	}
 	const doc = savedDocument();
 	if (doc !== null) {
 		const views = await cached(`compute:${JSON.stringify(doc)}`, () => computedViews(doc));

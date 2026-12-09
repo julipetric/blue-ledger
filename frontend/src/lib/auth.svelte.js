@@ -1,21 +1,24 @@
 /**
- * Accounts. The sign-in service is optional: the app asks the API for its public settings
+ * Sessions. The sign-in service is optional: the app asks the API for its public settings
  * once (`GET /api/config`) and shows account features only when they say `auth: true`. The
  * Supabase client is created from those values at runtime, so one build serves every
  * environment, and it is loaded only when accounts exist.
  *
- * `auth` is the session state; `account` is what `GET /api/me` says about the signed-in
- * user (its email and the stored, still wrapped, vault key). Passwords never reach this
- * module: callers pass the auth secret derived in the browser (crypto.js), which is what the
- * sign-in service stores in place of a password. Every `/api/me/*` call goes through `authFetch` / `authJson`, which attach the access
- * token, refresh it once on a 401 and translate the failures the API documents (401, 422,
- * 429, 503) into messages.
+ * `auth` is the session state. What the signed-in user owns (the book, the preferences) is read
+ * through `/api/me` into `account` (account.svelte.js); this module wires that module to the
+ * session: it attaches the access token to every request, loads the account once the session is
+ * known, and forgets it when the user changes.
+ *
+ * A user who enrolled an authenticator app holds a password-only session at first. The API
+ * refuses such a token, so the account is loaded only after the code was entered
+ * (`verifyCode`); until then `auth.needsCode` is true.
  */
 
+import { account, clearAccount, configureAccount, refresh } from './account.svelte.js';
 import { invalidateViews } from './revision.svelte.js';
-import { ApiError, SERVER_UNREACHABLE, fetchMe, requestJson, rejectionMessages } from './me.js';
+import { ApiError, SERVER_UNREACHABLE, createTransport, messagesOf, rejectionMessages } from './transport.js';
 
-export { ApiError, SERVER_UNREACHABLE, rejectionMessages };
+export { ApiError, SERVER_UNREACHABLE, messagesOf, rejectionMessages };
 
 export const auth = $state({
 	ready: false,
@@ -25,26 +28,22 @@ export const auth = $state({
 	expired: false,
 	/** True while the session comes from a password-recovery link. */
 	recovery: false,
-	/** The site offers the demo assistant (`chat_demo` of the public configuration). */
-	chatDemo: false
+	/** The server offers the assistant (`assistant` of the public configuration). */
+	assistant: false,
+	/** The session has not yet entered the code of the user's authenticator app. */
+	needsCode: false,
+	/** Why the account could not be read after the session was known, or null. */
+	loadError: /** @type {string | null} */ (null)
 });
 
-export const account = $state({
-	loaded: false,
-	user: null,
-	/**
-	 * `{kdf, wrapped_key, previous_wrapped_key, book_version, book_bytes}`, or null when the
-	 * server answered that no vault exists yet. Stays null, with `loaded` false, while the
-	 * answer is unknown.
-	 */
-	vault: null,
-	/** True once the API answered 503: signed-in routes are off and the app shows the demo. */
-	unavailable: false
-});
+export const WRONG_CREDENTIALS = 'Email or password is incorrect.';
+export const WRONG_CODE = 'That code is not right. Check your authenticator app and try again.';
+export const MIN_PASSWORD_LENGTH = 12;
+export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters.`;
 
 let client = null;
 let initPromise = null;
-let accountPromise = null;
+let settling = null;
 /** @type {Set<(session: any) => void>} */
 const sessionListeners = new Set();
 
@@ -54,12 +53,56 @@ export function onSession(fn) {
 	return () => sessionListeners.delete(fn);
 }
 
-/** Whether views and settings come from the person's own book. */
+/** Whether views and settings come from a server-side book: a signed-in session or a sandbox. */
 export function isSignedIn() {
 	return auth.available && !!auth.session && !account.unavailable;
 }
 
-/** Read the runtime configuration and restore a stored session. Safe to call repeatedly. */
+/** Whether the session is a sandbox, the throwaway account of a visitor. */
+export function isSandbox() {
+	return !!auth.session?.user?.is_anonymous;
+}
+
+async function accessToken(refreshed) {
+	if (!client) return null;
+	const { data } = refreshed ? await client.auth.refreshSession() : await client.auth.getSession();
+	return data.session?.access_token ?? null;
+}
+
+/**
+ * Brings `account` up to date with the session: asks for the authenticator code when the
+ * session lacks it, otherwise reads the account. Runs once at a time.
+ */
+function settle() {
+	if (settling) return settling;
+	if (account.ready && !auth.needsCode) return Promise.resolve();
+	settling = (async () => {
+		auth.loadError = null;
+		if (!client || !auth.session) {
+			auth.needsCode = false;
+			clearAccount();
+			return;
+		}
+		if (!isSandbox()) {
+			const { data } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+			auth.needsCode = data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2';
+			if (auth.needsCode) {
+				clearAccount();
+				return;
+			}
+		}
+		try {
+			await refresh();
+		} catch (e) {
+			if (e?.code !== 'second-factor' && !account.unavailable) auth.loadError = messagesOf(e).join(' ');
+		}
+	})().finally(() => {
+		settling = null;
+	});
+	return settling;
+}
+
+/** Read the runtime configuration, restore a stored session and load its account. Safe to call repeatedly. */
 export function initAuth() {
 	initPromise ??= (async () => {
 		try {
@@ -67,10 +110,26 @@ export function initAuth() {
 			const type = res.headers.get('content-type') ?? '';
 			if (!res.ok || !type.includes('json')) return;
 			const config = await res.json();
-			auth.chatDemo = config.chat_demo === true;
+			auth.assistant = config.assistant === true;
 			if (!config.auth || !config.supabase_url || !config.supabase_anon_key) return;
 			const { createClient } = await import('@supabase/supabase-js');
 			client = createClient(config.supabase_url, config.supabase_anon_key);
+			const transport = createTransport({
+				fetch: (path, init) => fetch(path, init),
+				token: accessToken,
+				onExpired() {
+					auth.expired = true;
+				},
+				onSecondFactor() {
+					auth.needsCode = true;
+					clearAccount();
+				}
+			});
+			configureAccount({
+				json: transport.json,
+				signOut: (scope) => signOut(scope),
+				signInAnonymously
+			});
 			const { data } = await client.auth.getSession();
 			auth.session = data.session;
 			auth.available = true;
@@ -78,18 +137,23 @@ export function initAuth() {
 			client.auth.onAuthStateChange((event, session) => {
 				const before = auth.session?.user?.id;
 				if (event === 'PASSWORD_RECOVERY') auth.recovery = true;
-				if (!session) auth.recovery = false;
+				if (!session) {
+					auth.recovery = false;
+					auth.needsCode = false;
+				}
 				// A session that replaces an expired one may belong to the same user, but what
 				// was loaded while the token was refused is empty, so it is loaded again.
 				const recovered = !!session && auth.expired;
 				auth.session = session;
 				if (session) auth.expired = false;
 				if (recovered || before !== session?.user?.id) {
-					resetAccount();
+					clearAccount();
 					invalidateViews({ remount: true });
+					if (session) setTimeout(settle, 0);
 				}
 				for (const fn of sessionListeners) fn(session);
 			});
+			await settle();
 		} catch {
 			// No reachable configuration means no accounts.
 			client = null;
@@ -101,14 +165,6 @@ export function initAuth() {
 	return initPromise;
 }
 
-function resetAccount() {
-	accountPromise = null;
-	account.loaded = false;
-	account.user = null;
-	account.vault = null;
-	account.unavailable = false;
-}
-
 function fail(error) {
 	if (!error) return;
 	if (/fetch/i.test(error.name ?? '') || error.message === 'Failed to fetch') {
@@ -117,36 +173,49 @@ function fail(error) {
 	throw new Error(error.message);
 }
 
-/**
- * Sign in with the auth secret. A refused sign-in is reported with one fixed message whether
- * the email or the secret is wrong, so the answer does not reveal which emails have accounts.
- * @param {string} email
- * @param {string} authSecret
- */
-export async function signInWithSecret(email, authSecret) {
-	await initAuth();
-	const { error } = await client.auth.signInWithPassword({ email, password: authSecret });
-	if (error?.code === 'invalid_credentials') throw new Error(WRONG_CREDENTIALS);
-	fail(error);
+/** A password's problem in words, or null when it may be used. */
+export function passwordProblem(password) {
+	return password.length < MIN_PASSWORD_LENGTH ? `The password needs at least ${MIN_PASSWORD_LENGTH} characters.` : null;
 }
 
-export const WRONG_CREDENTIALS = 'Email or password is incorrect.';
+/**
+ * Sign in with email and password. A refused sign-in is reported with one fixed message whether
+ * the email or the password is wrong, so the answer does not reveal which emails have accounts.
+ * Resolves once the account is loaded, or `auth.needsCode` says the code is still to be entered.
+ * @param {string} email
+ * @param {string} password
+ */
+export async function signIn(email, password) {
+	await initAuth();
+	const { error } = await client.auth.signInWithPassword({ email, password });
+	if (error?.code === 'invalid_credentials') throw new Error(WRONG_CREDENTIALS);
+	fail(error);
+	await settle();
+}
 
 /** @returns {Promise<{needsConfirmation: boolean}>} */
-export async function signUpWithSecret(email, authSecret) {
+export async function signUp(email, password) {
 	await initAuth();
-	const { data, error } = await client.auth.signUp({ email, password: authSecret });
+	const { data, error } = await client.auth.signUp({ email, password });
 	fail(error);
+	if (data.session) await settle();
 	return { needsConfirmation: !data.session };
 }
 
-/**
- * Sets the signed-in user's sign-in secret. With `tolerateSame`, a refusal because the secret
- * is already the current one counts as success (a recovery that repeats the same password).
- */
-export async function updateSecret(authSecret, { tolerateSame = false } = {}) {
+/** Starts the session of a sandbox: an anonymous Supabase user. */
+export async function signInAnonymously() {
 	await initAuth();
-	const { error } = await client.auth.updateUser({ password: authSecret });
+	if (!client) throw new Error('Accounts are not available on this server.');
+	fail((await client.auth.signInAnonymously()).error);
+}
+
+/**
+ * Sets the signed-in user's password. With `tolerateSame`, a refusal because the password is
+ * already the current one counts as success (a recovery that repeats the same password).
+ */
+export async function updatePassword(password, { tolerateSame = false } = {}) {
+	await initAuth();
+	const { error } = await client.auth.updateUser({ password });
 	if (tolerateSame && error?.code === 'same_password') return;
 	fail(error);
 }
@@ -157,81 +226,73 @@ export async function sendRecoveryEmail(email) {
 	fail((await client.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/login/reset` })).error);
 }
 
-export async function signOut() {
+/**
+ * Ends the session. `'global'` ends the user's sessions on every device, `'local'` only this one.
+ * @param {'global' | 'local'} [scope]
+ */
+export async function signOut(scope = 'local') {
 	await initAuth();
-	if (client) fail((await client.auth.signOut()).error);
+	if (client) fail((await client.auth.signOut({ scope })).error);
 }
 
-async function accessToken(refresh) {
-	if (!client) return null;
-	const { data } = refresh ? await client.auth.refreshSession() : await client.auth.getSession();
-	return data.session?.access_token ?? null;
+// --- Second factor: an authenticator app (TOTP) -----------------------------------------------
+
+/** The verified authenticator apps of the signed-in user. @returns {Promise<{id: string, name: string}[]>} */
+export async function listFactors() {
+	await initAuth();
+	const { data, error } = await client.auth.mfa.listFactors();
+	fail(error);
+	return (data?.totp ?? []).map((f) => ({ id: f.id, name: f.friendly_name || 'Authenticator app' }));
 }
 
 /**
- * fetch() for `/api/me/*`: adds the bearer token and, when the API answers 401, refreshes the
- * token and sends the request once more. A second 401 marks the session as expired.
- * @param {string} path
- * @param {RequestInit} [init]
+ * Begins enrolling an authenticator app. Resolves with the factor's id, the QR code as an image
+ * URL and the secret to type in by hand; the factor counts only after `confirmEnrollment`.
+ * @returns {Promise<{factorId: string, qrCode: string, secret: string}>}
  */
-export async function authFetch(path, init = {}) {
+export async function startEnrollment() {
 	await initAuth();
-	const send = (token) => {
-		const headers = new Headers(init.headers);
-		if (token) headers.set('Authorization', `Bearer ${token}`);
-		return fetch(path, { ...init, headers });
-	};
-	let res = await send(await accessToken(false));
-	if (res.status === 401) {
-		res = await send(await accessToken(true));
-		if (res.status === 401) auth.expired = true;
+	// An enrollment that was never confirmed would make a new one fail on its name.
+	const { data: factors } = await client.auth.mfa.listFactors();
+	for (const stale of factors?.all?.filter((f) => f.status === 'unverified') ?? []) {
+		await client.auth.mfa.unenroll({ factorId: stale.id });
 	}
-	return res;
+	const { data, error } = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator app' });
+	fail(error);
+	return { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
 }
 
-/**
- * authFetch with a JSON body and a parsed JSON answer (see `requestJson`). A 503 turns the
- * accounts off for this session.
- * @param {string} path
- * @param {{method?: string, json?: any}} [options]
- * @returns {Promise<any>} the body, or null for 204
- * @throws {ApiError} with messages for 401, 409, 422, 429, 503 and any other non-2xx status
- */
-export function authJson(path, options = {}) {
-	return requestJson((init) => authFetch(path, init), options, {
-		onUnavailable() {
-			account.unavailable = true;
-			invalidateViews({ remount: true });
-		}
-	});
+/** Challenges `factorId` and verifies `code` against the challenge. */
+async function proveCode(factorId, code) {
+	const { data: challenge, error } = await client.auth.mfa.challenge({ factorId });
+	fail(error);
+	const { error: wrong } = await client.auth.mfa.verify({ factorId, challengeId: challenge.id, code: code.trim() });
+	if (wrong) {
+		if (wrong.code === 'mfa_verification_failed') throw new Error(WRONG_CODE);
+		fail(wrong);
+	}
 }
 
-/**
- * Load `GET /api/me` once per session; `force` reads it again. Resolves with the account state
- * when the server answered 200; `account.vault` is null only if that answer says the account has
- * no vault. Any failure rejects with an `ApiError` (and is not remembered, so the next call asks
- * again): a failed read says nothing about whether a vault exists.
- * @param {boolean} [force]
- */
-export function loadAccount(force = false) {
-	if (force) accountPromise = null;
-	const mine = (accountPromise ??= (async () => {
-		const me = await fetchMe(authJson);
-		account.user = me.user;
-		account.vault = me.vault;
-		account.loaded = true;
-		return account;
-	})());
-	mine.catch(() => {
-		if (accountPromise === mine) accountPromise = null;
-	});
-	return mine;
-}
-
-/** The id of the user the sign-in service says is signed in, or null. */
-export async function sessionUserId() {
+/** Confirms the enrollment begun by `startEnrollment` with the first code. */
+export async function confirmEnrollment(factorId, code) {
 	await initAuth();
-	if (!client) return null;
-	const { data } = await client.auth.getSession();
-	return data.session?.user?.id ?? null;
+	await proveCode(factorId, code);
+}
+
+/** Enters the code of the user's authenticator app for the current session, then loads the account. */
+export async function verifyCode(code) {
+	await initAuth();
+	const { data, error } = await client.auth.mfa.listFactors();
+	fail(error);
+	const factor = data?.totp?.[0];
+	if (!factor) throw new Error('There is no authenticator app on this account.');
+	await proveCode(factor.id, code);
+	auth.needsCode = false;
+	await settle();
+}
+
+/** Removes an authenticator app. */
+export async function removeFactor(factorId) {
+	await initAuth();
+	fail((await client.auth.mfa.unenroll({ factorId })).error);
 }

@@ -991,6 +991,79 @@ def test_the_user_comes_from_the_token_not_from_the_request(api, booked, other_u
     assert response.json()["book"] is None and response.json()["user"]["id"] == str(other_user[0])
 
 
+# --- second factor ---
+
+MFA_REQUIRED = "Enter the code from your authenticator app."
+
+
+def enroll_factor(db_url, user_id, status="verified", factor_type="totp"):
+    raw(db_url, "insert into auth.mfa_factors (user_id, status, factor_type) values (%s, %s, %s) returning id",
+        user_id, status, factor_type)
+
+
+def headers_with_aal(user_id, aal):
+    return bearer(mint(user_id, email=f"{user_id}@example.test", extra={"aal": aal} if aal else None))
+
+
+def test_a_password_only_token_of_a_user_with_a_verified_factor_is_refused(api, booked, vault_db_url):
+    enroll_factor(vault_db_url, booked[0])
+    for headers in (booked[1], headers_with_aal(booked[0], "aal1")):
+        response = api.get("/api/me", headers=headers)
+        assert response.status_code == 401
+        assert response.json() == {"detail": MFA_REQUIRED}
+        assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_every_account_route_refuses_a_password_only_token_when_a_factor_is_enrolled(api, booked, vault_db_url):
+    enroll_factor(vault_db_url, booked[0])
+    version = book_version(api, headers_with_aal(booked[0], "aal2"))
+    for method, path in ME_ROUTES + [("post", "/api/me/assistant/messages")]:
+        response = getattr(api, method)(path, headers=booked[1])
+        assert response.status_code == 401 and response.json() == {"detail": MFA_REQUIRED}, (method, path)
+    assert book_version(api, headers_with_aal(booked[0], "aal2")) == version
+
+
+def test_a_token_that_passed_the_second_factor_is_accepted(api, booked, vault_db_url):
+    enroll_factor(vault_db_url, booked[0])
+    headers = headers_with_aal(booked[0], "aal2")
+    assert api.get("/api/me", headers=headers).status_code == 200
+    assert api.get("/api/me/views", headers=headers).status_code == 200
+
+
+def test_a_user_without_a_verified_factor_needs_no_code(api, booked, vault_db_url):
+    assert api.get("/api/me", headers=booked[1]).status_code == 200
+    enroll_factor(vault_db_url, booked[0], status="unverified")
+    assert api.get("/api/me", headers=booked[1]).status_code == 200
+
+
+def test_a_factor_of_another_user_does_not_count(api, booked, other_user, vault_db_url):
+    enroll_factor(vault_db_url, other_user[0])
+    assert api.get("/api/me", headers=booked[1]).status_code == 200
+    assert api.get("/api/me", headers=other_user[1]).status_code == 401
+
+
+def test_a_sandbox_is_never_asked_for_a_code(api, vault_db_url):
+    sandbox = new_user(vault_db_url, anonymous=True)
+    assert api.get("/api/me", headers=sandbox[1]).status_code == 200
+
+
+def test_a_missing_or_unreadable_check_fails_closed(api, booked, monkeypatch):
+    monkeypatch.setattr(me.db, "user_tx", lambda user_id: (_ for _ in ()).throw(me.db.Unavailable("down")))
+    response = api.get("/api/me", headers=booked[1])
+    assert response.status_code == 503 and response.json() == {"detail": "the database is unavailable"}
+
+
+def test_the_factor_check_is_callable_by_the_api_role_only(vault_db_url, bl_api_url):
+    stranger = uuid.uuid4()
+    with psycopg.connect(bl_api_url, autocommit=True) as conn:
+        assert conn.execute("select public.has_verified_factor(%s)", (stranger,)).fetchone() == (False,)
+    for role in ("anon", "authenticated"):
+        with psycopg.connect(vault_db_url, autocommit=True) as conn:
+            allowed = conn.execute("select has_function_privilege(%s, 'public.has_verified_factor(uuid)', 'execute')",
+                                   (role,)).fetchone()[0]
+        assert allowed is False, role
+
+
 # --- limits and failures ---
 
 

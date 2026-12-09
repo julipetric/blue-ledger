@@ -1,27 +1,15 @@
 <script>
-	// Header account control. Signed out it links to the sign-in page. With a guest portfolio
-	// or an account it opens a panel: who is signed in, and the actions on the portfolio (lock,
-	// change password, export, import, delete). Each destructive or file action asks for its
-	// details inside the panel.
+	// Header account control. Signed out it links to the sign-in page. Signed in, or in a
+	// sandbox, it opens a panel: who is signed in, and the actions on the portfolio (export,
+	// delete) and the session (sign out). Each destructive action asks for confirmation inside
+	// the panel. Deleting the account itself lives with the security controls on the settings
+	// page.
 	import { goto } from '$app/navigation';
-	import { auth, isSignedIn } from '$lib/auth.svelte.js';
-	import {
-		vault,
-		lock,
-		signOutAll,
-		deleteBook,
-		deleteGuest,
-		deleteAccountData,
-		changePassword,
-		exportBackup,
-		exportJournal,
-		importBackup,
-		messagesOf
-	} from '$lib/vault.svelte.js';
+	import { auth, isSandbox, isSignedIn, signOut } from '$lib/auth.svelte.js';
+	import { account, deleteBook, exportAll, messagesOf } from '$lib/account.svelte.js';
 	import { downloadText } from '$lib/download.js';
-	import { passwordProblem, MIN_LENGTH, PASSWORD_HINT } from '$lib/password.js';
 
-	/** @type {'main' | 'password' | 'import' | 'plain' | 'delete-book' | 'delete-vault' | 'delete-guest'} */
+	/** @type {'main' | 'delete-book' | 'leave-sandbox'} */
 	let view = $state('main');
 	let open = $state(false);
 	let busy = $state(false);
@@ -29,18 +17,10 @@
 	let done = $state(null);
 	let root = $state();
 
-	let current = $state('');
-	let next = $state('');
-	let again = $state('');
-	let file = $state(null);
-	let backupPassword = $state('');
-
-	let guest = $derived(vault.mode === 'guest');
-	let account = $derived(vault.mode === 'account');
-	let locked = $derived(isSignedIn() && !vault.open);
-	let who = $derived(guest ? 'Guest' : (vault.email ?? auth.session?.user?.email ?? 'Account'));
-	let tag = $derived(guest ? 'This browser' : locked ? 'Locked' : vault.hasBook ? 'Your portfolio' : 'No portfolio');
-	let mismatch = $derived(again !== '' && next !== again);
+	let sandbox = $derived(isSandbox());
+	let hasBook = $derived(!!account.book);
+	let who = $derived(sandbox ? 'Sandbox' : (account.user?.email ?? auth.session?.user?.email ?? 'Account'));
+	let tag = $derived(sandbox ? 'Temporary' : hasBook ? 'Your portfolio' : 'No portfolio');
 
 	function show(v) {
 		view = v;
@@ -53,8 +33,6 @@
 		view = 'main';
 		error = null;
 		done = null;
-		current = next = again = backupPassword = '';
-		file = null;
 	}
 
 	function onkeydown(e) {
@@ -91,64 +69,19 @@
 	const stamp = () => new Date().toLocaleDateString('en-CA');
 
 	async function out() {
-		if (await run(signOutAll)) {
+		if (await run(() => signOut('local'))) {
 			close();
 			goto('/');
 		}
 	}
 
-	async function doLock() {
-		lock();
-		close();
-	}
-
-	async function submitPassword() {
-		const problem = passwordProblem(next, vault.email ?? '');
-		if (problem) return void (error = problem);
-		if (mismatch) return void (error = 'The new passwords do not match.');
+	async function download() {
 		if (
 			await run(async () => {
-				await changePassword(current, next);
+				downloadText(`blue-ledger-export-${stamp()}.json`, JSON.stringify(await exportAll(), null, 2), 'application/json');
 			})
 		) {
-			current = next = again = '';
-			show('main');
-			done = 'Password changed. Use the new one from now on.';
-		}
-	}
-
-	async function backup() {
-		if (
-			await run(async () => {
-				downloadText(`blue-ledger-backup-${stamp()}.json`, await exportBackup(), 'application/json');
-			})
-		) {
-			done = 'Encrypted backup downloaded. It opens with your current password.';
-		}
-	}
-
-	async function plain() {
-		if (
-			await run(async () => {
-				downloadText(`blue-ledger-${stamp()}.beancount`, exportJournal());
-			})
-		) {
-			show('main');
-			done = 'Journal downloaded as an unencrypted .beancount file.';
-		}
-	}
-
-	async function runImport() {
-		if (!file) return void (error = 'Choose a backup file.');
-		if (
-			await run(async () => {
-				await importBackup(await file.text(), backupPassword);
-			})
-		) {
-			backupPassword = '';
-			file = null;
-			show('main');
-			done = 'Backup imported. Your portfolio now holds its contents.';
+			done = 'Everything stored for your account was downloaded.';
 		}
 	}
 
@@ -158,25 +91,11 @@
 			done = 'Portfolio deleted.';
 		}
 	}
-
-	async function removeGuest() {
-		if (await run(deleteGuest)) {
-			close();
-			goto('/');
-		}
-	}
-
-	async function removeVault() {
-		if (await run(deleteAccountData)) {
-			close();
-			goto('/');
-		}
-	}
 </script>
 
 <svelte:window {onkeydown} onclick={leave} onfocusin={leave} />
 
-{#if guest || isSignedIn()}
+{#if isSignedIn() && !auth.needsCode}
 	<div class="menu" bind:this={root}>
 		<button
 			class="trigger"
@@ -186,135 +105,53 @@
 			onclick={() => (open ? close() : (open = true))}
 		>
 			<span class="who">{who}</span>
-			<span class="tag" class:soft={!vault.hasBook}>{tag}</span>
+			<span class="tag" class:soft={!hasBook}>{tag}</span>
 		</button>
 		{#if open}
 			<div class="panel card" id="account-panel">
 				<p><strong>{who}</strong></p>
 
 				{#if view === 'main'}
-					{#if guest}
-						<p class="muted small">Stored only in this browser. Nothing is sent to the server.</p>
+					{#if sandbox}
+						<p class="muted small">
+							A sandbox is a temporary copy of the demo portfolio. It is deleted 7 days after you last use it.
+						</p>
 						<a class="btn small primary" href="/login" onclick={close}>Create an account</a>
-						{#if vault.hasBook}
-							<button class="btn small" type="button" onclick={() => show('plain')}>Export journal (.beancount)</button>
-							<button class="btn small" type="button" onclick={() => show('delete-guest')}>Delete local portfolio</button>
-						{/if}
-					{:else if locked}
-						<p class="muted small">Your portfolio is locked. Enter your password on the page to open it.</p>
 					{:else}
 						<p class="muted small">
-							{vault.hasBook ? 'The pages show your own portfolio, computed in this browser.' : 'The pages show the demo portfolio.'}
+							{hasBook ? 'The pages show your own portfolio.' : 'The pages show the demo portfolio.'}
 						</p>
-						<div class="actions">
-							<button class="btn small" type="button" onclick={doLock}>Lock</button>
-							<button class="btn small" type="button" onclick={() => show('password')}>Change password</button>
-						</div>
-						<div class="actions">
-							{#if vault.hasBook}
-								<button class="btn small" type="button" disabled={busy} onclick={backup}>Export encrypted backup</button>
-								<button class="btn small" type="button" onclick={() => show('plain')}>Export .beancount</button>
-							{/if}
-							<button class="btn small" type="button" onclick={() => show('import')}>Import backup</button>
-						</div>
-						<div class="actions">
-							{#if vault.hasBook}
-								<button class="btn small" type="button" onclick={() => show('delete-book')}>Delete my portfolio</button>
-							{/if}
-							<button class="btn small" type="button" onclick={() => show('delete-vault')}>Delete account data</button>
-						</div>
 					{/if}
-
-				{:else if view === 'password'}
-					<form
-						onsubmit={(e) => {
-							e.preventDefault();
-							submitPassword();
-						}}
-					>
-						<div class="field">
-							<label for="pw-current">Current password</label>
-							<input id="pw-current" type="password" autocomplete="current-password" required bind:value={current} />
-						</div>
-						<div class="field">
-							<label for="pw-new">New password</label>
-							<input id="pw-new" type="password" autocomplete="new-password" minlength={MIN_LENGTH} required aria-describedby="pw-hint" bind:value={next} />
-							<p class="muted small" id="pw-hint">{PASSWORD_HINT}</p>
-						</div>
-						<div class="field">
-							<label for="pw-again">Repeat the new password</label>
-							<input id="pw-again" type="password" autocomplete="new-password" required bind:value={again} />
-						</div>
-						<p class="muted small">Your data is not re-encrypted: only the key that opens it is re-wrapped. Nobody can recover a forgotten password.</p>
-						<div class="actions">
-							<button class="btn primary small" type="submit" disabled={busy || !current || !next || !again}>
-								{busy ? 'Changing…' : 'Change password'}
-							</button>
-							<button class="btn small" type="button" onclick={() => show('main')}>Cancel</button>
-						</div>
-					</form>
-
-				{:else if view === 'import'}
-					<form
-						onsubmit={(e) => {
-							e.preventDefault();
-							runImport();
-						}}
-					>
-						<p class="small">This replaces your current portfolio with the backup's contents.</p>
-						<div class="field">
-							<label for="imp-file">Backup file (.json)</label>
-							<input id="imp-file" type="file" accept=".json,application/json" onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)} />
-						</div>
-						<div class="field">
-							<label for="imp-password">Password the backup was made with</label>
-							<input id="imp-password" type="password" autocomplete="off" required bind:value={backupPassword} />
-						</div>
-						<div class="actions">
-							<button class="btn primary small" type="submit" disabled={busy || !file || !backupPassword}>
-								{busy ? (vault.stage ? `${vault.stage}…` : 'Importing…') : 'Import'}
-							</button>
-							<button class="btn small" type="button" onclick={() => show('main')}>Cancel</button>
-						</div>
-					</form>
-
-				{:else if view === 'plain'}
-					<p class="small">The .beancount file is not encrypted: anyone who gets it can read your whole portfolio.</p>
 					<div class="actions">
-						<button class="btn primary small" type="button" disabled={busy} onclick={plain}>Download unencrypted file</button>
-						<button class="btn small" type="button" onclick={() => show('main')}>Cancel</button>
+						<button class="btn small" type="button" disabled={busy} onclick={download}>Export my data</button>
+						{#if hasBook}
+							<button class="btn small" type="button" onclick={() => show('delete-book')}>Delete my portfolio</button>
+						{/if}
 					</div>
+					{#if !sandbox}
+						<a class="small" href="/settings#account-h" onclick={close}>Security and account deletion</a>
+					{/if}
+					<button class="btn small" type="button" disabled={busy} onclick={() => (sandbox ? show('leave-sandbox') : out())}>
+						Sign out
+					</button>
 
 				{:else if view === 'delete-book'}
-					<p class="small">Delete your portfolio and its settings? This cannot be undone.</p>
+					<p class="small">Delete your portfolio, its settings and its conversations? This cannot be undone.</p>
 					<div class="actions">
 						<button class="btn danger small" type="button" disabled={busy} onclick={removeBook}>Delete portfolio</button>
 						<button class="btn small" type="button" onclick={() => show('main')}>Keep it</button>
 					</div>
 
-				{:else if view === 'delete-guest'}
-					<p class="small">Delete the portfolio stored in this browser? This cannot be undone.</p>
+				{:else if view === 'leave-sandbox'}
+					<p class="small">A sandbox cannot be opened again once you sign out. It is deleted after 7 days.</p>
 					<div class="actions">
-						<button class="btn danger small" type="button" disabled={busy} onclick={removeGuest}>Delete portfolio</button>
-						<button class="btn small" type="button" onclick={() => show('main')}>Keep it</button>
-					</div>
-
-				{:else if view === 'delete-vault'}
-					<p class="small">
-						Delete everything stored for this account: the encrypted portfolio, its settings and its key. You will be
-						signed out. This cannot be undone.
-					</p>
-					<div class="actions">
-						<button class="btn danger small" type="button" disabled={busy} onclick={removeVault}>Delete account data</button>
-						<button class="btn small" type="button" onclick={() => show('main')}>Keep it</button>
+						<button class="btn danger small" type="button" disabled={busy} onclick={out}>Sign out</button>
+						<button class="btn small" type="button" onclick={() => show('main')}>Stay</button>
 					</div>
 				{/if}
 
 				{#if error}<p class="notice alert small" role="alert">{error}</p>{/if}
 				{#if done}<p class="notice ok small" role="status">{done}</p>{/if}
-				{#if account || locked}
-					<button class="btn small" type="button" disabled={busy} onclick={out}>Sign out</button>
-				{/if}
 			</div>
 		{/if}
 	</div>
@@ -373,17 +210,6 @@
 
 	.panel p {
 		overflow-wrap: anywhere;
-	}
-
-	.panel form {
-		display: grid;
-		gap: var(--space-3);
-		justify-items: start;
-		width: 100%;
-	}
-
-	.panel .field {
-		width: 100%;
 	}
 
 	@media (min-width: 40rem) {

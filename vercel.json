@@ -11,15 +11,6 @@
     {
       "source": "/(.*)",
       "headers": [{ "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" }]
-    },
-    {
-      "source": "/(engine|_app/immutable/workers)/(.*)",
-      "headers": [
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-        }
-      ]
     }
   ],
   "schedules": {

@@ -12,6 +12,9 @@
 * An HS256 token is verified with `SUPABASE_JWT_SECRET`; without a configured secret it is
   rejected.
 
+The token's `aal` claim is kept on the `User`. Whether a user's second factor was entered is
+decided by the routes that read data (backend/me.py).
+
 Error responses carry fixed messages; the library's own text is logged, never returned.
 
 Only those algorithms are accepted, so an unsigned token, or an HS256 token signed with a
@@ -58,6 +61,8 @@ class User:
     id: uuid.UUID
     email: str | None
     anonymous: bool
+    # The token's authenticator assurance level: `aal2` once a second factor was entered.
+    aal: str | None = None
 
 
 def jwks_url() -> str | None:
@@ -132,8 +137,10 @@ def decode(token: str) -> User:
     except (jwt.PyJWTError, ValueError) as exc:
         log.info("invalid token: %s", exc)
         raise _unauthorized("invalid token") from exc
+    aal = payload.get("aal")
     return User(id=user_id, email=payload.get("email") or None,
-                anonymous=bool(payload.get("is_anonymous", False)))
+                anonymous=bool(payload.get("is_anonymous", False)),
+                aal=aal if isinstance(aal, str) else None)
 
 
 def current_user(request: Request) -> User:

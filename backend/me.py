@@ -6,7 +6,10 @@ Every route runs in one database transaction scoped to the token's user id
 (backend/db.py), so a user reaches only their own rows.
 
 Every route requires a valid access token (backend/auth.py), answers 503 when the server has
-no database, and is limited to RATE_LIMIT requests per user per minute (429 beyond). Tokens
+no database, and is limited to RATE_LIMIT requests per user per minute (429 beyond). A user
+with a verified second factor (`public.has_verified_factor`) is served only on a token whose
+`aal` is `aal2`: a token obtained with the password alone is answered 401 `SECOND_FACTOR`.
+When that cannot be looked up the answer is 503. Tokens
 of anonymous Supabase users are accepted: such a user is a sandbox, a throwaway account
 holding the demo book (see below). Every route except `DELETE /api/me` records that the
 account was used just now.
@@ -102,6 +105,7 @@ MAX_ACCOUNT_FILTER = 200
 NOT_CONFIGURED = "accounts are not configured on this server"
 DATABASE_UNAVAILABLE = "the database is unavailable"
 ACCOUNT_GONE = "this account no longer exists"
+SECOND_FACTOR = "Enter the code from your authenticator app."
 NO_BOOK = "this account has no book: create one with POST /api/me/book"
 BOOK_EXISTS = "this account already has a book"
 STALE_BOOK = "the book changed since base_version: read it again"
@@ -135,14 +139,28 @@ log = logging.getLogger(__name__)
 
 
 def guard(user: auth.User = Depends(auth.current_user)) -> auth.User:
-    """The authenticated user, once the server is known to have a database and the user is
-    within their rate limit."""
+    """The authenticated user, once the server is known to have a database, the user is within
+    their rate limit and has entered their second factor if they enrolled one."""
     if not config.api_database_url():
         raise HTTPException(status_code=503, detail=NOT_CONFIGURED)
     if kv.hit_rate_limit(str(user.id), limit=RATE_LIMIT):
         raise HTTPException(status_code=429, detail="too many requests: limit is "
                             f"{RATE_LIMIT} per minute", headers={"Retry-After": "60"})
+    if user.aal != "aal2" and not user.anonymous and has_verified_factor(user):
+        raise HTTPException(status_code=401, detail=SECOND_FACTOR, headers={"WWW-Authenticate": "Bearer"})
     return user
+
+
+def has_verified_factor(user: auth.User) -> bool:
+    """Whether the user enrolled and confirmed a second factor. A lookup that fails is 503, so
+    a token without the second factor is never served for want of an answer."""
+    try:
+        with db.user_tx(user.id) as conn:
+            row = conn.execute("select public.has_verified_factor(%s)", (user.id,)).fetchone()
+    except (db.Unavailable, psycopg.OperationalError, psycopg.errors.UndefinedFunction) as exc:
+        log.error("the second factor of a user could not be looked up: %s", exc)
+        raise HTTPException(status_code=503, detail=DATABASE_UNAVAILABLE) from exc
+    return bool(row and row[0])
 
 
 router = APIRouter(prefix="/api/me")

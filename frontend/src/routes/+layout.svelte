@@ -1,22 +1,22 @@
 <script>
 	// Page shell: demo banner, header with the section tabs, the account menu and the theme
 	// switch, a strip for what changes the numbers on screen (saved settings, an expired
-	// session, unavailable accounts, a guest portfolio, a computation in progress), then the
-	// page. A signed-in session whose vault is still locked shows the Unlock card instead of
-	// the page. The page area is keyed by the data revision, so a new portfolio or new
-	// settings re-mount the open page with fresh data.
+	// session, unavailable accounts, a sandbox), then the page. A session that still owes the
+	// authenticator code shows the code prompt instead of the page. The page area is keyed by
+	// the data revision, so a new portfolio or new settings re-mount the open page with fresh
+	// data.
 	import '$lib/styles/app.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { DATA_MODE } from '$lib/api.js';
-	import { auth, account, initAuth, isSignedIn } from '$lib/auth.svelte.js';
-	import { vault, initVault } from '$lib/vault.svelte.js';
+	import { auth, initAuth, isSandbox, isSignedIn } from '$lib/auth.svelte.js';
+	import { account } from '$lib/account.svelte.js';
 	import { settingsState, savedDocument, resetDocument } from '$lib/settings.svelte.js';
 	import { revision } from '$lib/revision.svelte.js';
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import Onboarding from '$lib/components/Onboarding.svelte';
-	import Unlock from '$lib/components/Unlock.svelte';
+	import SecondFactor from '$lib/components/SecondFactor.svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.svelte.js';
 
 	let { children } = $props();
@@ -35,7 +35,6 @@
 	onMount(() => {
 		initTheme();
 		initAuth();
-		initVault();
 		savedDocument();
 	});
 
@@ -47,17 +46,14 @@
 	// The sign-in pages show no portfolio data, and a sign-in changes the revision while their
 	// form is still reporting its outcome: they are not re-mounted by it.
 	let onLogin = $derived(page.url.pathname.startsWith('/login'));
-	let ownBook = $derived(vault.open && vault.hasBook);
+	let signedIn = $derived(isSignedIn() && !auth.needsCode);
+	let ownBook = $derived(signedIn && !!account.book);
 	let tabs = $derived(TABS.filter((t) => !t.ownBookOnly || ownBook));
-	let needsOnboarding = $derived(vault.open && !vault.hasBook);
-	// Pages that need no portfolio stay reachable while the vault is locked.
+	let needsOnboarding = $derived(signedIn && account.ready && !account.book);
+	// Pages that need no portfolio stay reachable while the authenticator code is outstanding.
 	const OPEN_PATHS = ['/login', '/privacy'];
-	let locked = $derived(
-		vault.ready &&
-			isSignedIn() &&
-			!auth.expired &&
-			!vault.open &&
-			!OPEN_PATHS.some((p) => page.url.pathname.startsWith(p))
+	let askForCode = $derived(
+		isSignedIn() && auth.needsCode && !auth.expired && !OPEN_PATHS.some((p) => page.url.pathname.startsWith(p))
 	);
 	let recomputed = $derived(!ownBook && settingsState.custom && settingsState.status === 'applied');
 
@@ -128,19 +124,17 @@
 			<a href="/settings">Edit settings</a>
 		</p>
 	{/if}
-	{#if vault.mode === 'guest'}
+	{#if signedIn && isSandbox()}
 		<p class="notice strip" role="status">
-			Guest portfolio. Stored only in this browser. Nothing is sent to the server.
-			<a href="/login">Create an account</a> to keep it encrypted on every device.
+			Sandbox. A temporary portfolio that is deleted 7 days after you last use it.
+			<a href="/login">Create an account</a> to keep a portfolio.
 		</p>
 	{/if}
-	{#if vault.computing}
-		<p class="notice strip" role="status" aria-live="polite">
-			Computing your portfolio in this browser{vault.stage ? `: ${vault.stage}` : ''}…
-		</p>
+	{#if signedIn && auth.loadError}
+		<p class="notice alert strip" role="alert">{auth.loadError}</p>
 	{/if}
-	{#if locked}
-		<Unlock />
+	{#if askForCode}
+		<SecondFactor />
 	{:else}
 		{#if needsOnboarding}<Onboarding />{/if}
 		{#key onLogin ? -1 : revision.n}

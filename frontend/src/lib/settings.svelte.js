@@ -1,14 +1,14 @@
 /**
- * The settings document: where it is kept and how it reaches the views.
+ * The settings document of the demo: where it is kept and how it reaches the views.
  *
- * Without a portfolio the document lives in `localStorage` and every view of the demo is
- * computed from it by `POST /api/compute`; the demo data stays untouched. A portfolio's own
- * document is stored with it (vault.svelte.js). `settingsState` reports what the compute step
- * found, so the layout can say which numbers are recomputed and why a saved document is not
- * in use.
+ * Without an account the document lives in `localStorage` and every view of the demo is
+ * computed from it by `POST /api/compute`; the demo data stays untouched. An account's own
+ * document is stored on the server with its book (`saveSettings` in account.svelte.js).
+ * `settingsState` reports what the compute step found, so the layout can say which numbers
+ * are recomputed and why a saved document is not in use.
  */
 
-import { rejectionMessages } from './auth.svelte.js';
+import { rejectionMessages } from './transport.js';
 import { invalidateViews } from './revision.svelte.js';
 
 export const STORAGE_KEY = 'blue-ledger-settings';
