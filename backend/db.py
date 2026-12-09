@@ -50,9 +50,11 @@ def _connect(url: str | None, variable: str) -> psycopg.Connection:
 def user_tx(user_id: uuid.UUID | str) -> Iterator[psycopg.Connection]:
     """One transaction in which row-level security shows only `user_id`'s rows.
 
-    Commits when the block exits normally, rolls back when it raises.
+    Commits when the block exits normally, rolls back when it raises. The connection comes
+    from DATABASE_URL alone: no other variable can stand in for the restricted role.
     """
-    with _connect(config.database_url(), "DATABASE_URL") as conn:
+    user_id = uuid.UUID(str(user_id))
+    with _connect(config.api_database_url(), "DATABASE_URL") as conn:
         conn.execute("select set_config('app.user_id', %s, true)", (str(user_id),))
         yield conn
 

@@ -123,7 +123,7 @@ def test_a_cannot_insert_a_proposal_as_b_or_under_bs_conversation(pair):
 
 @pytest.mark.parametrize("table", TABLES)
 def test_no_user_set_sees_nothing(pair, table):
-    with psycopg.connect(db.libpq_url(db.config.database_url())) as conn:
+    with psycopg.connect(db.libpq_url(db.config.api_database_url())) as conn:
         assert conn.execute(f"select count(*) from {table}").fetchone()[0] == 0
         conn.execute("select set_config('app.user_id', '', true)")
         assert conn.execute(f"select count(*) from {table}").fetchone()[0] == 0
@@ -135,13 +135,13 @@ def test_setting_does_not_leak_between_transactions(pair):
         assert owners(conn, "books") == {a}
     with db.user_tx(b) as conn:
         assert owners(conn, "books") == {b}
-    with psycopg.connect(db.libpq_url(db.config.database_url())) as conn:
+    with psycopg.connect(db.libpq_url(db.config.api_database_url())) as conn:
         assert conn.execute("select current_setting('app.user_id', true)").fetchone()[0] in (None, "")
 
 
 def test_the_setting_is_cleared_when_the_transaction_ends_on_a_reused_connection(pair):
     a, _ = pair
-    with psycopg.connect(db.libpq_url(db.config.database_url()), autocommit=True) as conn:
+    with psycopg.connect(db.libpq_url(db.config.api_database_url()), autocommit=True) as conn:
         with conn.transaction():
             conn.execute("select set_config('app.user_id', %s, true)", (str(a),))
             assert conn.execute("select count(*) from books").fetchone()[0] == 1
@@ -193,6 +193,21 @@ def test_deleting_a_user_removes_every_row(pair):
         conn.execute("delete from auth.users where id = %s", (a,))
     assert all(counts(table, a) == 0 for table in TABLES)
     assert all(counts(table, b) == 1 for table in TABLES)
+
+
+def test_only_the_owner_url_set_is_unavailable(vault_db_url, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("POSTGRES_URL", vault_db_url)
+    with pytest.raises(db.Unavailable):
+        with db.user_tx(uuid.uuid4()):
+            pass
+
+
+@pytest.mark.parametrize("bad", ["", "not-a-uuid", None])
+def test_a_malformed_user_id_is_refused_before_connecting(bad):
+    with pytest.raises(ValueError):
+        with db.user_tx(bad):
+            pass
 
 
 def test_missing_configuration_is_unavailable(monkeypatch):
