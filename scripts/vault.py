@@ -48,6 +48,8 @@ from functools import lru_cache
 import yaml
 from beancount import loader
 from beancount.core import data as bdata
+from beancount.core.amount import Amount
+from beancount.core.number import MISSING
 from beancount.parser import parser, printer
 
 from scripts import bql as engine_bql
@@ -536,6 +538,233 @@ def preview(journal: str, draft: str) -> dict:
     return {"errors": errors, "entry": "" if errors else _print(entries)}
 
 
+# --- plain-language summaries --------------------------------------------------------------
+
+def _amount_text(number: Decimal) -> str:
+    """A number with thousands separators and its own precision.
+
+    A value carrying more than six decimals (an amount the booking filled in) is trimmed of
+    trailing zeros, keeping at least two decimals.
+    """
+    if number.as_tuple().exponent < -6:
+        number = number.normalize()
+        if number.as_tuple().exponent > -2:
+            number = number.quantize(Decimal("0.01"))
+    return f"{number:,f}"
+
+
+def _money(number: Decimal, currency: str) -> str:
+    return f"{_amount_text(number)} {currency}"
+
+
+def _known(value):
+    """`value` unless it is absent or the parser's placeholder for a missing component."""
+    return None if value is None or value is MISSING else value
+
+
+def _unit_price(posting) -> Decimal | None:
+    """The per-unit cost of a lot posting, when it states one."""
+    cost = posting.cost
+    return _known(getattr(cost, "number_per", None)) if cost is not None else None
+
+
+def _broker(account: str) -> str | None:
+    """The broker named by `Assets:Broker:<Broker>:...` or `Equity:Funding:<Broker>`."""
+    parts = account.split(":")
+    if len(parts) >= 3 and parts[:2] in (["Assets", "Broker"], ["Equity", "Funding"]):
+        return parts[2]
+    return None
+
+
+def _is_instrument(account: str) -> bool:
+    parts = account.split(":")
+    return len(parts) == 4 and parts[:2] == ["Assets", "Broker"]
+
+
+def _is_cash(account: str) -> bool:
+    parts = account.split(":")
+    return len(parts) >= 5 and parts[:2] == ["Assets", "Broker"]
+
+
+def _is_funding(account: str) -> bool:
+    return account.startswith("Equity:Funding:")
+
+
+def _stated(amount):
+    """`amount` when it carries a number, else None (an interpolated leg left blank)."""
+    if isinstance(amount, Amount) and isinstance(amount.number, Decimal):
+        return amount
+    return None
+
+
+def _describe_transaction(txn: bdata.Transaction) -> dict:
+    """`{kind, title, lines}` of one transaction, classified by its posting pattern.
+
+    A leg whose amount is left blank has no units here, so unbooked text is read as far as
+    its stated numbers go.
+    """
+    txn = txn._replace(postings=[p._replace(units=_stated(p.units), price=_stated(p.price))
+                                 for p in txn.postings])
+    posts = [p for p in txn.postings if p.units is not None and p.units.number is not None]
+    accounts = [p.account for p in txn.postings]
+    lots = [p for p in txn.postings if _is_instrument(p.account) and p.units is not None]
+    cash = [p for p in posts if _is_cash(p.account)]
+    funding = [p for p in posts if _is_funding(p.account)]
+    fees = [p for p in posts if p.account == "Expenses:Commissions"]
+    gains = [p for p in txn.postings if p.account == "Income:Capital-Gains"]
+    dated = f"Date {txn.date.isoformat()}"
+
+    def income(name: str) -> bool:
+        return name in accounts
+
+    def other() -> dict:
+        lines = [dated]
+        for p in txn.postings:
+            amount = _money(p.units.number, p.units.currency) if p.units and p.units.number is not None else "-"
+            lines.append(f"{p.account}: {amount}")
+        return {"kind": "other", "title": f"Other entry with {len(txn.postings)} postings", "lines": lines}
+
+    if gains:
+        sold = [p for p in lots if p.units.number is not None and p.units.number < 0]
+        if not sold:
+            return other()
+        units = -sum(p.units.number for p in sold)
+        symbol, broker = sold[0].units.currency, _broker(sold[0].account)
+        price = sold[0].price
+        lines = [dated]
+        if price is not None:
+            lines.append(f"Price {_money(price.number, price.currency)}")
+        if funding:
+            kind, verb, proceeds = "sell", "Sell", funding[0].units
+        elif cash:
+            kind, verb, proceeds = "redemption", "Redeem", cash[0].units
+        else:
+            return other()
+        lines.append(f"Total {_money(abs(proceeds.number), proceeds.currency)}")
+        realized = gains[0].units
+        if realized is not None and realized.number is not None and realized.number != 0:
+            word = "gain" if realized.number < 0 else "loss"
+            lines.append(f"Realized {word} {_money(abs(realized.number), realized.currency)}")
+        return {"kind": kind, "title": f"{verb} {_amount_text(units)} {symbol} on {broker}", "lines": lines}
+
+    if income("Income:Contributions") and (funding or cash):
+        leg = (funding or cash)[0]
+        broker = _broker(leg.account)
+        amount = _money(abs(leg.units.number), leg.units.currency)
+        into = leg.units.number > 0
+        where = f"{broker} funding" if funding else f"{broker} cash"
+        title = f"Contribution of {amount} to {broker}" if into else f"Withdrawal of {amount} from {broker}"
+        return {"kind": "contribution", "title": title,
+                "lines": [dated, f"{'Credited to' if into else 'Taken from'} {where}"]}
+
+    if income("Income:Dividends") and cash:
+        leg = cash[0]
+        amount = _money(abs(leg.units.number), leg.units.currency)
+        return {"kind": "income", "title": f"Dividend {amount} on {_broker(leg.account)}",
+                "lines": [dated, f"Total {amount}"]}
+
+    if income("Income:Yield"):
+        arrived = [p for p in lots + cash if p.units.number is not None and p.units.number > 0]
+        if arrived:
+            leg = arrived[0]
+            amount = _money(leg.units.number, leg.units.currency)
+            lines = [dated]
+            value = next((p.units for p in txn.postings
+                          if p.account == "Income:Yield" and p.units is not None and p.units.number is not None), None)
+            if value is not None:
+                lines.append(f"Value {_money(abs(value.number), value.currency)}")
+            return {"kind": "accrual", "title": f"Yield {amount} on {_broker(leg.account)}", "lines": lines}
+        return other()
+
+    if lots and not funding and not cash and not gains:
+        out = [p for p in lots if p.units.number is not None and p.units.number < 0]
+        into = [p for p in lots if p.units.number is not None and p.units.number > 0]
+        if len(out) == 1 and len(into) == 1 and out[0].units.currency == into[0].units.currency:
+            symbol = into[0].units.currency
+            lines = [dated]
+            basis = _unit_price(into[0])
+            if basis is not None:
+                acquired = getattr(into[0].cost, "date", None)
+                suffix = f", acquired {acquired.isoformat()}" if acquired else ""
+                lines.append(f"Cost basis {_money(basis, into[0].cost.currency)} per unit{suffix}")
+            return {"kind": "transfer",
+                    "title": (f"Transfer {_amount_text(into[0].units.number)} {symbol} "
+                              f"from {_broker(out[0].account)} to {_broker(into[0].account)}"),
+                    "lines": lines}
+
+    bought = [p for p in lots if p.units.number is not None and p.units.number > 0 and _unit_price(p) is not None]
+    if len(bought) == 1 and len(lots) == 1 and (funding or cash) and not income("Income:Yield"):
+        lot = bought[0]
+        symbol, broker = lot.units.currency, _broker(lot.account)
+        cost = _unit_price(lot)
+        cost_currency = lot.cost.currency
+        qty = _amount_text(lot.units.number)
+        if funding:
+            lines = [dated, f"Price {_money(cost, cost_currency)}"]
+            fee = sum((f.units.number for f in fees if f.units.currency == cost_currency), Decimal(0))
+            if fee:
+                lines.append(f"Fee {_money(fee, cost_currency)}")
+            total = abs(funding[0].units.number) if funding[0].units.currency == cost_currency else cost * lot.units.number + fee
+            lines.append(f"Total {_money(total, cost_currency)}")
+            return {"kind": "buy", "title": f"Buy {qty} {symbol} on {broker}", "lines": lines}
+        paid = cash[0].units
+        return {"kind": "subscription", "title": f"Subscribe {qty} {symbol} on {broker}",
+                "lines": [dated, f"NAV {_money(cost, cost_currency)}", f"Total {_money(abs(paid.number), paid.currency)}"]}
+
+    if len(cash) == 2 and cash[0].units.currency != cash[1].units.currency and not lots:
+        paid = next((p for p in cash if p.units.number < 0), None)
+        received = next((p for p in cash if p.units.number > 0), None)
+        if paid is not None and received is not None:
+            lines = [dated]
+            quoted = received.price or paid.price
+            if quoted is not None:
+                base = received if quoted is received.price else paid
+                lines.append(f"Rate {_money(quoted.number, quoted.currency)} per {base.units.currency}")
+            return {"kind": "fx",
+                    "title": (f"Exchange {_money(-paid.units.number, paid.units.currency)} to "
+                              f"{_money(received.units.number, received.units.currency)} on {_broker(paid.account)}"),
+                    "lines": lines}
+
+    return other()
+
+
+def describe(entry: str) -> dict:
+    """`{kind, title, lines}`: a plain-language reading of booked entry text.
+
+    The reading comes only from the parsed directives (accounts, units, costs, prices); the
+    narration is never used. `kind` is one of buy, sell, transfer, subscription, redemption,
+    fx, income, accrual, contribution, open, price or other. An entry made of `open` and
+    `price` directives alone is described by those; ahead of a transaction they add one line
+    each to the transaction's summary. Several transactions in one entry are listed by title
+    under the kind `other`. Raises DraftRejected when the text is not beancount.
+    """
+    entries, errors, _ = parser.parse_string(entry)
+    if errors:
+        raise DraftRejected(["the entry cannot be read as beancount text"])
+    transactions = [e for e in entries if isinstance(e, bdata.Transaction)]
+    opens = [e for e in entries if isinstance(e, bdata.Open)]
+    prices = [e for e in entries if isinstance(e, bdata.Price)]
+    extras = [f"Opens account {o.account}" for o in opens]
+    extras += [f"Price {p.currency} {_money(p.amount.number, p.amount.currency)}" for p in prices]
+    if len(transactions) == 1:
+        summary = _describe_transaction(transactions[0])
+        return {**summary, "lines": summary["lines"] + extras}
+    if transactions:
+        described = [_describe_transaction(t) for t in transactions]
+        return {"kind": "other", "title": f"{len(transactions)} transactions",
+                "lines": [d["title"] for d in described] + extras}
+    if opens and not prices:
+        account = opens[0].account
+        parts = account.split(":")
+        what = f"{parts[3]} position on {parts[2]}" if _is_instrument(account) else account
+        return {"kind": "open", "title": f"Open {what}", "lines": [f"Account {o.account}" for o in opens]}
+    if prices and not opens:
+        first = prices[0]
+        return {"kind": "price", "title": f"Price {first.currency} at {_money(first.amount.number, first.amount.currency)}",
+                "lines": [f"{p.currency} {_money(p.amount.number, p.amount.currency)} on {p.date.isoformat()}" for p in prices]}
+    return {"kind": "other", "title": "Other entry", "lines": extras}
+
+
 def _query_cell(value):
     """A query cell as a JSON type; values with no JSON form are shown as their text."""
     if value is None or isinstance(value, (str, bool, int, float)):
@@ -592,7 +821,7 @@ def context(journal: str) -> dict:
 # --- the browser entry point ---------------------------------------------------------------
 
 PUBLIC = ("seed", "check_draft", "append", "settings", "validate_settings", "views", "transactions",
-          "preview", "query", "context")
+          "preview", "describe", "query", "context")
 
 
 def call(name: str, args_json: str) -> str:
