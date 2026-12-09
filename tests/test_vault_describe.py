@@ -175,3 +175,94 @@ def test_blank_legs_of_a_draft_are_read_as_far_as_the_numbers_go():
     summary = vault.describe(draft)
     assert summary["kind"] == "sell" and summary["title"] == "Sell 4 WRLD on Alpha"
     assert not any(line.startswith("Realized") for line in summary["lines"])
+
+
+BUY = (
+    "  Assets:Broker:Alpha:WRLD        10 WRLD {107.08 USD, 2026-11-30}\n"
+    "  Equity:Funding:Alpha      -1070.80 USD\n"
+)
+SELL = (
+    "  Assets:Broker:Alpha:WRLD       -4 WRLD {89.50 USD, 2023-05-05} @ 117.10 USD\n"
+    "  Equity:Funding:Alpha       468.40 USD\n"
+    "  Income:Capital-Gains      -110.40 USD\n"
+)
+
+
+def _entry(body: str) -> str:
+    return f'2026-11-30 * "x"\n{body}'
+
+
+def _lists_every_posting(summary: dict, accounts: list[str]):
+    assert summary["kind"] == "other", summary
+    for account in accounts:
+        assert any(line.startswith(f"{account}:") for line in summary["lines"]), (account, summary)
+
+
+def test_buy_with_a_hidden_cash_leg_is_other():
+    summary = vault.describe(_entry(BUY + "  Assets:Broker:Alpha:Cash:USD    500.00 USD\n"))
+    _lists_every_posting(summary, ["Assets:Broker:Alpha:WRLD", "Equity:Funding:Alpha", "Assets:Broker:Alpha:Cash:USD"])
+
+
+def test_buy_with_a_second_funding_leg_is_other():
+    summary = vault.describe(_entry(BUY + "  Equity:Funding:Beta         10.00 USD\n"))
+    _lists_every_posting(summary, ["Equity:Funding:Alpha", "Equity:Funding:Beta"])
+
+
+def test_buy_funded_from_another_broker_is_other():
+    entry = _entry(
+        "  Assets:Broker:Alpha:WRLD        10 WRLD {107.08 USD, 2026-11-30}\n"
+        "  Equity:Funding:Beta       -1070.80 USD\n"
+    )
+    assert vault.describe(entry)["kind"] == "other"
+
+
+def test_sell_shows_its_commission():
+    entry = _entry(SELL + "  Expenses:Commissions         2.00 USD\n")
+    summary = vault.describe(entry)
+    assert summary["kind"] == "sell" and "Fee 2.00 USD" in summary["lines"]
+
+
+def test_sell_with_a_fee_and_a_commission_in_another_currency_shows_every_amount():
+    entry = _entry(
+        SELL + "  Expenses:Commissions         2.00 USD\n"
+        "  Expenses:Commissions         1.50 EUR\n  Equity:Funding:Alpha       -1.50 EUR\n"
+    )
+    summary = vault.describe(entry)
+    assert summary["kind"] == "sell"
+    for line in ["Fee 2.00 USD", "Fee 1.50 EUR", "Total 468.40 USD", "Paid 1.50 EUR"]:
+        assert line in summary["lines"], summary
+
+
+def test_buy_with_commissions_in_two_currencies_lists_each_fee():
+    entry = _entry(
+        BUY + "  Expenses:Commissions         4.25 USD\n  Expenses:Commissions         1.00 EUR\n"
+        "  Equity:Funding:Alpha          -1.00 EUR\n"
+    )
+    summary = vault.describe(entry)
+    assert summary["kind"] == "buy"
+    for line in ["Fee 4.25 USD", "Fee 1.00 EUR", "Total 1,070.80 USD", "Total 1.00 EUR"]:
+        assert line in summary["lines"], summary
+
+
+def test_sell_of_two_instruments_is_other():
+    entry = _entry(
+        "  Assets:Broker:Alpha:WRLD       -4 WRLD {89.50 USD, 2023-05-05} @ 117.10 USD\n"
+        "  Assets:Broker:Beta:EMKT        -6 EMKT {40.00 USD, 2023-05-05} @ 41.20 USD\n"
+        "  Equity:Funding:Alpha       715.60 USD\n"
+        "  Income:Capital-Gains       -20.00 USD\n"
+    )
+    _lists_every_posting(vault.describe(entry), ["Assets:Broker:Alpha:WRLD", "Assets:Broker:Beta:EMKT"])
+
+
+def test_contribution_with_unrelated_legs_is_other():
+    entry = _entry(
+        "  Equity:Funding:Alpha          300.00 USD\n"
+        "  Income:Contributions         -350.00 USD\n"
+        "  Expenses:Food                  25.00 USD\n"
+        "  Assets:Bank:Checking           25.00 USD\n"
+    )
+    _lists_every_posting(vault.describe(entry), ["Expenses:Food", "Assets:Bank:Checking"])
+
+
+def test_text_with_no_directives_is_an_empty_other():
+    assert vault.describe("; only a comment\n") == {"kind": "other", "title": "Other entry", "lines": []}

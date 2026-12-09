@@ -597,135 +597,214 @@ def _stated(amount):
     return None
 
 
+def _role(posting) -> str:
+    """What a posting is to the summary: the kind of account it sits on."""
+    account = posting.account
+    if _is_instrument(account) and posting.units is not None:
+        return "lot"
+    if _is_cash(account):
+        return "cash"
+    if _is_funding(account):
+        return "funding"
+    return {
+        "Expenses:Commissions": "fee",
+        "Income:Capital-Gains": "gains",
+        "Income:Contributions": "contribution",
+        "Income:Dividends": "dividend",
+        "Income:Yield": "yield",
+    }.get(account, "unknown")
+
+
+def _fee_lines(fees: list) -> list[str]:
+    return [f"Fee {_money(f.units.number, f.units.currency)}" for f in fees]
+
+
+def _same_broker(postings: list) -> bool:
+    return len({_broker(p.account) for p in postings}) == 1
+
+
+def _one_account(legs: list) -> bool:
+    """Whether `legs` are the settlement of one account: a single leg, or one leg per
+    currency (a commission in another currency settles beside the main amount)."""
+    if not legs or len({p.account for p in legs}) != 1:
+        return False
+    return len(legs) == 1 or (all(p.units is not None for p in legs)
+                              and len({p.units.currency for p in legs}) == len(legs))
+
+
 def _describe_transaction(txn: bdata.Transaction) -> dict:
     """`{kind, title, lines}` of one transaction, classified by its posting pattern.
 
-    A leg whose amount is left blank has no units here, so unbooked text is read as far as
-    its stated numbers go.
+    A pattern applies only when it accounts for every posting: a leg the pattern has no place
+    for (a second funding leg, a hidden cash movement, an unrelated expense) makes the
+    transaction `other`, whose summary lists each posting. A leg whose amount is left blank
+    has no units here, so unbooked text is read as far as its stated numbers go.
     """
-    txn = txn._replace(postings=[p._replace(units=_stated(p.units), price=_stated(p.price))
-                                 for p in txn.postings])
-    posts = [p for p in txn.postings if p.units is not None and p.units.number is not None]
-    accounts = [p.account for p in txn.postings]
-    lots = [p for p in txn.postings if _is_instrument(p.account) and p.units is not None]
-    cash = [p for p in posts if _is_cash(p.account)]
-    funding = [p for p in posts if _is_funding(p.account)]
-    fees = [p for p in posts if p.account == "Expenses:Commissions"]
-    gains = [p for p in txn.postings if p.account == "Income:Capital-Gains"]
+    postings = [p._replace(units=_stated(p.units), price=_stated(p.price)) for p in txn.postings]
+    roles: dict[str, list] = {}
+    for posting in postings:
+        roles.setdefault(_role(posting), []).append(posting)
     dated = f"Date {txn.date.isoformat()}"
+    summary = (_describe_disposal(roles, dated) or _describe_acquisition(roles, dated)
+               or _describe_transfer(roles, dated) or _describe_exchange(roles, dated)
+               or _describe_income(roles, dated))
+    if summary is not None:
+        return summary
+    lines = [dated]
+    for posting in postings:
+        amount = _money(posting.units.number, posting.units.currency) if posting.units else "-"
+        lines.append(f"{posting.account}: {amount}")
+    return {"kind": "other", "title": f"Other entry with {len(postings)} postings", "lines": lines}
 
-    def income(name: str) -> bool:
-        return name in accounts
 
-    def other() -> dict:
+def _only(roles: dict, *allowed: str) -> bool:
+    return set(roles) <= set(allowed)
+
+
+def _describe_disposal(roles: dict, dated: str) -> dict | None:
+    """A sell (proceeds on the funding account) or a fund redemption (proceeds in cash)."""
+    lots, gains = roles.get("lot", []), roles.get("gains", [])
+    if len(gains) != 1 or not lots or not _only(roles, "lot", "funding", "cash", "fee", "gains"):
+        return None
+    legs = roles.get("funding", []) + roles.get("cash", [])
+    if not _one_account(legs) or not _same_broker(lots + legs):
+        return None
+    if any(p.units.number >= 0 for p in lots) or len({p.units.currency for p in lots}) != 1:
+        return None
+    if len({p.account for p in lots}) != 1 or len({p.price for p in lots}) != 1:
+        return None
+    if any(f.units is None or f.units.number <= 0 for f in roles.get("fee", [])):
+        return None
+    kind, verb = ("sell", "Sell") if _is_funding(legs[0].account) else ("redemption", "Redeem")
+    units = -sum(p.units.number for p in lots)
+    lines = [dated]
+    price = lots[0].price
+    if price is not None:
+        lines.append(f"Price {_money(price.number, price.currency)}")
+    lines += _fee_lines(roles.get("fee", []))
+    for leg in legs:
+        if leg.units is not None:
+            label = "Total" if leg.units.number > 0 else "Paid"
+            lines.append(f"{label} {_money(abs(leg.units.number), leg.units.currency)}")
+    realized = gains[0].units
+    if realized is not None and realized.number != 0:
+        lines.append(f"Realized {'gain' if realized.number < 0 else 'loss'} "
+                     f"{_money(abs(realized.number), realized.currency)}")
+    return {"kind": kind, "title": f"{verb} {_amount_text(units)} {lots[0].units.currency} on {_broker(legs[0].account)}",
+            "lines": lines}
+
+
+def _describe_acquisition(roles: dict, dated: str) -> dict | None:
+    """A buy (paid from the funding account) or a fund subscription (paid from cash)."""
+    lots = roles.get("lot", [])
+    if len(lots) != 1 or not _only(roles, "lot", "funding", "cash", "fee"):
+        return None
+    legs = roles.get("funding", []) + roles.get("cash", [])
+    lot, fees = lots[0], roles.get("fee", [])
+    cost = _unit_price(lot)
+    if not _one_account(legs) or not _same_broker(lots + legs) or lot.units.number <= 0 or cost is None:
+        return None
+    if any(f.units is None or f.units.number <= 0 for f in fees):
+        return None
+    currency = lot.cost.currency
+    if any(p.units is not None and p.units.number >= 0 for p in legs):
+        return None
+    symbol, broker, qty = lot.units.currency, _broker(lot.account), _amount_text(lot.units.number)
+    if legs[0].units is not None:
+        totals = [_money(-p.units.number, p.units.currency) for p in legs]
+    elif all(f.units.currency == currency for f in fees):
+        totals = [_money(cost * lot.units.number + sum((f.units.number for f in fees), Decimal(0)), currency)]
+    else:
+        totals = []
+    if _is_funding(legs[0].account):
+        lines = [dated, f"Price {_money(cost, currency)}"] + _fee_lines(fees)
+        title = f"Buy {qty} {symbol} on {broker}"
+        kind = "buy"
+    else:
+        lines = [dated, f"NAV {_money(cost, currency)}"] + _fee_lines(fees)
+        title = f"Subscribe {qty} {symbol} on {broker}"
+        kind = "subscription"
+    lines += [f"Total {total}" for total in totals]
+    return {"kind": kind, "title": title, "lines": lines}
+
+
+def _describe_transfer(roles: dict, dated: str) -> dict | None:
+    """Lots moving between two accounts of one instrument, with no cash or gain."""
+    lots = roles.get("lot", [])
+    if len(lots) != 2 or not _only(roles, "lot"):
+        return None
+    out = [p for p in lots if p.units.number < 0]
+    into = [p for p in lots if p.units.number > 0]
+    if len(out) != 1 or len(into) != 1 or out[0].account == into[0].account:
+        return None
+    if out[0].units.currency != into[0].units.currency or out[0].units.number != -into[0].units.number:
+        return None
+    lines = [dated]
+    basis = _unit_price(into[0])
+    if basis is not None:
+        acquired = getattr(into[0].cost, "date", None)
+        suffix = f", acquired {acquired.isoformat()}" if acquired else ""
+        lines.append(f"Cost basis {_money(basis, into[0].cost.currency)} per unit{suffix}")
+    return {"kind": "transfer",
+            "title": (f"Transfer {_amount_text(into[0].units.number)} {into[0].units.currency} "
+                      f"from {_broker(out[0].account)} to {_broker(into[0].account)}"),
+            "lines": lines}
+
+
+def _describe_exchange(roles: dict, dated: str) -> dict | None:
+    """One currency paid and another received on the same broker's cash accounts."""
+    cash = roles.get("cash", [])
+    if len(cash) != 2 or not _only(roles, "cash") or any(p.units is None for p in cash):
+        return None
+    paid = [p for p in cash if p.units.number < 0]
+    received = [p for p in cash if p.units.number > 0]
+    if len(paid) != 1 or len(received) != 1 or not _same_broker(cash):
+        return None
+    paid, received = paid[0], received[0]
+    if paid.units.currency == received.units.currency:
+        return None
+    lines = [dated]
+    quoted = received.price or paid.price
+    if quoted is not None:
+        base = received if quoted is received.price else paid
+        lines.append(f"Rate {_money(quoted.number, quoted.currency)} per {base.units.currency}")
+    return {"kind": "fx",
+            "title": (f"Exchange {_money(-paid.units.number, paid.units.currency)} to "
+                      f"{_money(received.units.number, received.units.currency)} on {_broker(paid.account)}"),
+            "lines": lines}
+
+
+def _describe_income(roles: dict, dated: str) -> dict | None:
+    """A contribution or withdrawal, a cash dividend, or a yield credit: one income leg
+    against one account leg."""
+    for income, allowed in (("contribution", ("funding", "cash")), ("dividend", ("cash",)),
+                            ("yield", ("lot", "cash"))):
+        if len(roles.get(income, [])) != 1:
+            continue
+        if not _only(roles, income, *allowed):
+            return None
+        legs = [p for role in allowed for p in roles.get(role, [])]
+        if len(legs) != 1 or legs[0].units is None:
+            return None
+        leg = legs[0]
+        broker, amount = _broker(leg.account), _money(abs(leg.units.number), leg.units.currency)
+        credited = leg.units.number > 0
+        if income == "contribution":
+            where = f"{broker} funding" if _is_funding(leg.account) else f"{broker} cash"
+            title = f"Contribution of {amount} to {broker}" if credited else f"Withdrawal of {amount} from {broker}"
+            return {"kind": "contribution", "title": title,
+                    "lines": [dated, f"{'Credited to' if credited else 'Taken from'} {where}"]}
+        if not credited:
+            return None
+        if income == "dividend":
+            return {"kind": "income", "title": f"Dividend {amount} on {broker}", "lines": [dated, f"Total {amount}"]}
         lines = [dated]
-        for p in txn.postings:
-            amount = _money(p.units.number, p.units.currency) if p.units and p.units.number is not None else "-"
-            lines.append(f"{p.account}: {amount}")
-        return {"kind": "other", "title": f"Other entry with {len(txn.postings)} postings", "lines": lines}
-
-    if gains:
-        sold = [p for p in lots if p.units.number is not None and p.units.number < 0]
-        if not sold:
-            return other()
-        units = -sum(p.units.number for p in sold)
-        symbol, broker = sold[0].units.currency, _broker(sold[0].account)
-        price = sold[0].price
-        lines = [dated]
-        if price is not None:
-            lines.append(f"Price {_money(price.number, price.currency)}")
-        if funding:
-            kind, verb, proceeds = "sell", "Sell", funding[0].units
-        elif cash:
-            kind, verb, proceeds = "redemption", "Redeem", cash[0].units
-        else:
-            return other()
-        lines.append(f"Total {_money(abs(proceeds.number), proceeds.currency)}")
-        realized = gains[0].units
-        if realized is not None and realized.number is not None and realized.number != 0:
-            word = "gain" if realized.number < 0 else "loss"
-            lines.append(f"Realized {word} {_money(abs(realized.number), realized.currency)}")
-        return {"kind": kind, "title": f"{verb} {_amount_text(units)} {symbol} on {broker}", "lines": lines}
-
-    if income("Income:Contributions") and (funding or cash):
-        leg = (funding or cash)[0]
-        broker = _broker(leg.account)
-        amount = _money(abs(leg.units.number), leg.units.currency)
-        into = leg.units.number > 0
-        where = f"{broker} funding" if funding else f"{broker} cash"
-        title = f"Contribution of {amount} to {broker}" if into else f"Withdrawal of {amount} from {broker}"
-        return {"kind": "contribution", "title": title,
-                "lines": [dated, f"{'Credited to' if into else 'Taken from'} {where}"]}
-
-    if income("Income:Dividends") and cash:
-        leg = cash[0]
-        amount = _money(abs(leg.units.number), leg.units.currency)
-        return {"kind": "income", "title": f"Dividend {amount} on {_broker(leg.account)}",
-                "lines": [dated, f"Total {amount}"]}
-
-    if income("Income:Yield"):
-        arrived = [p for p in lots + cash if p.units.number is not None and p.units.number > 0]
-        if arrived:
-            leg = arrived[0]
-            amount = _money(leg.units.number, leg.units.currency)
-            lines = [dated]
-            value = next((p.units for p in txn.postings
-                          if p.account == "Income:Yield" and p.units is not None and p.units.number is not None), None)
-            if value is not None:
-                lines.append(f"Value {_money(abs(value.number), value.currency)}")
-            return {"kind": "accrual", "title": f"Yield {amount} on {_broker(leg.account)}", "lines": lines}
-        return other()
-
-    if lots and not funding and not cash and not gains:
-        out = [p for p in lots if p.units.number is not None and p.units.number < 0]
-        into = [p for p in lots if p.units.number is not None and p.units.number > 0]
-        if len(out) == 1 and len(into) == 1 and out[0].units.currency == into[0].units.currency:
-            symbol = into[0].units.currency
-            lines = [dated]
-            basis = _unit_price(into[0])
-            if basis is not None:
-                acquired = getattr(into[0].cost, "date", None)
-                suffix = f", acquired {acquired.isoformat()}" if acquired else ""
-                lines.append(f"Cost basis {_money(basis, into[0].cost.currency)} per unit{suffix}")
-            return {"kind": "transfer",
-                    "title": (f"Transfer {_amount_text(into[0].units.number)} {symbol} "
-                              f"from {_broker(out[0].account)} to {_broker(into[0].account)}"),
-                    "lines": lines}
-
-    bought = [p for p in lots if p.units.number is not None and p.units.number > 0 and _unit_price(p) is not None]
-    if len(bought) == 1 and len(lots) == 1 and (funding or cash) and not income("Income:Yield"):
-        lot = bought[0]
-        symbol, broker = lot.units.currency, _broker(lot.account)
-        cost = _unit_price(lot)
-        cost_currency = lot.cost.currency
-        qty = _amount_text(lot.units.number)
-        if funding:
-            lines = [dated, f"Price {_money(cost, cost_currency)}"]
-            fee = sum((f.units.number for f in fees if f.units.currency == cost_currency), Decimal(0))
-            if fee:
-                lines.append(f"Fee {_money(fee, cost_currency)}")
-            total = abs(funding[0].units.number) if funding[0].units.currency == cost_currency else cost * lot.units.number + fee
-            lines.append(f"Total {_money(total, cost_currency)}")
-            return {"kind": "buy", "title": f"Buy {qty} {symbol} on {broker}", "lines": lines}
-        paid = cash[0].units
-        return {"kind": "subscription", "title": f"Subscribe {qty} {symbol} on {broker}",
-                "lines": [dated, f"NAV {_money(cost, cost_currency)}", f"Total {_money(abs(paid.number), paid.currency)}"]}
-
-    if len(cash) == 2 and cash[0].units.currency != cash[1].units.currency and not lots:
-        paid = next((p for p in cash if p.units.number < 0), None)
-        received = next((p for p in cash if p.units.number > 0), None)
-        if paid is not None and received is not None:
-            lines = [dated]
-            quoted = received.price or paid.price
-            if quoted is not None:
-                base = received if quoted is received.price else paid
-                lines.append(f"Rate {_money(quoted.number, quoted.currency)} per {base.units.currency}")
-            return {"kind": "fx",
-                    "title": (f"Exchange {_money(-paid.units.number, paid.units.currency)} to "
-                              f"{_money(received.units.number, received.units.currency)} on {_broker(paid.account)}"),
-                    "lines": lines}
-
-    return other()
+        value = roles["yield"][0].units
+        if value is not None:
+            lines.append(f"Value {_money(abs(value.number), value.currency)}")
+        return {"kind": "accrual", "title": f"Yield {_money(leg.units.number, leg.units.currency)} on {broker}",
+                "lines": lines}
+    return None
 
 
 def describe(entry: str) -> dict:
