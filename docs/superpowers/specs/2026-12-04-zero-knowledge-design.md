@@ -1,7 +1,6 @@
 # Zero-knowledge books: encrypted at rest, computed in the browser
 
-Status: approved (the owner asked for Bitwarden-style privacy: data encrypted with a key only
-the user's password can open; a lost password loses the data)
+Status: superseded by 2026-12-05-server-assistant-and-trust-design.md.
 
 ## Intent
 

@@ -27,7 +27,8 @@ everything else works.
 1. Accept the marketplace terms of Supabase and Upstash once, in the browser:
    `vercel integration add supabase` and `vercel integration add upstash/upstash-kv` print
    the acceptance link for the project's team when the terms are missing.
-2. Choose a password for the `bl_api` role (letters, digits and `_.~-`) and run
+2. Choose a password for the `bl_api` role (at least 24 characters: letters, digits and
+   `_.~-`) and run
    `BL_API_DB_PASSWORD=<password> sh scripts/provision.sh`. It provisions both stores,
    connects them to the project, applies `supabase/migrations/`, gives `bl_api` that login
    password, prints the `DATABASE_URL` to set, and deploys to production. The service
@@ -38,19 +39,23 @@ everything else works.
      are anonymous users. Leave CAPTCHA protection off: the web app does not send captcha
      tokens, so turning it on refuses every sign-in.
    - Multi-Factor: turn **TOTP** on (enrolment and verification).
+   - Passwords: set the minimum length to 12. The app asks for 12 characters, and the
+     server-side rule is Supabase's.
+
+   `supabase/config.toml` carries the same settings for a local `npx supabase start`.
    - URL Configuration: set the **Site URL** to the production URL and add it to the
      redirect URLs, so the password-reset email lands on the app.
    - Email: keep confirmations on; the built-in mailer is rate limited, so a custom SMTP
      server is needed for more than a handful of sign-ups per hour.
 5. In the Anthropic console, set a monthly spend limit on the API key's workspace. It is
    the outer bound; `CHAT_DAILY_USD_CAP` is the service's own.
-6. Open the production URL: the header shows "Sign in", and "Try it without an account"
-   opens a sandbox.
+6. Open the production URL: the header shows "Sign in", and the sign-in page offers "Try it
+   without an account", which opens a sandbox.
 
 ## Environment variables
 
-`scripts/config.py` reads each name below; the marketplace's names are fallbacks where
-listed.
+`scripts/config.py` reads each name below except `DATA_MASTER_KEY`, which
+`backend/crypt.py` reads; the marketplace's names are fallbacks where listed.
 
 | Variable | Fallbacks | Needed for |
 |---|---|---|
@@ -77,9 +82,9 @@ Claude Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0.10 / $0.50.
 
 Remove `ANTHROPIC_API_KEY` or `CHAT_DAILY_USD_CAP` and redeploy: `/api/config` reports
 `assistant: false`, the assistant page says so, and no request reaches Anthropic. Books,
-views, the journal and the privacy controls keep working. Lowering `CHAT_DAILY_USD_CAP`
-takes effect on the next request; once the day's cap is reserved the assistant answers 429
-until the next UTC day.
+views, the journal and the privacy controls keep working. A changed `CHAT_DAILY_USD_CAP`
+applies once the project is redeployed; once the day's cap is reserved the assistant
+answers 429 until the next UTC day.
 
 ## Master key
 
@@ -91,17 +96,21 @@ echo "k1:$(uv run python -c "import base64, os; print(base64.b64encode(os.urando
 
 - Keep a copy outside Vercel (a password manager). Losing it makes every stored book,
   setting and conversation unreadable; there is no recovery.
-- Rotation: put a new entry first (`k2:<new>,k1:<old>`). New data keys are wrapped with the
-  first entry; every entry can unwrap. Keep the old entry until every wrapped key has been
-  re-wrapped.
+- Rotation: put a new entry first (`k2:<new>,k1:<old>`) and redeploy. New data keys are
+  wrapped with the first entry; every entry can unwrap. Then re-wrap the stored keys with
+  `uv run python scripts/rewrap_keys.py` (`DATABASE_ADMIN_URL` and `DATA_MASTER_KEY` set;
+  `--dry-run` first). It prints `rewrapped N, current N, failed N`, can be repeated, and
+  exits 1 when any key failed. Remove the old entry only after a run reports `failed 0`.
 - Never set it in Preview environments that share the production database.
 
 ## Limits
 
 Request bodies: a draft or settings document 64 KiB, an assistant message request 32 KiB
 with the text itself at most 2,000 characters. Per user: 60 account requests a minute, 50
-assistant questions a day (20 for a sandbox), 20 declined messages a day, 10 questions per
-conversation. Per client address: 5 sandbox creations a day. Constants live at the top of
+assistant questions a day (20 for a sandbox), 100 Record or Discard answers a day (40 for a
+sandbox), 20 declined messages a day; per conversation, 10 questions and 20 proposed
+entries. Per client address: 5 sandbox creations a day. The per-minute limit needs Redis and
+is skipped without it; the daily quotas, the spend cap and sandbox creation refuse instead. Constants live at the top of
 `backend/me.py`, `backend/assistant.py` and `backend/chat_limits.py`.
 
 ## Database access

@@ -1,6 +1,6 @@
 # Server-side assistant with confidentiality as a product feature
 
-Status: approach chosen by the owner; for the owner's review before planning.
+Status: approved by the owner; implemented by `docs/superpowers/plans/2026-12-09-server-assistant-and-trust.md`.
 
 Supersedes `2026-12-04-zero-knowledge-design.md` and `2026-12-04-in-browser-agent-design.md`.
 

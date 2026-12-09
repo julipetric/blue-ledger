@@ -1,7 +1,6 @@
 # In-browser agent: ask and record over books the server cannot read
 
-Status: approach chosen by the owner (demo and accounts, zero-knowledge kept); details below
-are for the owner's review before implementation.
+Status: superseded by 2026-12-05-server-assistant-and-trust-design.md.
 
 ## Intent
 
