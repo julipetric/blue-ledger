@@ -25,6 +25,7 @@ process sees the environment as it is when the value is needed.
 | VALUATION_DATE    | DEMO_END for the demo, else today        | date every valuation uses         |
 | CONFIG_WRITABLE   | unset                                    | `1` lets the API save settings    |
 | DATABASE_URL      | POSTGRES_URL, else unset                 | Postgres connection string        |
+| DATABASE_ADMIN_URL | unset                                   | Postgres connection string of the owner role |
 | REDIS_URL         | KV_URL, else unset                       | Redis connection string           |
 | SUPABASE_URL      | NEXT_PUBLIC_SUPABASE_URL, else unset     | Supabase project URL              |
 | SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
@@ -130,6 +131,11 @@ def _first_env(*names: str) -> str | None:
 
 def database_url() -> str | None:
     return _first_env("DATABASE_URL", "POSTGRES_URL")
+
+
+def database_admin_url() -> str | None:
+    """Connection string of the owner role; only account deletion and the expiry job use it."""
+    return _first_env("DATABASE_ADMIN_URL")
 
 
 def redis_url() -> str | None:

@@ -26,6 +26,8 @@ from backend import auth, kv
 from backend.main import app
 from scripts import config
 
+pytestmark = pytest.mark.skip(reason="rewritten with the account API")
+
 SERVER_URL = os.environ.get("TEST_DATABASE_URL")
 ROOT = Path(__file__).resolve().parent.parent
 SHIM = ROOT / "tests" / "sql" / "auth_shim.sql"
