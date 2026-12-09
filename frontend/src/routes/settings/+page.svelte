@@ -6,7 +6,7 @@
 	// With an account that has a book the page reads and validates the document on the server,
 	// and Apply stores it with the book. Without one, Apply sends the document to /api/compute
 	// and, when it is accepted, keeps it in this browser so every page shows the demo recomputed
-	// from it. A signed-in user also finds the account's security and deletion controls below
+	// from it. A signed-in user also finds the account's security controls below
 	// the editor, whether or not the settings loaded.
 	import { onMount } from 'svelte';
 	import { plainJson } from '$lib/api.js';

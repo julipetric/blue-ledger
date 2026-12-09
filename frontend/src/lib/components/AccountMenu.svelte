@@ -2,8 +2,7 @@
 	// Header account control. Signed out it links to the sign-in page. Signed in, or in a
 	// sandbox, it opens a panel: who is signed in, and the actions on the portfolio (export,
 	// delete) and the session (sign out). Each destructive action asks for confirmation inside
-	// the panel. Deleting the account itself lives with the security controls on the settings
-	// page.
+	// the panel. Deleting the account itself is on the Privacy & data page.
 	import { goto } from '$app/navigation';
 	import { auth, isSandbox, isSignedIn, signOut } from '$lib/auth.svelte.js';
 	import { account, deleteBook, exportAll, messagesOf } from '$lib/account.svelte.js';

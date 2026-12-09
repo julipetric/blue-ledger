@@ -6,10 +6,11 @@
 	// Anthropic to answer.
 	import { onMount, tick, untrack } from 'svelte';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
-	import { account, savePreferences, messagesOf } from '$lib/account.svelte.js';
-	import { chat, canAsk, ask, decide, stop, reset, consentGiven, adopt } from '$lib/assistant.svelte.js';
+	import { account } from '$lib/account.svelte.js';
+	import { chat, canAsk, ask, decide, stop, reset, adopt } from '$lib/assistant.svelte.js';
 	import { ANSWER_FIRST, OUTCOMES } from '$lib/assistant.js';
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
+	import ConsentPanel from '$lib/components/ConsentPanel.svelte';
 	import Status from '$lib/components/Status.svelte';
 
 	const EXAMPLES = [
@@ -27,8 +28,6 @@
 	let end = $state();
 	/** @type {HTMLTextAreaElement | undefined} */
 	let input = $state();
-	let turningOn = $state(false);
-	let consentError = $state('');
 
 	onMount(async () => {
 		await initAuth();
@@ -85,19 +84,6 @@
 		await tick();
 		input?.focus();
 	}
-
-	async function turnOn() {
-		turningOn = true;
-		consentError = '';
-		try {
-			await savePreferences({ assistant_enabled: true, consent_version: auth.consentVersion });
-			consentGiven();
-		} catch (e) {
-			consentError = messagesOf(e).join(' ');
-		} finally {
-			turningOn = false;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -128,23 +114,7 @@
 	<p class="notice section" role="status">Set up your portfolio first, then ask the assistant about it.</p>
 {:else}
 	{#if !consented}
-		<section class="consent card" aria-labelledby="consent-h">
-			<h2 id="consent-h">Turn on the assistant</h2>
-			<p>
-				To answer, the assistant sends your messages and the portfolio data it reads to Anthropic. These are the kinds of data
-				that can be sent:
-			</p>
-			<ul aria-label="Data that can be sent">
-				{#each auth.assistantCategories as label (label)}<li>{label}</li>{/each}
-			</ul>
-			<p><a href="/privacy">Privacy and data</a></p>
-			{#if consentError}<p class="notice alert" role="alert">{consentError}</p>{/if}
-			<div class="actions">
-				<button class="btn primary" type="button" disabled={turningOn || auth.consentVersion === null} onclick={turnOn}>
-					Turn on the assistant
-				</button>
-			</div>
-		</section>
+		<ConsentPanel />
 	{:else}
 		<div class="thread" role="log" aria-live="polite" aria-label="Conversation">
 			{#if chat.items.length === 0}
@@ -225,22 +195,6 @@
 		border-left-color: var(--amber);
 		color: var(--banner-ink);
 		font-size: var(--step--1);
-	}
-
-	.consent {
-		display: grid;
-		gap: var(--space-3);
-		max-width: 40rem;
-		margin-top: var(--space-5);
-		padding: var(--space-4) var(--space-5);
-	}
-
-	.consent ul {
-		display: grid;
-		gap: var(--space-1);
-		margin: 0;
-		padding-left: var(--space-5);
-		color: var(--ink-soft);
 	}
 
 	.thread {

@@ -1,11 +1,10 @@
 <script>
-	// The account's security and lifecycle controls: the second factor (an authenticator app,
-	// enrolled with a QR code and confirmed with its first code), signing out of every device,
-	// and deleting the account after typing the confirmation word. A sandbox has no email to
-	// protect, so it is offered only the deletion.
+	// The account's security controls: the second factor (an authenticator app, enrolled with a
+	// QR code and confirmed with its first code) and signing out of every device. A sandbox has
+	// no email to protect, so it is offered neither. Export and deletion are on Privacy & data.
 	import { goto } from '$app/navigation';
 	import { isSandbox, listFactors, startEnrollment, confirmEnrollment, removeFactor } from '$lib/auth.svelte.js';
-	import { DELETE_CONFIRMATION, deleteAccount, signOutEverywhere, messagesOf } from '$lib/account.svelte.js';
+	import { signOutEverywhere, messagesOf } from '$lib/account.svelte.js';
 	import { onMount } from 'svelte';
 
 	let sandbox = $derived(isSandbox());
@@ -16,7 +15,6 @@
 	let enrollment = $state(null);
 	let code = $state('');
 	let removing = $state(false);
-	let confirmation = $state('');
 	let busy = $state(null);
 	let error = $state(null);
 	let done = $state(null);
@@ -86,10 +84,6 @@
 
 	async function everywhere() {
 		if (await run('everywhere', signOutEverywhere)) goto('/');
-	}
-
-	async function erase() {
-		if (await run('delete', deleteAccount)) goto('/');
 	}
 </script>
 
@@ -162,30 +156,7 @@
 		</div>
 	{/if}
 
-	<div class="card stack" aria-labelledby="del-h">
-		<h3 id="del-h">Delete account</h3>
-		<p>
-			Deletes the account with its portfolio, settings, conversations and activity record, right away. This cannot be
-			undone.
-		</p>
-		<form
-			class="stack"
-			onsubmit={(e) => {
-				e.preventDefault();
-				erase();
-			}}
-		>
-			<div class="field narrow">
-				<label for="delete-confirm">Type {DELETE_CONFIRMATION} to confirm</label>
-				<input id="delete-confirm" type="text" autocomplete="off" spellcheck="false" bind:value={confirmation} />
-			</div>
-			<div class="actions">
-				<button class="btn danger" type="submit" disabled={busy !== null || confirmation !== DELETE_CONFIRMATION}>
-					{busy === 'delete' ? 'Deleting…' : 'Delete account'}
-				</button>
-			</div>
-		</form>
-	</div>
+	<p>Export your data or delete the account in <a href="/privacy">Privacy &amp; data</a>.</p>
 
 	{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
 	{#if done}<p class="notice ok" role="status">{done}</p>{/if}

@@ -29,6 +29,7 @@
 		{ href: '/goals', label: 'Goals' },
 		{ href: '/assistant', label: 'Assistant' },
 		{ href: '/settings', label: 'Settings' },
+		{ href: '/privacy', label: 'Privacy & data' },
 		{ href: '/journal', label: 'Journal', ownBookOnly: true }
 	];
 
@@ -146,7 +147,7 @@
 <footer>
 	<p>
 		Plain-text books kept with beancount, valued in the currencies you choose.
-		<a href="/privacy">Privacy</a>
+		<a href="/privacy">Privacy &amp; data</a>
 	</p>
 </footer>
 
@@ -209,6 +210,8 @@
 		stroke-width: 1.6;
 	}
 
+	/* The tabs sit on a row of their own below the wordmark and the account controls, so
+	   none is cut off at any width. */
 	nav {
 		display: flex;
 		gap: var(--space-1);
@@ -265,21 +268,6 @@
 
 	.theme-switch:hover {
 		color: var(--ink);
-	}
-
-	/* The tabs share the row with the wordmark and the account controls only where all seven
-	   fit; below that width they sit on a row of their own, so none is cut off. */
-	@media (min-width: 90rem) {
-		.masthead-inner {
-			flex-wrap: nowrap;
-		}
-
-		nav {
-			order: 0;
-			flex-basis: auto;
-			align-self: end;
-		}
-
 	}
 
 	main {
