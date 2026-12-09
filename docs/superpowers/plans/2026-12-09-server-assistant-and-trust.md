@@ -64,7 +64,7 @@
   - `settings(user_id pk, document text)`
   - `preferences(user_id pk, assistant_enabled bool default false, retention text default 'none', consent_version int, consented_at timestamptz, sandbox bool, last_used_at timestamptz)`
   - `conversations(id uuid pk, user_id, messages text, created_at, updated_at, expires_at timestamptz null)`
-  - `proposals(id uuid pk, conversation_id fk on delete cascade, user_id, tool_use_id text, entry text, summary jsonb, base_version bigint, status text check in ('pending','recorded','discarded','conflict'), created_at)`
+  - `proposals(id uuid pk, conversation_id fk on delete cascade, user_id, tool_use_id text, entry text, summary text, base_version bigint, status text check in ('pending','recorded','discarded','conflict'), created_at)`
   - `activity(id bigint identity pk, user_id, at timestamptz default now(), kind text, description text)`
 - The migration drops `vaults`, creates role `bl_api nologin` if missing, grants it `select, insert, update, delete` on these tables and usage on sequences, nothing else. `anon` and `authenticated` get nothing.
 - `backend/db.py`: `user_tx(user_id) -> ContextManager[psycopg.Connection]` (one transaction on `DATABASE_URL`, `set_config('app.user_id', str(user_id), true)` first, `prepare_threshold=None`); `admin_tx() -> ContextManager[psycopg.Connection]` on `DATABASE_ADMIN_URL`; `Unavailable` when a URL is missing.

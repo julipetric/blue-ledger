@@ -6,18 +6,21 @@ the same scope in the SQL.
 
 Rules this module keeps:
 
-* The journal, the settings document, a conversation's messages and a proposal's entry are
-  encrypted with the user's data key before they reach the database, with associated data
+* The journal, the settings document, a conversation's messages and a proposal's entry and
+  summary are encrypted with the user's data key before they reach the database, with associated data
   `crypt.aad(user_id, table, column)`. The data key is stored wrapped in `books.data_key`
   and unwrapped once per `Store`. `preferences` and `activity` hold no sensitive values and
   are stored as is; activity descriptions name categories, never values.
 * Settings, conversations and proposals are encrypted under the key of the user's book. A
   user without a book row has nothing to protect and no key, so writing any of them raises
   `Gone`: the account flow creates the book first, and a deleted account is never
-  recreated by a late write.
+  recreated by a late write. Deleting the book destroys the key, so it deletes the settings,
+  conversations and proposals encrypted under it in the same transaction.
 * The journal changes only by compare-and-set on `books.version`: `save_journal` names the
   version it was based on and a single `UPDATE ... WHERE version = base` moves it, so two
-  writers with the same base cannot both win. Validating the text is the caller's job
+  writers with the same base cannot both win. A new book starts at the current time in
+  microseconds since the epoch, a value no earlier book of the user can have reached, so a
+  writer holding a version from a deleted book never matches a recreated one. Validating the text is the caller's job
   (`scripts.vault.check_draft`).
 * A proposal leaves `pending` once: `settle_proposal` is a compare-and-set on its status.
 * Conversation expiry follows the retention setting: `none` keeps a conversation 24 hours
@@ -35,7 +38,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import psycopg
-from psycopg.types.json import Jsonb
 
 from backend import crypt
 from scripts import vault
@@ -56,7 +58,7 @@ class Exists(Exception):
 
 
 class Gone(Exception):
-    """The user has no book, so there is no data key to store anything under."""
+    """The user has no book (so no data key to store anything under) or no such conversation."""
 
 
 class VersionConflict(Exception):
@@ -143,11 +145,12 @@ class Store:
         return Book(journal=journal, version=row[1], kind=row[2])
 
     def create_book(self, kind: str) -> Book:
-        """A new book holding `vault.seed(kind)` at version 0, under a new data key."""
+        """A new book holding `vault.seed(kind)`, under a new data key, at a fresh starting version."""
         journal = vault.seed(kind)
         wrapped, key = crypt.new_data_key()
         row = self._conn.execute(
-            "insert into books (user_id, data_key, kind) values (%s, %s, %s)"
+            "insert into books (user_id, data_key, kind, version)"
+            " values (%s, %s, %s, (extract(epoch from clock_timestamp()) * 1000000)::bigint)"
             " on conflict (user_id) do nothing returning version",
             (self.user_id, wrapped, kind),
         ).fetchone()
@@ -173,7 +176,9 @@ class Store:
         raise VersionConflict("the book changed since this version")
 
     def delete_book(self) -> None:
-        self._conn.execute("delete from books where user_id = %s", (self.user_id,))
+        """Delete the book and everything encrypted under its data key."""
+        for table in ("proposals", "conversations", "settings", "books"):
+            self._conn.execute(f"delete from {table} where user_id = %s", (self.user_id,))
         self._key = None
 
     # --- settings ----------------------------------------------------------------------
@@ -273,11 +278,18 @@ class Store:
     def add_proposal(
         self, conversation_id: uuid.UUID | str, tool_use_id: str, entry: str, summary: dict, base_version: int
     ) -> uuid.UUID:
-        token = self._seal("proposals", "entry", entry)
+        entry_token = self._seal("proposals", "entry", entry)
+        summary_token = self._seal("proposals", "summary", _json(summary))
+        owned = self._conn.execute(
+            "select 1 from conversations where id = %s and user_id = %s",
+            (uuid.UUID(str(conversation_id)), self.user_id),
+        ).fetchone()
+        if owned is None:
+            raise Gone("no such conversation")
         row = self._conn.execute(
             "insert into proposals (conversation_id, user_id, tool_use_id, entry, summary, base_version)"
             " values (%s, %s, %s, %s, %s, %s) returning id",
-            (uuid.UUID(str(conversation_id)), self.user_id, tool_use_id, token, Jsonb(summary), base_version),
+            (uuid.UUID(str(conversation_id)), self.user_id, tool_use_id, entry_token, summary_token, base_version),
         ).fetchone()
         return row[0]
 
@@ -290,7 +302,8 @@ class Store:
         if row is None:
             return None
         entry = self._open("proposals", "entry", row[3]) if row[3] is not None else ""
-        return Proposal(row[0], row[1], row[2], entry, row[4], row[5], row[6], row[7])
+        summary = json.loads(self._open("proposals", "summary", row[4])) if row[4] is not None else {}
+        return Proposal(row[0], row[1], row[2], entry, summary, row[5], row[6], row[7])
 
     def settle_proposal(self, id: uuid.UUID | str, *, to_status: str, from_status: str = "pending") -> bool:
         """Move a proposal from `from_status` to `to_status`; False when it was not in `from_status`."""

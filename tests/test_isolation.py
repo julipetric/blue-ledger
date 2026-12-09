@@ -36,7 +36,7 @@ def seed(user_id: uuid.UUID) -> uuid.UUID:
         conn.execute("insert into conversations (id, user_id, messages) values (%s, %s, 'v1.msgs')", (conversation, user_id))
         conn.execute(
             "insert into proposals (id, conversation_id, user_id, tool_use_id, entry, summary, base_version, status)"
-            " values (%s, %s, %s, 'toolu_1', 'v1.entry', '{}'::jsonb, 0, 'pending')",
+            " values (%s, %s, %s, 'toolu_1', 'v1.entry', 'v1.summary', 0, 'pending')",
             (uuid.uuid4(), conversation, user_id))
         conn.execute("insert into activity (user_id, kind, description) values (%s, 'chat', 'a conversation started')", (user_id,))
     return conversation
@@ -111,7 +111,7 @@ def test_a_cannot_insert_a_proposal_as_b_or_under_bs_conversation(pair):
     with db.user_tx(b) as conn:
         b_conversation = conn.execute("select id from conversations").fetchone()[0]
     sql = ("insert into proposals (conversation_id, user_id, tool_use_id, entry, summary, base_version, status)"
-           " values (%s, %s, 't', 'v1.e', '{}'::jsonb, 0, 'pending')")
+           " values (%s, %s, 't', 'v1.e', 'v1.summary', 0, 'pending')")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         with db.user_tx(a) as conn:
             conn.execute(sql, (b_conversation, b))

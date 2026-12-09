@@ -48,6 +48,10 @@ def booked(user):
     return user
 
 
+def current_version(user_id) -> int:
+    return raw("select version from books where user_id = %s", user_id)[0][0]
+
+
 def raw(sql: str, *params):
     with db.admin_tx() as conn:
         return conn.execute(sql, params).fetchall()
@@ -61,7 +65,7 @@ def test_book_round_trip(user):
         s = Store(conn, user)
         assert s.book() is None
         created = s.create_book("demo")
-        assert created.kind == "demo" and created.version == 0
+        assert created.kind == "demo" and created.version > 0
         assert created.journal == vault.seed("demo")
     with db.user_tx(user) as conn:
         book = Store(conn, user).book()
@@ -87,22 +91,24 @@ def test_create_book_rejects_unknown_kind(user):
 def test_save_journal_increments_the_version(booked):
     with db.user_tx(booked) as conn:
         s = Store(conn, booked)
-        assert s.save_journal("; one\n", 0) == 1
-        assert s.save_journal("; two\n", 1) == 2
+        start = s.book().version
+        assert s.save_journal("; one\n", start) == start + 1
+        assert s.save_journal("; two\n", start + 1) == start + 2
     with db.user_tx(booked) as conn:
         book = Store(conn, booked).book()
-    assert (book.journal, book.version) == ("; two\n", 2)
+    assert (book.journal, book.version) == ("; two\n", start + 2)
 
 
 def test_stale_version_conflicts(booked):
+    start = current_version(booked)
     with db.user_tx(booked) as conn:
-        Store(conn, booked).save_journal("; first\n", 0)
+        Store(conn, booked).save_journal("; first\n", start)
     with db.user_tx(booked) as conn:
         with pytest.raises(VersionConflict):
-            Store(conn, booked).save_journal("; second\n", 0)
+            Store(conn, booked).save_journal("; second\n", start)
     with db.user_tx(booked) as conn:
         book = Store(conn, booked).book()
-    assert (book.journal, book.version) == ("; first\n", 1)
+    assert (book.journal, book.version) == ("; first\n", start + 1)
 
 
 def test_delete_book_then_book_is_none(booked):
@@ -122,14 +128,38 @@ def test_save_after_delete_raises_gone(booked):
     assert raw("select count(*) from books where user_id = %s", booked) == [(0,)]
 
 
-def test_create_book_again_after_delete_starts_a_new_book(booked):
+def test_recreated_book_starts_above_every_earlier_version(booked):
     with db.user_tx(booked) as conn:
         s = Store(conn, booked)
-        s.save_journal("; old\n", 0)
+        first = s.book().version
+        newest = s.save_journal("; two\n", s.save_journal("; one\n", first))
         s.delete_book()
     with db.user_tx(booked) as conn:
-        book = Store(conn, booked).create_book("empty")
-    assert book.version == 0
+        s = Store(conn, booked)
+        book = s.create_book("empty")
+        assert book.version > newest
+        assert s.save_journal("; next\n", book.version) == book.version + 1
+        with pytest.raises(VersionConflict):
+            s.save_journal("; stale\n", newest)
+
+
+def test_delete_book_removes_what_its_key_protected(booked):
+    cid = uuid.uuid4()
+    with db.user_tx(booked) as conn:
+        s = Store(conn, booked)
+        s.put_settings({"currency": "USD"})
+        s.save_conversation(cid, MESSAGES, "forever")
+        s.add_proposal(cid, "toolu_1", ENTRY, {"kind": "buy"}, 0)
+        s.delete_book()
+    for table in ("settings", "conversations", "proposals"):
+        assert raw(f"select count(*) from {table} where user_id = %s", booked) == [(0,)]
+    with db.user_tx(booked) as conn:
+        s = Store(conn, booked)
+        s.create_book("empty")
+        assert s.settings() is None
+        assert s.list_conversations() == []
+        out = s.export()
+    assert out["settings"] is None and out["conversations"] == []
 
 
 # --- settings ------------------------------------------------------------------------------
@@ -192,10 +222,12 @@ def test_touch_sets_last_used_at(user):
         s = Store(conn, user)
         s.touch()
         first = s.preferences().last_used_at
-        assert first is not None
-        assert abs(datetime.now(timezone.utc) - first) < timedelta(minutes=1)
-        s.touch()
-        assert s.preferences().last_used_at >= first
+    assert first is not None
+    assert abs(datetime.now(timezone.utc) - first) < timedelta(minutes=1)
+    with db.user_tx(user) as conn:
+        Store(conn, user).touch()
+        second = Store(conn, user).preferences().last_used_at
+    assert second > first
 
 
 # --- conversations -------------------------------------------------------------------------
@@ -300,6 +332,21 @@ def test_add_proposal_without_a_book_raises_gone(user):
             Store(conn, user).add_proposal(uuid.uuid4(), "toolu_1", ENTRY, {}, 0)
 
 
+def test_add_proposal_to_a_missing_or_foreign_conversation_raises_gone(booked):
+    other = new_user()
+    foreign = uuid.uuid4()
+    with db.user_tx(other) as conn:
+        o = Store(conn, other)
+        o.create_book("empty")
+        o.save_conversation(foreign, MESSAGES, "none")
+    with db.user_tx(booked) as conn:
+        s = Store(conn, booked)
+        with pytest.raises(Gone):
+            s.add_proposal(uuid.uuid4(), "toolu_1", ENTRY, {}, 0)
+        with pytest.raises(Gone):
+            s.add_proposal(foreign, "toolu_1", ENTRY, {}, 0)
+
+
 def test_proposal_settles_once(booked):
     cid = uuid.uuid4()
     with db.user_tx(booked) as conn:
@@ -342,22 +389,23 @@ def test_ciphertext_in_the_table(user):
     cid = uuid.uuid4()
     with db.user_tx(user) as conn:
         s = Store(conn, user)
-        s.create_book("empty")
-        s.save_journal('2026-03-02 * "WRLD buy"\n', 0)
+        base = s.create_book("empty").version
+        s.save_journal('2026-03-02 * "WRLD buy"\n', base)
         s.put_settings({"note": "WRLD plan"})
         s.save_conversation(cid, [{"role": "user", "content": "WRLD?"}], "none")
-        s.add_proposal(cid, "toolu_1", ENTRY, {"kind": "buy"}, 1)
+        s.add_proposal(cid, "toolu_1", ENTRY, {"kind": "buy", "lines": ["10 WRLD"]}, 1)
     cells = [
         raw("select journal, data_key from books where user_id = %s", user)[0],
         raw("select document from settings where user_id = %s", user)[0],
         raw("select messages from conversations where user_id = %s", user)[0],
-        raw("select entry from proposals where user_id = %s", user)[0],
+        raw("select entry, summary from proposals where user_id = %s", user)[0],
     ]
     for cell in (c for row in cells for c in row):
         assert "WRLD" not in cell
     journal, wrapped = cells[0]
     assert journal.startswith("v2.")
     assert cells[1][0].startswith("v2.") and cells[2][0].startswith("v2.") and cells[3][0].startswith("v2.")
+    assert cells[3][1].startswith("v2.")
     assert wrapped.startswith("k1:")
 
 
@@ -366,7 +414,7 @@ def test_ciphertext_moved_to_another_user_fails(booked):
     with db.user_tx(other) as conn:
         Store(conn, other).create_book("empty")
     with db.user_tx(booked) as conn:
-        Store(conn, booked).save_journal("; private\n", 0)
+        Store(conn, booked).save_journal("; private\n", current_version(booked))
     # Even with the other user's own data key in place, the value stays bound to its owner.
     with db.admin_tx() as conn:
         journal = conn.execute("select journal from books where user_id = %s", (booked,)).fetchone()[0]
@@ -381,7 +429,7 @@ def test_data_key_moved_to_another_user_decrypts_nothing_of_theirs(booked):
     with db.user_tx(other) as conn:
         Store(conn, other).create_book("empty")
     with db.user_tx(booked) as conn:
-        Store(conn, booked).save_journal("; private\n", 0)
+        Store(conn, booked).save_journal("; private\n", current_version(booked))
     with db.admin_tx() as conn:
         key, journal = conn.execute("select data_key, journal from books where user_id = %s", (booked,)).fetchone()
         conn.execute("update books set data_key = %s, journal = %s where user_id = %s", (key, journal, other))
@@ -407,7 +455,7 @@ def test_data_key_is_unwrapped_once_per_store(booked, monkeypatch):
     with db.user_tx(booked) as conn:
         s = Store(conn, booked)
         s.book()
-        s.save_journal("; a\n", 0)
+        s.save_journal("; a\n", s.book().version)
         s.put_settings({"a": 1})
         s.settings()
     assert len(calls) == 1
@@ -422,7 +470,7 @@ def test_export_is_plain_json(booked):
     cid = uuid.uuid4()
     with db.user_tx(booked) as conn:
         s = Store(conn, booked)
-        s.save_journal("; mine\n", 0)
+        s.save_journal("; mine\n", s.book().version)
         s.put_settings({"currency": "USD"})
         s.put_preferences(assistant_enabled=True, consent_version=1, consented_at=datetime.now(timezone.utc))
         s.save_conversation(cid, MESSAGES, "30d")

@@ -2,7 +2,7 @@
 -- discarded; take a dump first if any of them matter.
 --
 -- Per-user tables of the service. Sensitive columns (`books.journal`, `books.data_key`,
--- `settings.document`, `conversations.messages`, `proposals.entry`) hold values the backend
+-- `settings.document`, `conversations.messages`, `proposals.entry`, `proposals.summary`) hold values the backend
 -- encrypts before storing; the database sees opaque text.
 --
 -- The backend connects as `bl_api`, a role without BYPASSRLS, and each request sets
@@ -73,7 +73,7 @@ create table proposals (
   user_id uuid not null references auth.users (id) on delete cascade,
   tool_use_id text not null,
   entry text,
-  summary jsonb,
+  summary text,
   base_version bigint,
   status text not null default 'pending' check (status in ('pending', 'recorded', 'discarded', 'conflict')),
   created_at timestamptz not null default now(),
