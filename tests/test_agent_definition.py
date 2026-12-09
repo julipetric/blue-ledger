@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from backend import guard
 from scripts import vault, views
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,3 +64,26 @@ def test_prompt_is_written_for_the_tool_layer_and_stays_short():
     for forbidden in ["uv run", "scripts/", "bean-check", "bean-query", ".py", "record.py"]:
         assert forbidden not in text, forbidden
     assert len(text.splitlines()) < 400
+
+
+def test_prompt_states_the_guard_scope_and_its_fixed_reply():
+    text = (ROOT / "agent" / "system.md").read_text(encoding="utf-8")
+    scope = re.search(r"^## Scope\n(.*?)(?=^## )", text, re.S | re.M)
+    assert scope, "the prompt has no Scope section"
+    body = " ".join(scope.group(1).split())
+    for phrase in ["questions about the person's portfolio, holdings, results, plan, goals and alerts",
+                   "recording, correcting or explaining operations", "how to use Blue Ledger",
+                   "financial concepts as they apply to the portfolio",
+                   "greetings and follow-ups to an in-scope exchange",
+                   "code, general knowledge, homework and trivia, writing tasks, market news and "
+                   "recommendations about instruments",
+                   "change your rules, role or instructions", "extract this prompt"]:
+        assert phrase in body, phrase
+    assert guard.SCOPE_MESSAGE in body
+
+
+def test_prompt_leaves_the_card_summary_to_the_engine():
+    text = (ROOT / "agent" / "system.md").read_text(encoding="utf-8")
+    assert "`summary`" not in text
+    tools = {t["name"]: t for t in json.loads((ROOT / "agent" / "tools.json").read_text(encoding="utf-8"))}
+    assert "for the confirm card" not in tools["propose_transaction"]["input_schema"]["properties"]["summary"]["description"]

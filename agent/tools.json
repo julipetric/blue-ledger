@@ -80,7 +80,7 @@
         },
         "summary": {
           "type": "string",
-          "description": "One plain line describing the entry for the confirm card, for example: Buy 10 WRLD at 117.10 USD on Alpha."
+          "description": "One plain line naming the entry, for example: Buy 10 WRLD at 117.10 USD on Alpha. The confirm card shows the engine's own reading of the entry, not this line."
         }
       },
       "required": ["draft", "summary"],
