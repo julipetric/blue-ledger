@@ -815,7 +815,8 @@ def describe(entry: str) -> dict:
     fx, income, accrual, contribution, open, price or other. An entry made of `open` and
     `price` directives alone is described by those; ahead of a transaction they add one line
     each to the transaction's summary. Several transactions in one entry are listed by title
-    under the kind `other`. Raises DraftRejected when the text is not beancount.
+    under the kind `other`. Raises DraftRejected when the text is not beancount or holds
+    no transaction, open or price directive: there is then nothing to confirm.
     """
     entries, errors, _ = parser.parse_string(entry)
     if errors:
@@ -823,6 +824,8 @@ def describe(entry: str) -> dict:
     transactions = [e for e in entries if isinstance(e, bdata.Transaction)]
     opens = [e for e in entries if isinstance(e, bdata.Open)]
     prices = [e for e in entries if isinstance(e, bdata.Price)]
+    if not (transactions or opens or prices):
+        raise DraftRejected(["the entry has no transaction, open or price directive to describe"])
     extras = [f"Opens account {o.account}" for o in opens]
     extras += [f"Price {p.currency} {_money(p.amount.number, p.amount.currency)}" for p in prices]
     if len(transactions) == 1:

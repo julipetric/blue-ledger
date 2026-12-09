@@ -264,5 +264,7 @@ def test_contribution_with_unrelated_legs_is_other():
     _lists_every_posting(vault.describe(entry), ["Expenses:Food", "Assets:Bank:Checking"])
 
 
-def test_text_with_no_directives_is_an_empty_other():
-    assert vault.describe("; only a comment\n") == {"kind": "other", "title": "Other entry", "lines": []}
+@pytest.mark.parametrize("text", ["", "   \n", "; only a comment\n", 'option "title" "x"\n', 'plugin "p"\n'])
+def test_text_with_nothing_to_confirm_is_rejected(text):
+    with pytest.raises(vault.DraftRejected):
+        vault.describe(text)
