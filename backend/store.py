@@ -293,6 +293,14 @@ class Store:
         ).fetchone()
         return row[0]
 
+    def count_proposals(self, conversation_id: uuid.UUID | str) -> int:
+        """How many proposals, in any status, the conversation has had."""
+        row = self._conn.execute(
+            "select count(*) from proposals where conversation_id = %s and user_id = %s",
+            (uuid.UUID(str(conversation_id)), self.user_id),
+        ).fetchone()
+        return row[0]
+
     def proposal(self, id: uuid.UUID | str) -> Proposal | None:
         row = self._conn.execute(
             "select id, conversation_id, tool_use_id, entry, summary, base_version, status, created_at"
@@ -317,10 +325,19 @@ class Store:
 
     # --- activity ----------------------------------------------------------------------
 
-    def log(self, kind: str, description: str) -> None:
-        self._conn.execute(
-            "insert into activity (user_id, kind, description) values (%s, %s, %s)",
+    def log(self, kind: str, description: str) -> int:
+        """Add an activity entry; returns its id."""
+        row = self._conn.execute(
+            "insert into activity (user_id, kind, description) values (%s, %s, %s) returning id",
             (self.user_id, kind, description),
+        ).fetchone()
+        return row[0]
+
+    def update_activity(self, id: int, description: str) -> None:
+        """Replace the description of an entry of the user."""
+        self._conn.execute(
+            "update activity set description = %s where id = %s and user_id = %s",
+            (description, id, self.user_id),
         )
 
     def activity(self, limit: int | None = 50, before: int | None = None) -> list[dict]:

@@ -67,9 +67,11 @@ itself opens them.
 | `propose_transaction` | A draft entry. Runs the validation gate and, when it passes, shows the person a confirm card. |
 
 `propose_transaction` answers `recorded` (the person confirmed and the entry is in the book),
-`declined` (the person refused; do not propose it again unless they ask), or the gate's errors
-(read them, fix the draft, propose again; stop after three failed attempts and explain what
-blocks it).
+`declined` (the person refused; do not propose it again unless they ask),
+`{"status": "conflict", "message"}` (the book changed since the entry was prepared and nothing was
+recorded: read the book again and propose a fresh draft only if the person still wants it), or
+the gate's errors (read them, fix the draft, propose again; stop after three failed attempts
+and explain what blocks it).
 
 ### Which tool answers what
 

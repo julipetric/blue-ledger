@@ -8,13 +8,16 @@ account by `kv.delete_user_keys`):
 | `bl:chat:spend:{utc_date}`           | micro-USD reserved or spent        | 2 days   |
 | `bl:chat:questions:{user}:{utc_date}`| questions the guard accepted       | 2 days   |
 | `bl:chat:declined:{user}:{utc_date}` | messages the guard declined        | 2 days   |
+| `bl:chat:decisions:{user}:{utc_date}`| Record and Discard continuations   | 2 days   |
 
 Money is an integer count of micro-USD. A price in USD per million tokens is therefore also
 the micro-USD cost of one token.
 
 Quotas: an account may ask QUESTIONS_PER_DAY questions a UTC day and a sandbox
 SANDBOX_QUESTIONS_PER_DAY; a user whose messages the guard declined DECLINED_PER_DAY times
-that day is refused further messages without a classifier call.
+that day is refused further messages without a classifier call. Every Record or Discard
+continues the conversation with a model request, so each counts against DECISIONS_PER_DAY
+(an account) or SANDBOX_DECISIONS_PER_DAY (a sandbox) a UTC day.
 
 Every limit fails closed: when Redis is missing or a Redis call fails, the check raises
 `Limited(503, ...)`, so no request is sent upstream without its limits having been counted.
@@ -43,6 +46,8 @@ log = logging.getLogger(__name__)
 QUESTIONS_PER_DAY = 50
 SANDBOX_QUESTIONS_PER_DAY = 20
 DECLINED_PER_DAY = 20
+DECISIONS_PER_DAY = 100
+SANDBOX_DECISIONS_PER_DAY = 40
 MICRO = 1_000_000
 DAY_TTL = 2 * 24 * 3600
 
@@ -204,12 +209,27 @@ def count_declined(user_key: str) -> None:
         raise Limited(503, NOT_AVAILABLE) from exc
 
 
-def count_question(user_key: str, sandbox: bool) -> None:
-    """Count one accepted question of the user; `Limited(429)` when it is beyond the day's
-    quota (the refused question is not counted)."""
+def _quota_message(limit: int, noun: str) -> str:
+    return f"daily limit of {limit} {noun} reached"
+
+
+def check_questions(user_key: str, sandbox: bool) -> None:
+    """Raise `Limited(429)` when the user already asked the day's quota of questions;
+    nothing is counted."""
     now = _now()
-    key = _user_key("questions", user_key, now)
     limit = SANDBOX_QUESTIONS_PER_DAY if sandbox else QUESTIONS_PER_DAY
+    try:
+        asked = int(_server().get(_user_key("questions", user_key, now)) or 0)
+    except (redis.RedisError, OSError) as exc:
+        log.error("chat quotas unavailable: %s", type(exc).__name__)
+        raise Limited(503, NOT_AVAILABLE) from exc
+    if asked >= limit:
+        raise Limited(429, _quota_message(limit, "questions"), retry_after=_seconds_to_midnight(now))
+
+
+def _count_daily(kind: str, user_key: str, limit: int, noun: str) -> None:
+    now = _now()
+    key = _user_key(kind, user_key, now)
     server = _server()
     try:
         pipe = server.pipeline()
@@ -218,8 +238,21 @@ def count_question(user_key: str, sandbox: bool) -> None:
         count = pipe.execute()[0]
         if count > limit:
             server.decr(key)
-            raise Limited(429, f"daily limit of {limit} questions reached",
-                          retry_after=_seconds_to_midnight(now))
+            raise Limited(429, _quota_message(limit, noun), retry_after=_seconds_to_midnight(now))
     except (redis.RedisError, OSError) as exc:
         log.error("chat quotas unavailable: %s", type(exc).__name__)
         raise Limited(503, NOT_AVAILABLE) from exc
+
+
+def count_question(user_key: str, sandbox: bool) -> None:
+    """Count one accepted question of the user; `Limited(429)` when it is beyond the day's
+    quota (the refused question is not counted)."""
+    limit = SANDBOX_QUESTIONS_PER_DAY if sandbox else QUESTIONS_PER_DAY
+    _count_daily("questions", user_key, limit, "questions")
+
+
+def count_decision(user_key: str, sandbox: bool) -> None:
+    """Count one Record or Discard of the user; `Limited(429)` when it is beyond the day's
+    quota (the refused decision is not counted)."""
+    limit = SANDBOX_DECISIONS_PER_DAY if sandbox else DECISIONS_PER_DAY
+    _count_daily("decisions", user_key, limit, "decisions")

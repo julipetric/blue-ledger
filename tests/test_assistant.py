@@ -370,6 +370,8 @@ def test_the_guard_prices_default_and_can_be_set(monkeypatch):
 def test_the_quota_constants():
     assert (chat_limits.QUESTIONS_PER_DAY, chat_limits.SANDBOX_QUESTIONS_PER_DAY,
             chat_limits.DECLINED_PER_DAY) == (50, 20, 20)
+    assert (chat_limits.DECISIONS_PER_DAY, chat_limits.SANDBOX_DECISIONS_PER_DAY) == (100, 40)
+    assert assistant.MAX_PROPOSALS == 20
 
 
 # --- off, or consent out of date -----------------------------------------------------------
@@ -529,8 +531,8 @@ def test_question_and_declined_quotas(api, user, fake, server, monkeypatch):
     assert [ask(api, user).status_code for _ in range(2)] == [200, 200]
     over = ask(api, user)
     assert over.status_code == 429 and int(over.headers["retry-after"]) > 0
-    assert len(fake.of("turn")) == 2 and len(fake.of("guard")) == 3  # the guard accepted the third question
-    assert descriptions(api, user, "assistant_sent")[0] == "Sent to Anthropic: your message"
+    assert len(fake.of("turn")) == 2 and len(fake.of("guard")) == 2  # the quota is read before the classifier
+    assert len(descriptions(api, user, "assistant_sent")) == 2  # the refused request sent nothing
 
 def test_the_declined_quota_is_checked_before_the_classifier_is_called(api, user, fake, monkeypatch):
     monkeypatch.setattr(chat_limits, "DECLINED_PER_DAY", 2)
@@ -641,23 +643,26 @@ def test_the_reservation_is_the_worst_case_of_the_request(api, user, fake, serve
     system, definitions, size = assistant._assets()
     assert size == len(system.encode()) + len(json.dumps(definitions).encode())
     request = len(json.dumps(messages).encode()) + size
-    # The default model has fallbacks: the worst case carries the 1.25 margin.
-    expected = -(-((request * PRICE_IN * 5 + 8000 * PRICE_OUT * 4) * 5) // 16)
+    # The default model has fallbacks: a declined attempt and the fallback's attempt can both read
+    # the request, and the fallback's prices carry the 1.25 margin.
+    expected = -(-((2 * request * PRICE_IN * 5 + 8000 * PRICE_OUT * 4) * 5) // 16)
     assert assistant.model_worst_case(messages) == expected
     assert spend(server) == GUARD_COST + expected
 
 
-def test_the_reservation_of_a_model_with_fallbacks_covers_their_margin(monkeypatch):
+def test_the_reservation_of_a_model_with_fallbacks_covers_a_declined_attempt_and_the_fallback(monkeypatch):
     messages = [{"role": "user", "content": [text("What do I hold?")]}]
+    size = len(json.dumps(messages)) + assistant._assets()[2]
     monkeypatch.setenv("CHAT_MODEL", "claude-haiku-5-5")
     plain = assistant.model_worst_case(messages)
     monkeypatch.setenv("CHAT_MODEL", "claude-opus-5-5")
     with_fallbacks = assistant.model_worst_case(messages)
-    assert with_fallbacks == -(-plain * 5 // 4)
-    # A settled reply from a fallback model costs at most what was reserved.
-    assert round(micro({"input_tokens": len(json.dumps(messages)) + assistant._assets()[2],
-                        "cache_creation_input_tokens": 0, "output_tokens": 8000}, PRICE_IN, PRICE_OUT) * 1.25
-                 ) <= with_fallbacks
+    assert with_fallbacks > -(-plain * 5 // 4)
+    # A declined attempt at the model's price plus a full attempt of the fallback model costs at
+    # most what was reserved.
+    declined = micro({"cache_creation_input_tokens": size, "output_tokens": 0}, PRICE_IN, PRICE_OUT)
+    served = micro({"cache_creation_input_tokens": size, "output_tokens": 8000}, PRICE_IN, PRICE_OUT) * 1.25
+    assert round(declined + served) <= with_fallbacks
 
 
 def test_spend_settles_to_reported_usage_and_adds_up(api, user, fake, server):
@@ -1100,7 +1105,11 @@ def test_the_real_client_streams_the_request_the_server_builds_and_its_reply_is_
         http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)))
     reservation = chat_limits.reserve("user", 99999)
     chunks = []
-    sent = asyncio.run(assistant._Sender(client, "user", reservation, lambda: True)(
+    async def nothing():
+        pass
+
+    sent_log = SimpleNamespace(sync=nothing)
+    sent = asyncio.run(assistant._Sender(client, "user", reservation, lambda: True, sent_log)(
         [{"role": "user", "content": [text("hi")]}], chunks.append))
     assert sent == {"content": [{"type": "text", "text": "Hello"}], "stop_reason": "end_turn"}
     assert chunks == ["Hello"]
@@ -1211,3 +1220,197 @@ def test_an_entry_the_gate_refuses_at_the_same_version_is_a_conflict(api, user, 
     answered = fake.of("turn")[1]["messages"][-1]["content"][0]
     assert json.loads(answered["content"])["status"] == "conflict"
     assert len(descriptions(api, user, "proposal_conflict")) == 1 and not descriptions(api, user, "proposal_recorded")
+
+
+# --- decisions and proposals are limited too -----------------------------------------------
+
+
+def test_a_discard_loop_hits_the_daily_decision_limit(api, user, fake, monkeypatch):
+    monkeypatch.setattr(chat_limits, "DECISIONS_PER_DAY", 2)
+    proposal, _ = proposal_of(api, user, fake)
+    for index in range(2):
+        fake.replies.append(propose(f"tu_{index}"))
+        proposal = event_of(decide(api, user, proposal, "discard"), "proposal")["id"]
+    turns = len(fake.of("turn"))
+    over = decide(api, user, proposal, "discard")
+    assert over.status_code == 429 and int(over.headers["retry-after"]) > 0
+    assert len(fake.of("turn")) == turns
+    monkeypatch.setattr(chat_limits, "DECISIONS_PER_DAY", 3)
+    assert decide(api, user, proposal, "discard").status_code == 200  # the proposal stayed pending
+
+
+def test_a_sandbox_decides_less_than_an_account(server, monkeypatch):
+    monkeypatch.setattr(chat_limits, "DECISIONS_PER_DAY", 3)
+    monkeypatch.setattr(chat_limits, "SANDBOX_DECISIONS_PER_DAY", 1)
+    chat_limits.count_decision("sandbox", True)
+    with pytest.raises(chat_limits.Limited) as refused:
+        chat_limits.count_decision("sandbox", True)
+    assert refused.value.status == 429
+    for _ in range(3):
+        chat_limits.count_decision("account", False)
+    with pytest.raises(chat_limits.Limited):
+        chat_limits.count_decision("account", False)
+    assert int(server.get(chat_limits._user_key("decisions", "sandbox", chat_limits._now()))) == 1  # refused ones are not counted
+
+
+def test_a_decision_that_cannot_be_counted_is_503_and_sends_nothing(api, user, fake, monkeypatch):
+    proposal, _ = proposal_of(api, user, fake)
+    fake.calls.clear()
+    monkeypatch.setattr(kv, "_client", Broken())
+    assert decide(api, user, proposal, "record").status_code == 503
+    assert fake.calls == []
+
+
+def test_an_oversized_history_refuses_the_continuation_without_a_model_call(api, user, fake, vault_db_url, monkeypatch):
+    proposal, _ = proposal_of(api, user, fake)
+    before, calls = version(api, user), len(fake.calls)
+    monkeypatch.setattr(assistant, "MAX_HISTORY_BYTES", 10)
+    for action in ("record", "discard"):
+        refused = decide(api, user, proposal, action)
+        assert refused.status_code == 409 and refused.json()["detail"] == assistant.CONVERSATION_FULL
+    assert len(fake.calls) == calls and version(api, user) == before
+    assert raw(vault_db_url, "select status from proposals where id = %s", proposal)[0][0] == "pending"
+
+
+def test_a_conversation_holds_a_bounded_number_of_proposals(api, user, fake, monkeypatch):
+    monkeypatch.setattr(assistant, "MAX_PROPOSALS", 1)
+    first, cid = proposal_of(api, user, fake)
+    assert decide(api, user, first, "discard").status_code == 200  # the answer to the last allowed one
+    calls = len(fake.calls)
+    full = ask(api, user, "More?", conversation=cid)
+    assert full.status_code == 409 and full.json()["detail"] == assistant.TOO_MANY_PROPOSALS
+    assert len(fake.calls) == calls
+
+
+def test_a_chain_of_proposals_started_by_decisions_stops_at_the_bound(api, user, fake, monkeypatch):
+    monkeypatch.setattr(assistant, "MAX_PROPOSALS", 1)
+    first, _ = proposal_of(api, user, fake)
+    fake.replies.append(propose("tu_next"))
+    second = event_of(decide(api, user, first, "discard"), "proposal")["id"]
+    calls = len(fake.calls)
+    blocked = decide(api, user, second, "discard")
+    assert blocked.status_code == 409 and blocked.json()["detail"] == assistant.TOO_MANY_PROPOSALS
+    assert len(fake.calls) == calls
+
+
+# --- the spend of a reply with iterations --------------------------------------------------
+
+
+def entry(kind, model, tokens_in, tokens_out):
+    return {"type": kind, "model": model, "input_tokens": tokens_in, "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0, "output_tokens": tokens_out}
+
+
+def test_a_billed_declined_attempt_counts_in_the_settled_spend(api, user, fake, server):
+    declined = entry("message", "claude-opus-5-5", 3000, 50)
+    served = entry("fallback_message", "claude-sonnet-5-5", 3000, 400)
+    fake.replies.append(reply(text("done"), usage={**TURN_USAGE, "iterations": [declined, served]}))
+    ask(api, user)
+    cost = lambda e: micro(e, PRICE_IN, PRICE_OUT)  # noqa: E731
+    assert spend(server) == GUARD_COST + cost(declined) + -(-cost(served) * 5 // 4)
+
+
+def test_iterations_of_a_compaction_are_not_charged_and_the_serving_model_prices_its_loop(api, user, fake, server):
+    compaction = entry("compaction", None, 90000, 900)
+    loop_step = entry("message", "claude-sonnet-5-5", 1000, 100)  # a tool-loop step of the fallback model
+    fake.replies.append(reply(text("done"), usage={**TURN_USAGE, "iterations": [compaction, loop_step]}))
+    ask(api, user)
+    assert spend(server) == GUARD_COST + -(-micro(loop_step, PRICE_IN, PRICE_OUT) * 5 // 4)
+
+
+def test_a_reply_without_iterations_settles_from_its_usage(api, user, fake, server):
+    ask(api, user)
+    assert spend(server) == GUARD_COST + TURN_COST
+
+
+# --- the activity row exists before the request leaves -------------------------------------
+
+
+def sent_rows(db_url, user_id):
+    """The descriptions of the user's `assistant_sent` rows, oldest first, read straight from the database."""
+    return [row[0] for row in raw(
+        db_url, "select description from activity where kind = 'assistant_sent' and user_id = %s order by id", user_id)]
+
+
+def test_the_activity_row_exists_when_the_model_request_goes_out(api, user, fake, vault_db_url):
+    seen = []
+    fake.on_turn = lambda: seen.append(sent_rows(vault_db_url, user[0]))
+    ask(api, user)
+    assert seen == [["Sent to Anthropic: your message"]]
+
+
+def test_the_guards_request_is_logged_before_it_is_sent(api, user, fake, vault_db_url):
+    seen = []
+    original = fake._guard
+
+    async def watching(**kwargs):
+        seen.append(sent_rows(vault_db_url, user[0]))
+        return await original(**kwargs)
+
+    fake._guard = watching
+    ask(api, user)
+    assert seen == [["Sent to Anthropic: your message"]]
+
+
+def test_the_categories_of_a_tool_result_are_recorded_before_the_request_that_carries_them(
+        api, user, fake, vault_db_url):
+    seen = []
+    fake.replies.append(reply(tool_use("tu_1", "get_book_context", {}), stop_reason="tool_use"))
+    fake.on_turn = lambda: seen.append(sent_rows(vault_db_url, user[0]))
+    ask(api, user)
+    assert seen == [["Sent to Anthropic: your message"],
+                    [f"Sent to Anthropic: your message, {CONTEXT_LABEL}"]]
+    assert descriptions(api, user, "assistant_sent") == [f"Sent to Anthropic: your message, {CONTEXT_LABEL}"]
+
+
+def test_a_failure_after_sending_leaves_the_activity_row(api, user, fake, monkeypatch):
+    def crash(*args, **kwargs):
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(assistant, "_persist", crash)
+    response = ask(api, user)
+    assert names(response)[-1] == "error"
+    assert descriptions(api, user, "assistant_sent") == ["Sent to Anthropic: your message"]
+
+
+def test_a_continuation_logs_its_request_before_sending_it(api, user, fake, vault_db_url):
+    proposal, _ = proposal_of(api, user, fake)
+    seen = []
+    fake.on_turn = lambda: seen.append(sent_rows(vault_db_url, user[0]))
+    decide(api, user, proposal, "discard")
+    assert len(seen[0]) == 2 and seen[0][1].startswith("Sent to Anthropic: earlier messages")
+
+
+# --- the question quota is read before the classifier --------------------------------------
+
+
+def test_the_question_quota_is_read_before_the_classifier_and_a_refusal_counts_nothing(api, user, fake, server, monkeypatch):
+    monkeypatch.setattr(chat_limits, "QUESTIONS_PER_DAY", 1)
+    assert ask(api, user).status_code == 200
+    guards = len(fake.of("guard"))
+    over = ask(api, user, "What do I hold?")
+    assert over.status_code == 429 and int(over.headers["retry-after"]) > 0
+    assert len(fake.of("guard")) == guards
+    assert int(server.get(chat_limits._user_key("questions", str(user[0]), chat_limits._now()))) == 1
+
+
+def test_a_sandbox_question_quota_is_read_first_too(api, fake, vault_db_url, monkeypatch):
+    sandbox = new_user(vault_db_url, anonymous=True)
+    api.get("/api/me", headers=sandbox[1])
+    enable(api, sandbox[1])
+    monkeypatch.setattr(chat_limits, "SANDBOX_QUESTIONS_PER_DAY", 1)
+    ask(api, sandbox)
+    guards = len(fake.of("guard"))
+    assert ask(api, sandbox).status_code == 429 and len(fake.of("guard")) == guards
+
+
+# --- characters the guard strips -----------------------------------------------------------
+
+
+def test_a_lone_surrogate_is_never_a_server_error(api, user, fake):
+    body = b'{"text": "What do I hold \\ud800 now?"}'
+    response = api.post("/api/me/assistant/messages", content=body,
+                        headers={**user[1], "content-type": "application/json"})
+    assert response.status_code == 200 and names(response)[-1] == "done"
+    sent = fake.of("turn")[0]["messages"][0]["content"][0]["text"]
+    assert sent == "What do I hold  now?"

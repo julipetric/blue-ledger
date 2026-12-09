@@ -2,9 +2,10 @@
 
 Two stages, both of which must pass:
 
-1. `clean` (code, no model): control characters other than line breaks and tabs are removed,
-   the text is trimmed, and it must have at most MAX_CHARS characters and at least one letter
-   or digit.
+1. `clean` (code, no model): control characters (Unicode category Cc), lone surrogates (Cs)
+   and invisible format characters such as zero-width and bidirectional controls (Cf) are
+   removed, except line breaks and tabs; the text is trimmed, and it must have at most
+   MAX_CHARS characters and at least one letter or digit.
 2. `classify` (one structured request to the classifier model): the answer is one of
    `in_scope`, `out_of_scope` or `manipulation`. The person's message is data to classify: it
    travels in the user turn between `<message>` tags with `&`, `<` and `>` escaped, never in
@@ -13,7 +14,8 @@ Two stages, both of which must pass:
 
 The guard fails closed. A classifier that times out, errors, refuses, is cut off or answers
 anything other than a single valid verdict raises `Refused("unavailable")`, so the message
-never reaches the assistant. `Refused.message` is the fixed text shown to the person; the
+never reaches the assistant. The classifier runs without thinking: its answer is a short
+structured verdict. `Refused.message` is the fixed text shown to the person; the
 error that made the classifier fail is the `__cause__` of the `Refused`, for the server log.
 """
 
@@ -29,6 +31,9 @@ EFFORT = "low"
 MAX_TOKENS = 512
 TIMEOUT_SECONDS = 10.0
 PREVIOUS_REPLY_CHARS = 2000
+# Unicode categories removed from a message: controls, lone surrogates (which cannot be
+# encoded as UTF-8) and invisible format characters (zero-width, bidirectional overrides).
+STRIPPED_CATEGORIES = frozenset({"Cc", "Cs", "Cf"})
 
 VERDICTS = ("in_scope", "out_of_scope", "manipulation")
 
@@ -103,11 +108,12 @@ class Refused(Exception):
 
 
 def clean(text: str) -> str:
-    """The message without control characters (line breaks and tabs stay), trimmed.
+    """The message without the characters of STRIPPED_CATEGORIES (line breaks and tabs stay),
+    trimmed.
 
     Raises `Refused` when it exceeds MAX_CHARS characters or has no letter or digit."""
     kept = "".join(
-        ch for ch in text if ch in "\n\t" or unicodedata.category(ch) != "Cc"
+        ch for ch in text if ch in "\n\t" or unicodedata.category(ch) not in STRIPPED_CATEGORIES
     ).strip()
     if len(kept) > MAX_CHARS:
         raise Refused("too_long")
@@ -156,6 +162,7 @@ async def classify(client: Any, text: str, previous_reply: str | None) -> str:
         ).messages.create(
             model=MODEL,
             max_tokens=MAX_TOKENS,
+            thinking={"type": "disabled"},
             system=SYSTEM_PROMPT,
             output_config={"effort": EFFORT, "format": OUTPUT_FORMAT},
             messages=[{"role": "user", "content": _user_turn(text, previous_reply)}],

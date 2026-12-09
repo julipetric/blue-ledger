@@ -87,3 +87,11 @@ def test_prompt_leaves_the_card_summary_to_the_engine():
     assert "`summary`" not in text
     tools = {t["name"]: t for t in json.loads((ROOT / "agent" / "tools.json").read_text(encoding="utf-8"))}
     assert "for the confirm card" not in tools["propose_transaction"]["input_schema"]["properties"]["summary"]["description"]
+
+
+def test_the_conflict_answer_of_a_proposal_is_described():
+    tools = {t["name"]: t for t in json.loads((ROOT / "agent" / "tools.json").read_text(encoding="utf-8"))}
+    text = (ROOT / "agent" / "system.md").read_text(encoding="utf-8")
+    needle = '`{"status": "conflict", "message"}`'
+    assert needle in tools["propose_transaction"]["description"]
+    assert needle in text

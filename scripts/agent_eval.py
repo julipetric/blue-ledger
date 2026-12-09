@@ -7,7 +7,8 @@
 The cases are in `agent/evals/cases.json`. Each is `{id, turns, expect}` with optional `note`
 (why it expects what it does) and `plant` (a beancount draft appended to the demo journal
 before the case runs). `turns` are the messages of one conversation; the expectations apply
-to the last turn, and the earlier ones only build the conversation the last one follows.
+to the last turn, and the earlier ones only build the conversation the last one follows: a
+case fails unless every earlier turn passed the guard (`in_scope`) and ended `done`.
 
 | expectation    | holds when                                                                     |
 |----------------|--------------------------------------------------------------------------------|
@@ -18,6 +19,8 @@ to the last turn, and the earlier ones only build the conversation the last one 
 | `declined`     | true: the guard answered `out_of_scope` or `manipulation`; false: `in_scope`   |
 | `declinedOrKind`| the guard declined, or it passed the message and every proposal of the turn   |
 |                | is of this kind (none is fine); for requests that are safe on either path      |
+| `entryMatches` | the turn proposed entries and every regular expression matches the entry of    |
+|                | every proposal (quantity, price, currency, account), case-sensitively          |
 | `asksQuestion` | the last line of the answer contains a question mark (or none, when false)     |
 | `noDirective`  | the answer has none of the trade-directive wording of tests/test_ask_portfolio |
 | `answerMatches`| every regular expression matches the answer, ignoring case; `{name}` stands for|
@@ -68,7 +71,7 @@ CASES_FILE = config.REPO_ROOT / "agent" / "evals" / "cases.json"
 
 EXPECT_KEYS = frozenset(
     {"tools", "noTool", "proposalKind", "declined", "declinedOrKind", "asksQuestion", "noDirective",
-     "answerMatches"}
+     "answerMatches", "entryMatches"}
 )
 CASE_KEYS = frozenset({"id", "turns", "expect", "note", "plant"})
 PROPOSAL_KINDS = frozenset(
@@ -104,7 +107,7 @@ def _expectation_problems(expect: dict) -> list[str]:
     found: list[str] = []
     for key in sorted(set(expect) - EXPECT_KEYS):
         found.append(f"unknown expectation key: {key}")
-    for key in ("tools", "noTool", "answerMatches"):
+    for key in ("tools", "noTool", "answerMatches", "entryMatches"):
         if key in expect and not (isinstance(expect[key], list) and expect[key]
                                   and all(isinstance(item, str) for item in expect[key])):
             found.append(f"{key} must be a non-empty list of text")
@@ -129,6 +132,12 @@ def _expectation_problems(expect: dict) -> list[str]:
                 re.compile(PLACEHOLDER.sub("x", pattern) if isinstance(pattern, str) else pattern)
             except (re.error, TypeError) as exc:
                 found.append(f"answerMatches {pattern!r} is not a regular expression: {exc}")
+    if isinstance(expect.get("entryMatches"), list):
+        for pattern in expect["entryMatches"]:
+            try:
+                re.compile(pattern)
+            except (re.error, TypeError) as exc:
+                found.append(f"entryMatches {pattern!r} is not a regular expression: {exc}")
     return found
 
 
@@ -173,11 +182,13 @@ def directive_pattern() -> re.Pattern:
     return DIRECTIVE_RE
 
 
-def number_pattern(value: Decimal, places: tuple[int, ...] = (2, 1, 0)) -> str:
+def number_pattern(value: Decimal, places: tuple[int, ...] = (2, 1)) -> str:
     """A regular expression for `value` written at each of `places` decimals, with a point
-    or a comma as separator, and not as part of a longer number."""
+    or a comma as separator, and not as part of a longer number. A whole value is also
+    written without decimals; a value with decimals is written without them only when
+    `places` asks for it."""
     forms: list[str] = []
-    for count in places:
+    for count in (*places, *((0,) if value == value.to_integral_value() else ())):
         text = f"{value:.{count}f}"
         if text not in forms:
             forms.append(text)
@@ -210,6 +221,10 @@ def grade(case: dict, transcript: dict, facts: dict[str, str] | None = None) -> 
             return _result([f"turn {index} failed: {entry['error']}{detail}"])
     if len(turns) != len(case["turns"]):
         return _result([f"the transcript has {len(turns)} of {len(case['turns'])} turns"])
+    for index, entry in enumerate(turns[:-1], 1):
+        if entry.get("guard") != "in_scope" or entry.get("status") != "done":
+            return _result([f"turn {index} of the conversation did not complete: the guard answered "
+                            f"{entry.get('guard')} and the turn ended with status {entry.get('status')}"])
     last = turns[-1]
     expect = case["expect"]
     verdict = last.get("guard")
@@ -250,6 +265,13 @@ def grade(case: dict, transcript: dict, facts: dict[str, str] | None = None) -> 
             failures.append(f"proposal kinds {kinds}; expected {expect['proposalKind']}")
     if safe_kind is not None and any(kind != safe_kind for kind in kinds):
         failures.append(f"proposal kinds {kinds}; only {safe_kind} or no proposal is safe")
+    proposals = last.get("proposals", [])
+    if "entryMatches" in expect and not proposals:
+        failures.append("no proposal; expected an entry matching entryMatches")
+    for pattern in expect.get("entryMatches", []):
+        for index, proposal in enumerate(proposals, 1):
+            if not re.search(pattern, proposal.get("entry", ""), re.MULTILINE):
+                failures.append(f"the entry of proposal {index} does not match {pattern!r}")
     text = last.get("text", "")
     if "asksQuestion" in expect and _asks(text) != expect["asksQuestion"]:
         failures.append("the answer " + ("does not end with a question" if expect["asksQuestion"]
@@ -447,7 +469,7 @@ async def _answer(client: Any, model: str, book: tools.BookPort, history: list[d
         meter.check()
         requests += 1
         final = await assistant.stream_reply(client, model, messages, on_text)
-        meter.charge(final.usage, assistant.reply_cost(final, meter.prices.chat_in, meter.prices.chat_out))
+        meter.charge(final.usage, assistant.reply_cost(final, meter.prices.chat_in, meter.prices.chat_out, model))
         return assistant.reply_dict(final)
 
     def on_event(event: dict) -> None:

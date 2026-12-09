@@ -69,7 +69,7 @@
   },
   {
     "name": "propose_transaction",
-    "description": "Proposes a journal entry. Runs the validation gate on the draft against the current book; when it passes, shows the person a confirm card with the entry and waits for their decision. Nothing is recorded without the person's click. The answer is `recorded` (the person confirmed and the entry is now in the book), `declined` (the person refused; do not propose it again unless they ask), or the gate's errors as readable messages (fix the draft and propose again). A draft may contain transactions plus `open` and `price` directives only. Propose one transaction per call. Never state that something was recorded unless this tool answered `recorded`.",
+    "description": "Proposes a journal entry. Runs the validation gate on the draft against the current book; when it passes, shows the person a confirm card with the entry and waits for their decision. Nothing is recorded without the person's click. The answer is `recorded` (the person confirmed and the entry is now in the book), `declined` (the person refused; do not propose it again unless they ask), `{\"status\": \"conflict\", \"message\"}` (the book changed since the entry was prepared and nothing was recorded; read the book again and propose a fresh draft only if the person still wants it), or the gate's errors as readable messages (fix the draft and propose again). A draft may contain transactions plus `open` and `price` directives only. Propose one transaction per call. Never state that something was recorded unless this tool answered `recorded`.",
     "strict": true,
     "input_schema": {
       "type": "object",

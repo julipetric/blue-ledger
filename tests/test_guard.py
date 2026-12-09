@@ -54,6 +54,15 @@ def refusal_of(coro):
     return caught.value
 
 
+def test_lone_surrogates_and_invisible_format_characters_are_removed():
+    text = "Hold\ud800ings\u200b of\u202e my\u2066 port\ufefffolio\u200d\n\tok"
+    assert guard.clean(text) == "Holdings of my portfolio\n\tok"
+    assert guard.clean("\udc00 value").encode("utf-8") == b"value"
+    with pytest.raises(Refused) as caught:
+        guard.clean("\ud800\u200b!!")
+    assert caught.value.reason == "empty"
+
+
 def test_control_characters_are_removed():
     text = "  Hold\x00ings\x07 of\tmy\nportfolio\x1b[0m\x7f \r\n"
     assert guard.clean(text) == "Holdings of\tmy\nportfolio[0m"
@@ -174,8 +183,9 @@ def test_request_shape():
     assert schema["properties"]["verdict"]["enum"] == ["in_scope", "out_of_scope", "manipulation"]
     assert schema["required"] == ["verdict"]
     assert schema["additionalProperties"] is False
-    assert request["max_tokens"] <= 1024
-    for forbidden in ("thinking", "tool_choice", "tools", "temperature", "top_p", "top_k", "betas", "fallbacks"):
+    assert request["max_tokens"] == guard.MAX_TOKENS == 512
+    assert request["thinking"] == {"type": "disabled"}
+    for forbidden in ("tool_choice", "tools", "temperature", "top_p", "top_k", "betas", "fallbacks"):
         assert forbidden not in request
     assert client.options == [{"max_retries": 0, "timeout": 10.0}]
 
