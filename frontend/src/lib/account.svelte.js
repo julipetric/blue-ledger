@@ -18,7 +18,7 @@
  * - `signInAnonymously()` starts the session of a sandbox.
  */
 
-import { ApiError, messagesOf } from './transport.js';
+import { ACCOUNTS_NOT_CONFIGURED, ACCOUNTS_UNAVAILABLE, ApiError, messagesOf } from './transport.js';
 import { invalidateViews } from './revision.svelte.js';
 
 export { ApiError, messagesOf };
@@ -32,7 +32,7 @@ export const account = $state({
 	book: null,
 	/** `{assistant_enabled, retention, consent_version, consented_at, sandbox, last_used_at}` */
 	preferences: null,
-	/** True once the API answered 503: signed-in routes are off and the app shows the demo. */
+	/** True once the account could not be read (503) or the server said accounts are not configured: signed-in routes are off and the app shows the demo. */
 	unavailable: false
 });
 
@@ -41,6 +41,9 @@ export const BOOK_CHANGED = 'The portfolio changed since this entry was prepared
 
 /** What the confirmation of an account deletion has to say. */
 export const DELETE_CONFIRMATION = 'DELETE';
+
+/** Shown when the server could not finish deleting the account; repeating the request finishes it. */
+export const DELETION_INCOMPLETE = 'The account could not be deleted completely. Try again to finish.';
 
 /** @type {{json: Function, request: Function, signOut: Function, signInAnonymously: Function} | null} */
 let helpers = null;
@@ -53,13 +56,23 @@ export function configureAccount(given) {
 	helpers = given;
 }
 
-/** Forgets what was read: no user, no book. */
+/** @type {Set<() => void>} */
+const clearListeners = new Set();
+
+/** Calls `fn()` whenever the account is forgotten. Returns the unsubscribe function. */
+export function onAccountCleared(fn) {
+	clearListeners.add(fn);
+	return () => clearListeners.delete(fn);
+}
+
+/** Forgets what was read: no user, no book. Whatever was derived from the account is told to go too. */
 export function clearAccount() {
 	account.ready = false;
 	account.user = null;
 	account.book = null;
 	account.preferences = null;
 	account.unavailable = false;
+	for (const fn of clearListeners) fn();
 }
 
 function need() {
@@ -67,15 +80,21 @@ function need() {
 	return helpers;
 }
 
-/** A request to `/api/me/...`; a 503 turns the signed-in routes off for this session. */
+/** Turns the signed-in routes off for this session: the pages show the demo portfolio. */
+function goUnavailable() {
+	account.unavailable = true;
+	invalidateViews({ remount: true });
+}
+
+/**
+ * A request to `/api/me/...`. Only the answer that says accounts are not configured turns the
+ * signed-in routes off; any other failure belongs to the request that met it.
+ */
 async function call(path, options) {
 	try {
 		return await need().json(path, options);
 	} catch (e) {
-		if (e instanceof ApiError && e.status === 503) {
-			account.unavailable = true;
-			invalidateViews({ remount: true });
-		}
+		if (e instanceof ApiError && e.code === ACCOUNTS_NOT_CONFIGURED) goUnavailable();
 		throw e;
 	}
 }
@@ -85,7 +104,17 @@ async function call(path, options) {
  * was when the read fails: a failed read says nothing about whether a book exists.
  */
 export async function refresh() {
-	const me = await call('/api/me');
+	let me;
+	try {
+		me = await call('/api/me');
+	} catch (e) {
+		// The account cannot be read: whatever the reason, the pages show the demo.
+		if (e instanceof ApiError && e.status === 503) {
+			if (!account.unavailable) goUnavailable();
+			throw new ApiError(503, [ACCOUNTS_UNAVAILABLE], e.code);
+		}
+		throw e;
+	}
 	if (!me || typeof me !== 'object' || typeof me.user?.id !== 'string') {
 		throw new ApiError(502, ['Could not reach the server. Try again.']);
 	}
@@ -219,7 +248,12 @@ export async function deleteBook() {
  * The server needs the word `DELETE` as confirmation.
  */
 export async function deleteAccount() {
-	await call('/api/me', { method: 'DELETE', json: { confirm: DELETE_CONFIRMATION } });
+	try {
+		await call('/api/me', { method: 'DELETE', json: { confirm: DELETE_CONFIRMATION } });
+	} catch (e) {
+		if (e instanceof ApiError && e.status === 503) throw new ApiError(503, [DELETION_INCOMPLETE]);
+		throw e;
+	}
 	// The account is gone, so the session is useless whether or not the sign-in service
 	// confirms its end.
 	await need()
@@ -238,8 +272,9 @@ export async function signOutEverywhere() {
 
 /**
  * Starts a sandbox: an anonymous session whose book the server seeds with the demo on the
- * first read (`ensureLoaded`, so the session change the sign-in causes does not read twice). When the sandbox cannot be had, the session is ended again so the visitor is
- * not left signed in to an empty account.
+ * first read (`ensureLoaded`, so the session change the sign-in causes does not read twice).
+ * When the sandbox cannot be had, the session is ended again so the visitor is not left
+ * signed in to an empty account.
  */
 export async function startSandbox() {
 	await need().signInAnonymously();

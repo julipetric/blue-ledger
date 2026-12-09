@@ -23,6 +23,27 @@ export const SERVER_UNREACHABLE = 'Could not reach the server. Try again.';
 /** What the API answers (401) to a token obtained without the second factor of an account that has one. */
 export const SECOND_FACTOR = 'Enter the code from your authenticator app.';
 
+/** What the API answers (503) when it has no database: accounts do not exist on this server. */
+export const NOT_CONFIGURED = 'accounts are not configured on this server';
+
+/** The `code` of the `ApiError` for a 503 that says accounts do not exist on this server. */
+export const ACCOUNTS_NOT_CONFIGURED = 'not-configured';
+
+/** Shown when the account itself cannot be read: the pages fall back to the demo portfolio. */
+export const ACCOUNTS_UNAVAILABLE = 'Accounts are unavailable right now. Showing the demo portfolio.';
+
+/** Shown for a 503 on any other request: that request failed, the rest of the app is unaffected. */
+export const TRY_AGAIN = 'That could not be done right now. Try again in a moment.';
+
+/** Shown for a 429 whose wait is short: the per-minute limit. */
+export const TOO_MANY_REQUESTS = 'Too many requests. Try again in a minute.';
+
+/** Shown for a 429 whose wait is long: a daily limit. */
+export const DAILY_LIMIT = "You've reached today's limit. Try again tomorrow.";
+
+/** The longest `Retry-After`, in seconds, that is read as the per-minute limit. */
+export const PER_MINUTE_RETRY_SECONDS = 120;
+
 const messageOf = (m) => (typeof m === 'string' ? m : (m?.msg ?? 'The request was rejected.'));
 
 /** Messages of a 422 body: `{detail: [...]}` or `{errors: [...]}`. */
@@ -44,7 +65,7 @@ export function messagesOf(e) {
  * Sends a request with a JSON body and parses the answer.
  * @param {(init: RequestInit) => Promise<Response>} send performs the request
  * @param {{method?: string, json?: any}} [options]
- * @param {{onUnavailable?: () => void}} [hooks] called for a 503
+ * @param {{onUnavailable?: () => void}} [hooks] called for the 503 that says accounts are not configured
  * @returns {Promise<any>} the body, or null for 204
  * @throws {ApiError} for a network failure (status 0) and every non-2xx status
  */
@@ -69,10 +90,17 @@ export async function requestJson(send, { method = 'GET', json } = {}, hooks = {
 	}
 	if (res.status === 404) throw new ApiError(404, ['There is no portfolio to read yet.']);
 	if (res.status === 409) throw new ApiError(409, ['The data changed in another session. Reload and try again.']);
-	if (res.status === 429) throw new ApiError(429, ['Too many requests. Try again in a moment.']);
+	if (res.status === 429) {
+		const wait = Number(res.headers.get('Retry-After'));
+		const short = res.headers.get('Retry-After') !== null && Number.isFinite(wait) && wait <= PER_MINUTE_RETRY_SECONDS;
+		throw new ApiError(429, [short ? TOO_MANY_REQUESTS : DAILY_LIMIT]);
+	}
 	if (res.status === 503) {
-		hooks.onUnavailable?.();
-		throw new ApiError(503, ['Accounts are unavailable right now. Showing the demo portfolio.']);
+		if (body?.detail === NOT_CONFIGURED) {
+			hooks.onUnavailable?.();
+			throw new ApiError(503, [ACCOUNTS_UNAVAILABLE], ACCOUNTS_NOT_CONFIGURED);
+		}
+		throw new ApiError(503, [TRY_AGAIN]);
 	}
 	if (res.status === 413) throw new ApiError(413, ['That is larger than the server accepts.']);
 	if (res.status === 422) throw new ApiError(422, rejectionMessages(body));

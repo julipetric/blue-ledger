@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		auth,
+		isSandbox,
 		isSignedIn,
 		initAuth,
 		signIn,
@@ -13,6 +14,7 @@
 		PASSWORD_HINT
 	} from '$lib/auth.svelte.js';
 	import { startSandbox, messagesOf } from '$lib/account.svelte.js';
+	import { leavesLogin } from '$lib/login.js';
 	import Status from '$lib/components/Status.svelte';
 
 	let email = $state('');
@@ -32,11 +34,18 @@
 
 	$effect(() => {
 		// An expired session still counts as signed in until a new one replaces it, so the form
-		// stays reachable from the "Sign in again" link. A failure after the sign-in service accepted the
-		// credentials keeps the form and its message on screen so the person can retry.
-		if (auth.ready && isSignedIn() && !auth.expired && busy === null && !signInError && !signUpError && !sandboxError) {
-			goto('/');
-		}
+		// stays reachable from the "Sign in again" link, and a sandbox stays so its owner can
+		// create an account. A failure after the sign-in service accepted the credentials keeps
+		// the form and its message on screen so the person can retry.
+		const page = {
+			ready: auth.ready,
+			signedIn: isSignedIn(),
+			sandbox: isSandbox(),
+			expired: auth.expired,
+			busy: busy !== null,
+			error: !!(signInError || signUpError || sandboxError)
+		};
+		if (leavesLogin(page)) goto('/');
 	});
 
 	let mismatch = $derived(confirm !== '' && newPassword !== confirm);

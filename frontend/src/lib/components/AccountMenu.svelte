@@ -2,7 +2,9 @@
 	// Header account control. Signed out it links to the sign-in page. Signed in, or in a
 	// sandbox, it opens a panel: who is signed in, and the actions on the portfolio (export,
 	// delete) and the session (sign out). Each destructive action asks for confirmation inside
-	// the panel. Deleting the account itself is on the Privacy & data page.
+	// the panel. A sandbox is deleted by its expiry or by signing out, so only an account is
+	// offered the deletion of its portfolio. Deleting the account itself is on the Privacy & data
+	// page, which the panel links to beside the account's security settings.
 	import { goto } from '$app/navigation';
 	import { auth, isSandbox, isSignedIn, signOut } from '$lib/auth.svelte.js';
 	import { account, deleteBook, exportAll, messagesOf } from '$lib/account.svelte.js';
@@ -123,13 +125,14 @@
 					{/if}
 					<div class="actions">
 						<button class="btn small" type="button" disabled={busy} onclick={download}>Export my data</button>
-						{#if hasBook}
+						{#if hasBook && !sandbox}
 							<button class="btn small" type="button" onclick={() => show('delete-book')}>Delete my portfolio</button>
 						{/if}
 					</div>
 					{#if !sandbox}
-						<a class="small" href="/settings#account-h" onclick={close}>Security and account deletion</a>
+						<a class="small" href="/settings#account-h" onclick={close}>Security</a>
 					{/if}
+					<a class="small" href="/privacy" onclick={close}>Privacy &amp; data</a>
 					<button class="btn small" type="button" disabled={busy} onclick={() => (sandbox ? show('leave-sandbox') : out())}>
 						Sign out
 					</button>

@@ -277,7 +277,7 @@ test('status errors show fixed lines', async () => {
 	assert.equal(LIMIT_REACHED, "You've reached today's limit. Try again tomorrow.");
 	assert.equal((await lines(503, 'the assistant is not available')).last.text, UNAVAILABLE);
 	assert.equal(UNAVAILABLE, 'The assistant is unavailable right now.');
-		assert.equal((await lines(422, 'text must be text')).last.text, 'text must be text');
+	assert.equal((await lines(422, 'text must be text')).last.text, 'text must be text');
 	assert.equal((await lines(422, ['a list'])).last.text, 'That message could not be sent.');
 	assert.equal((await lines(413)).last.text, 'That message is too long.');
 	const { last, state } = await lines(500, 'Traceback (most recent call last)');
@@ -424,6 +424,18 @@ test('a conversation belongs to the account that started it', async () => {
 	assert.deepEqual(state.items, []);
 	assert.equal(state.conversationId, null);
 	assert.equal(calls.length, 1, 'nothing is sent for the previous account');
+});
+
+test('forgetting the account drops the conversation wherever the app is', async () => {
+	globalThis.$state = (value) => value;
+	const { chat, adopt } = await import('../src/lib/assistant.svelte.js');
+	const { clearAccount } = await import('../src/lib/account.svelte.js');
+	adopt('u1');
+	chat.items.push({ id: 1, kind: 'user', text: 'What do I hold?' });
+	chat.conversationId = 'c1';
+	chat.consentNeeded = true;
+	clearAccount();
+	assert.deepEqual({ ...chat }, newState());
 });
 
 test('a fresh state has nothing in it', () => {

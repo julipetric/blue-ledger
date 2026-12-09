@@ -4,7 +4,18 @@ import assert from 'node:assert/strict';
 // `.svelte.js` modules use the `$state` rune, which only the Svelte compiler defines.
 globalThis.$state = (value) => value;
 
-const { ApiError, SECOND_FACTOR, SERVER_UNREACHABLE, createTransport, requestJson } = await import('../src/lib/transport.js');
+const {
+	ACCOUNTS_UNAVAILABLE,
+	ApiError,
+	DAILY_LIMIT,
+	NOT_CONFIGURED,
+	SECOND_FACTOR,
+	SERVER_UNREACHABLE,
+	TOO_MANY_REQUESTS,
+	TRY_AGAIN,
+	createTransport,
+	requestJson
+} = await import('../src/lib/transport.js');
 const accountModule = await import('../src/lib/account.svelte.js');
 const { account, configureAccount, clearAccount, refresh } = accountModule;
 
@@ -115,10 +126,41 @@ test('refresh keeps a missing book as null and rejects an answer of the wrong sh
 	await assert.rejects(refresh(), ApiError);
 });
 
-test('a 503 turns the signed-in routes off', async () => {
-	connect(() => json(503, { detail: 'down' }));
-	await assert.rejects(refresh(), (e) => e.status === 503);
+test('a 503 on the account read turns the signed-in routes off', async () => {
+	connect(() => json(503, { detail: 'the database is unavailable' }));
+	await assert.rejects(refresh(), (e) => e.status === 503 && e.message === ACCOUNTS_UNAVAILABLE);
 	assert.equal(account.unavailable, true);
+});
+
+test('the answer that accounts are not configured turns the signed-in routes off wherever it comes', async () => {
+	connect(() => json(503, { detail: NOT_CONFIGURED }));
+	await assert.rejects(accountModule.views(), (e) => e.status === 503 && e.message === ACCOUNTS_UNAVAILABLE);
+	assert.equal(account.unavailable, true);
+});
+
+test('any other 503 is the error of its own request and leaves the signed-in routes on', async () => {
+	connect((path) => (path === '/api/me' ? json(200, ME) : json(503, { detail: 'the database is unavailable' })));
+	await refresh();
+	for (const attempt of [
+		() => accountModule.views(),
+		() => accountModule.saveSettings({}),
+		() => accountModule.savePreferences({ retention: 'none' }),
+		() => accountModule.exportAll()
+	]) {
+		await assert.rejects(attempt(), (e) => e.status === 503 && e.message === TRY_AGAIN);
+	}
+	assert.equal(account.unavailable, false);
+	assert.equal(account.user.id, 'u1');
+});
+
+test('forgetting the account tells whoever derived state from it', () => {
+	let told = 0;
+	const stop = accountModule.onAccountCleared(() => told++);
+	clearAccount();
+	assert.equal(told, 1);
+	stop();
+	clearAccount();
+	assert.equal(told, 1);
 });
 
 test('transactions put the page, the cursor and the account filter in the query', async () => {
@@ -204,12 +246,20 @@ test('deleteAccount sends the confirmation and clears state', async () => {
 	assert.equal(account.book, null);
 });
 
-test('deleteAccount keeps the session and the state when the server refuses', async () => {
-	const { events } = connect((path, init) => (init.method === 'DELETE' ? json(503, { detail: 'not configured' }) : json(200, ME)));
+test('deleteAccount keeps the session and the state when the server refuses, and may be retried', async () => {
+	let refusing = true;
+	const { events } = connect((path, init) =>
+		init.method === 'DELETE' ? (refusing ? json(503, { detail: 'account deletion is not configured on this server' }) : json(204)) : json(200, ME)
+	);
 	await refresh();
-	await assert.rejects(accountModule.deleteAccount(), (e) => e.status === 503);
+	await assert.rejects(accountModule.deleteAccount(), (e) => e.status === 503 && e.message === accountModule.DELETION_INCOMPLETE);
 	assert.deepEqual(events.signOut, []);
 	assert.equal(account.user.id, 'u1');
+	assert.equal(account.unavailable, false);
+	refusing = false;
+	await accountModule.deleteAccount();
+	assert.deepEqual(events.signOut, ['local']);
+	assert.equal(account.user, null);
 });
 
 test('signOutEverywhere ends every session and clears state', async () => {
@@ -338,9 +388,27 @@ test('a network error throws and may be retried', async () => {
 	);
 });
 
-test('500 and 502 throw with the retry message; 429 asks to wait', async () => {
+test('500 and 502 throw with the retry message', async () => {
 	for (const status of [500, 502]) assert.equal((await rejection(status, { detail: 'x' })).message, SERVER_UNREACHABLE);
-	assert.match((await rejection(429, { detail: 'x' })).message, /Too many requests/);
+});
+
+test('a 429 says how long to wait by its Retry-After', async () => {
+	const limited = async (retryAfter) => {
+		const headers = { 'Content-Type': 'application/json', ...(retryAfter === null ? {} : { 'Retry-After': retryAfter }) };
+		try {
+			await requestJson(async () => new Response('{}', { status: 429, headers }));
+		} catch (e) {
+			return e.message;
+		}
+	};
+	assert.equal(await limited('1'), TOO_MANY_REQUESTS);
+	assert.equal(await limited('60'), TOO_MANY_REQUESTS);
+	assert.equal(await limited('120'), TOO_MANY_REQUESTS);
+	assert.equal(await limited('121'), DAILY_LIMIT);
+	assert.equal(await limited('43200'), DAILY_LIMIT);
+	assert.equal(await limited('soon'), DAILY_LIMIT);
+	assert.equal(await limited(null), DAILY_LIMIT);
+	assert.equal(TOO_MANY_REQUESTS, 'Too many requests. Try again in a minute.');
 });
 
 test('401, 404 and 409 keep their status', async () => {
@@ -352,8 +420,12 @@ test('a 422 carries the server messages and never the raw body', async () => {
 	assert.deepEqual((await rejection(422, null)).messages, ['The request was rejected.']);
 });
 
-test('503 raises the unavailable hook', async () => {
-	let called = false;
-	await assert.rejects(requestJson(async () => json(503, {}), {}, { onUnavailable: () => (called = true) }), ApiError);
-	assert.ok(called);
+test('only the 503 that says accounts are not configured raises the unavailable hook', async () => {
+	let called = 0;
+	const hooks = { onUnavailable: () => called++ };
+	await assert.rejects(requestJson(async () => json(503, { detail: NOT_CONFIGURED }), {}, hooks), ApiError);
+	assert.equal(called, 1);
+	await assert.rejects(requestJson(async () => json(503, { detail: 'the database is unavailable' }), {}, hooks), ApiError);
+	await assert.rejects(requestJson(async () => json(503, {}), {}, hooks), ApiError);
+	assert.equal(called, 1);
 });

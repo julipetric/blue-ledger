@@ -312,8 +312,8 @@
 				Not encrypted this way: your preferences (assistant on or off, chat history setting, which consent text you
 				agreed to and when, when the account was last used), the activity record, which names kinds of data and never
 				values, and the bookkeeping around your data: timestamps, identifiers and status fields such as the book's
-				version and kind, when a conversation expires and whether an entry the assistant proposed is pending, recorded
-				or discarded.
+				version and kind, when a conversation expires and the state of an entry the assistant proposed: pending,
+				recorded, discarded or conflict.
 			</li>
 			<li>
 				Your email address and sign-in credentials are held by the sign-in provider (Supabase).

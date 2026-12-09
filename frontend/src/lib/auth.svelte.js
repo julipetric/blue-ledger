@@ -217,6 +217,8 @@ export async function signIn(email, password) {
 /** @returns {Promise<{needsConfirmation: boolean}>} */
 export async function signUp(email, password) {
 	await initAuth();
+	// A sandbox's session cannot become the new account's: the sandbox is left behind first.
+	if (isSandbox()) await signOut('local');
 	let session = null;
 	await explicitSignIn(async () => {
 		const { data, error } = await client.auth.signUp({ email, password });
