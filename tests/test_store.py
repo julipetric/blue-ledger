@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import os
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -162,6 +163,45 @@ def test_delete_book_removes_what_its_key_protected(booked):
     assert out["settings"] is None and out["conversations"] == []
 
 
+def test_delete_book_waits_for_a_writer_that_holds_the_key_and_leaves_no_ciphertext_behind(booked):
+    """A writer that read the data key before the book was deleted finishes first; the delete
+    then removes what it wrote."""
+    cid = uuid.uuid4()
+    deleted = threading.Event()
+
+    def delete():
+        with db.user_tx(booked) as conn:
+            Store(conn, booked).delete_book()
+        deleted.set()
+
+    with db.user_tx(booked) as conn:
+        writer = Store(conn, booked)
+        writer.book()  # reads the data key
+        thread = threading.Thread(target=delete)
+        thread.start()
+        assert not deleted.wait(1.0), "the delete did not wait for the writer"
+        writer.save_conversation(cid, MESSAGES, "forever")
+        writer.put_settings({"currency": "USD"})
+    thread.join(10)
+    assert deleted.is_set()
+    for table in ("books", "conversations", "settings"):
+        assert raw(f"select count(*) from {table} where user_id = %s", booked) == [(0,)]
+    with db.user_tx(booked) as conn:  # the account keeps working
+        store = Store(conn, booked)
+        store.create_book("empty")
+        store.save_conversation(cid, MESSAGES, "none")
+        assert store.conversation(cid).messages == MESSAGES
+
+
+def test_a_writer_that_starts_after_the_delete_finds_no_book(booked):
+    with db.user_tx(booked) as conn:
+        Store(conn, booked).delete_book()
+    with db.user_tx(booked) as conn:
+        with pytest.raises(Gone):
+            Store(conn, booked).save_conversation(uuid.uuid4(), MESSAGES, "none")
+    assert raw("select count(*) from conversations where user_id = %s", booked) == [(0,)]
+
+
 # --- settings ------------------------------------------------------------------------------
 
 
@@ -270,6 +310,58 @@ def test_retention_sets_expiry(booked, retention, delta):
         assert expires is None
     else:
         assert abs((expires - datetime.now(timezone.utc)) - delta) < timedelta(minutes=1)
+
+
+def expiry_of(user, cid):
+    return raw("select expires_at, updated_at from conversations where id = %s and user_id = %s", cid, user)[0]
+
+
+def test_shortening_retention_caps_the_conversations_that_exist(booked):
+    forever, month, recent = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with db.user_tx(booked) as conn:
+        s = Store(conn, booked)
+        for cid, retention in ((forever, "forever"), (month, "30d"), (recent, "none")):
+            s.save_conversation(cid, MESSAGES, retention)
+        conn.execute("update conversations set updated_at = now() - interval '2 hours' where id = %s", (forever,))
+        conn.execute("update conversations set updated_at = now() - interval '5 days' where id = %s", (month,))
+        s.put_preferences(retention="none")
+    day = timedelta(hours=24)
+    expires, updated = expiry_of(booked, forever)
+    assert expires == updated + day
+    expires, updated = expiry_of(booked, month)
+    assert expires == updated + day  # 5 days idle is already past the 24 h rule
+    expires, updated = expiry_of(booked, recent)
+    assert abs((expires - updated) - day) < timedelta(seconds=5)
+
+
+def test_shortening_retention_to_thirty_days_never_extends_and_caps_forever(booked):
+    forever, soon = uuid.uuid4(), uuid.uuid4()
+    with db.user_tx(booked) as conn:
+        s = Store(conn, booked)
+        s.save_conversation(forever, MESSAGES, "forever")
+        s.save_conversation(soon, MESSAGES, "none")
+        conn.execute("update conversations set updated_at = now() - interval '10 days' where id = %s", (forever,))
+    soon_before = expiry_of(booked, soon)[0]
+    with db.user_tx(booked) as conn:
+        Store(conn, booked).put_preferences(retention="30d")
+    expires, updated = expiry_of(booked, forever)
+    assert expires == updated + timedelta(days=30)
+    assert expiry_of(booked, soon)[0] == soon_before  # 24 h stays 24 h
+
+
+def test_lengthening_retention_leaves_the_conversations_as_they_are(booked):
+    month, short = uuid.uuid4(), uuid.uuid4()
+    with db.user_tx(booked) as conn:
+        s = Store(conn, booked)
+        s.save_conversation(month, MESSAGES, "30d")
+        s.save_conversation(short, MESSAGES, "none")
+    before = (expiry_of(booked, month), expiry_of(booked, short))
+    with db.user_tx(booked) as conn:
+        Store(conn, booked).put_preferences(retention="forever")
+    assert (expiry_of(booked, month), expiry_of(booked, short)) == before
+    with db.user_tx(booked) as conn:
+        Store(conn, booked).put_preferences(assistant_enabled=True)  # other preferences touch nothing
+    assert (expiry_of(booked, month), expiry_of(booked, short)) == before
 
 
 def test_save_conversation_rejects_unknown_retention(booked):

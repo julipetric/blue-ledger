@@ -296,7 +296,10 @@ def test_config_reports_auth_with_url_key_and_database(client, clean_env):
     clean_env.setenv("NEXT_PUBLIC_SUPABASE_URL", "https://x.example")
     clean_env.setenv("SUPABASE_PUBLISHABLE_KEY", "anon")
     assert client.get("/api/config").json()["auth"] is False
+    # The owner's connection is not the API's database: sign-in needs the restricted role's URL.
     clean_env.setenv("POSTGRES_URL", "postgres://u@h/db")
+    assert client.get("/api/config").json()["auth"] is False
+    clean_env.setenv("DATABASE_URL", "postgres://bl_api@h/db")
     body = client.get("/api/config").json()
     assert (body["supabase_url"], body["supabase_anon_key"], body["auth"], body["assistant"]) == (
         "https://x.example", "anon", True, False)

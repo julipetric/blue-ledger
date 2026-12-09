@@ -15,7 +15,8 @@ Rules this module keeps:
   user without a book row has nothing to protect and no key, so writing any of them raises
   `Gone`: the account flow creates the book first, and a deleted account is never
   recreated by a late write. Deleting the book destroys the key, so it deletes the settings,
-  conversations and proposals encrypted under it in the same transaction.
+  conversations and proposals encrypted under it in the same transaction, after waiting for
+  every transaction that holds the key to finish.
 * The journal changes only by compare-and-set on `books.version`: `save_journal` names the
   version it was based on and a single `UPDATE ... WHERE version = base` moves it, so two
   writers with the same base cannot both win. A new book starts at the current time in
@@ -24,7 +25,8 @@ Rules this module keeps:
   (`scripts.vault.check_draft`).
 * A proposal leaves `pending` once: `settle_proposal` is a compare-and-set on its status.
 * Conversation expiry follows the retention setting: `none` keeps a conversation 24 hours
-  after its last save, `30d` keeps it 30 days, `forever` never expires it.
+  after its last save, `30d` keeps it 30 days, `forever` never expires it. Choosing a shorter
+  retention caps the conversations that exist in the same transaction (never extends one).
 * `export` returns plain JSON types only: decrypted documents, ISO-8601 timestamps and
   string ids.
 """
@@ -119,9 +121,16 @@ class Store:
     # --- encryption --------------------------------------------------------------------
 
     def _data_key(self) -> bytes:
-        """The user's data key, unwrapped on first use; `Gone` when there is no book row."""
+        """The user's data key, unwrapped on first use; `Gone` when there is no book row.
+
+        The key row is locked `for key share` until the transaction ends: `delete_book` needs
+        the stronger lock on that row, so it waits for every transaction that holds the key,
+        and none of them can write ciphertext under a key that is destroyed beneath it. The
+        lock does not block other writers of the book."""
         if self._key is None:
-            row = self._conn.execute("select data_key from books where user_id = %s", (self.user_id,)).fetchone()
+            row = self._conn.execute(
+                "select data_key from books where user_id = %s for key share", (self.user_id,)
+            ).fetchone()
             if row is None or row[0] is None:
                 raise Gone("the account has no book")
             self._key = crypt.unwrap(row[0])
@@ -176,8 +185,11 @@ class Store:
         raise VersionConflict("the book changed since this version")
 
     def delete_book(self) -> None:
-        """Delete the book and everything encrypted under its data key."""
-        for table in ("proposals", "conversations", "settings", "books"):
+        """Delete the book and everything encrypted under its data key.
+
+        The book row goes first: the delete waits there for the transactions that read the key
+        (see `_data_key`) and then removes what they wrote."""
+        for table in ("books", "proposals", "conversations", "settings"):
             self._conn.execute(f"delete from {table} where user_id = %s", (self.user_id,))
         self._key = None
 
@@ -219,6 +231,12 @@ class Store:
                 f" values (%s, {', '.join(['%s'] * len(names))})"
                 f" on conflict (user_id) do update set {', '.join(f'{n} = excluded.{n}' for n in names)}",
                 (self.user_id, *fields.values()),
+            )
+        if "retention" in fields and _RETENTION_TTL[fields["retention"]] is not None:
+            self._conn.execute(
+                "update conversations set expires_at = least(coalesce(expires_at, 'infinity'::timestamptz),"
+                " updated_at + %s) where user_id = %s",
+                (_RETENTION_TTL[fields["retention"]], self.user_id),
             )
         return self.preferences()
 

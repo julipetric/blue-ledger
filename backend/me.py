@@ -35,7 +35,7 @@ account was used just now.
 |                                    | retention, consent_version}`                             |
 | `GET /api/me/activity`             | 200 `{items, next}`, newest first, 50 per page; query    |
 |                                    | `before`                                                 |
-| `GET /api/me/export`               | 200 JSON attachment with everything stored for the user  |
+| `GET /api/me/export`               | 200 JSON attachment with the book, settings, preferences, conversations and activity |
 | `DELETE /api/me`                   | 204, body `{confirm: "DELETE"}`                          |
 
 Routes that need a book answer 404 for an account without one: a signed-in account is given
@@ -125,8 +125,9 @@ DESCRIPTIONS = {
     "settings_changed": "Changed settings",
     "assistant_on": "Turned the assistant on",
     "assistant_off": "Turned the assistant off",
+    "assistant_consent": "Accepted the updated assistant terms",
     "retention_changed": "Changed chat retention",
-    "export": "Exported all data",
+    "export": "Exported data",
 }
 
 # Every table that holds rows of a user, children before parents.
@@ -293,12 +294,15 @@ def reserve_sandbox(request: Request) -> None:
             detail=f"too many sandboxes from this address: limit is {SANDBOXES_PER_DAY} per day")
 
 
-def computed(call, *args):
-    """`call(*args)` with the engine's failures on a stored book reported as one fixed 500."""
+def computed(user_id, call, *args):
+    """`call(*args)` with the engine's failures on a stored book reported as one fixed 500.
+
+    The log line names the exception type and the user, never the exception text: engine
+    messages can quote the book's narrations."""
     try:
         return call(*args)
     except (RuntimeError, ValueError) as exc:
-        log.error("a stored book could not be computed: %s", exc)
+        log.error("a stored book could not be computed (%s) for user %s", type(exc).__name__, user_id)
         raise HTTPException(status_code=500, detail=BOOK_UNREADABLE) from exc
 
 
@@ -364,7 +368,7 @@ def get_views(request: Request, user: auth.User = Depends(guard)):
     reject_unknown_query(request)
     with account(user) as store:
         book = require_book(store)
-        return computed(vault.views, book.journal, store.settings())
+        return computed(user.id, vault.views, book.journal, store.settings())
 
 
 @router.get("/transactions")
@@ -377,7 +381,7 @@ def get_transactions(request: Request, user: auth.User = Depends(guard)):
         raise HTTPException(status_code=422, detail=f"account must be at most {MAX_ACCOUNT_FILTER} characters")
     with account(user) as store:
         book = require_book(store)
-        return computed(lambda: vault.transactions(book.journal, limit, before, filter_account or None))
+        return computed(user.id, lambda: vault.transactions(book.journal, limit, before, filter_account or None))
 
 
 # --- drafts --------------------------------------------------------------------------------
@@ -399,7 +403,7 @@ async def check_draft(request: Request, user: auth.User = Depends(guard)):
     def work():
         with account(user) as store:
             book = require_book(store)
-            checked = computed(vault.preview, book.journal, draft)
+            checked = computed(user.id, vault.preview, book.journal, draft)
         if checked["errors"]:
             return {"errors": checked["errors"], "entry": "", "summary": None}
         try:
@@ -428,7 +432,7 @@ async def post_draft(request: Request, user: auth.User = Depends(guard)):
             except vault.DraftRejected as rejected:
                 raise HTTPException(status_code=422, detail=rejected.errors) from rejected
             except vault.BookError as exc:
-                log.error("a stored book could not be loaded: %s", exc)
+                log.error("a stored book could not be loaded (%s) for user %s", type(exc).__name__, user.id)
                 raise HTTPException(status_code=500, detail=BOOK_UNREADABLE) from exc
             try:
                 version = store.save_journal(journal, base_version)
@@ -448,7 +452,7 @@ def get_settings(request: Request, user: auth.User = Depends(guard)):
     reject_unknown_query(request)
     with account(user) as store:
         book = require_book(store)
-        return computed(vault.settings, book.journal, store.settings())
+        return computed(user.id, vault.settings, book.journal, store.settings())
 
 
 @router.put("/settings")
@@ -464,7 +468,7 @@ async def put_settings(request: Request, user: auth.User = Depends(guard)):
                 raise HTTPException(status_code=422, detail=rejected.errors) from rejected
             store.put_settings(normalized)
             store.log("settings_changed", DESCRIPTIONS["settings_changed"])
-            return computed(vault.settings, book.journal, normalized)
+            return computed(user.id, vault.settings, book.journal, normalized)
 
     return await run_in_threadpool(work)
 
@@ -503,6 +507,8 @@ async def put_preferences(request: Request, user: auth.User = Depends(guard)):
             if after.assistant_enabled != before.assistant_enabled:
                 kind = "assistant_on" if after.assistant_enabled else "assistant_off"
                 store.log(kind, DESCRIPTIONS[kind])
+            elif enabled is True and after.consent_version != before.consent_version:
+                store.log("assistant_consent", DESCRIPTIONS["assistant_consent"])
             if after.retention != before.retention:
                 store.log("retention_changed", DESCRIPTIONS["retention_changed"])
         return preferences_body(after)

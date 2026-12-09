@@ -14,6 +14,10 @@ and returns how many conversations and sandboxes it removed.
   converted or was used after the selection is skipped and not counted. At most
   MAX_SANDBOXES_PER_RUN sandboxes are selected per run, longest idle first; the rest wait
   for the next run.
+* An anonymous Auth user older than SANDBOX_IDLE that has no `preferences` row is an
+  abandoned sign-in: no account or sandbox ever came of it, and nothing else would remove it.
+  It is erased the same way, counted with the sandboxes and taken from the same per-run cap,
+  after the idle sandboxes; its conditions are read again just before the erasure.
 * Each sandbox is erased on its own: one that fails is logged and left for the next run
   while the others proceed, and only completed erasures are counted. The `preferences` row
   of a sandbox stays until its Auth user is deleted, so an interrupted erasure is selected
@@ -80,6 +84,29 @@ def _still_idle_sandbox(user_id: uuid.UUID, now: datetime) -> bool:
         return row is not None
 
 
+def _abandoned_sign_ins(conn: psycopg.Connection, now: datetime, limit: int) -> list[uuid.UUID]:
+    """Up to `limit` anonymous Auth users created before `now - SANDBOX_IDLE` with no preferences row, oldest first."""
+    if limit <= 0:
+        return []
+    rows = conn.execute(
+        "select u.id from auth.users u where u.is_anonymous and u.created_at < %s"
+        " and not exists (select 1 from preferences p where p.user_id = u.id)"
+        " order by u.created_at limit %s",
+        (now - SANDBOX_IDLE, limit),
+    ).fetchall()
+    return [row[0] for row in rows]
+
+
+def _still_abandoned(user_id: uuid.UUID, now: datetime) -> bool:
+    """Whether `user_id` is still an anonymous Auth user older than SANDBOX_IDLE without preferences."""
+    with db.admin_tx() as conn:
+        return conn.execute(
+            "select 1 from auth.users u where u.id = %s and u.is_anonymous and u.created_at < %s"
+            " and not exists (select 1 from preferences p where p.user_id = u.id)",
+            (user_id, now - SANDBOX_IDLE),
+        ).fetchone() is not None
+
+
 def expire(now: datetime) -> dict[str, int]:
     """Remove the conversations and idle sandboxes that expired before `now`."""
     with db.admin_tx() as conn:
@@ -88,13 +115,19 @@ def expire(now: datetime) -> dict[str, int]:
         ).rowcount
         _clear_converted_flags(conn)
         sandboxes = _idle_sandboxes(conn, now)
+        abandoned = _abandoned_sign_ins(conn, now, MAX_SANDBOXES_PER_RUN - len(sandboxes))
 
     erased = 0
-    for user_id in sandboxes:
+    for user_id in sandboxes + abandoned:
         try:
-            if not _still_idle_sandbox(user_id, now):
-                continue
-            me.erase_account(user_id, keep_preferences=True)
+            if user_id in abandoned:
+                if not _still_abandoned(user_id, now):
+                    continue
+                me.erase_account(user_id)
+            else:
+                if not _still_idle_sandbox(user_id, now):
+                    continue
+                me.erase_account(user_id, keep_preferences=True)
         except Exception:
             log.error("the sandbox %s could not be erased", user_id, exc_info=True)
         else:

@@ -17,7 +17,15 @@ site_url = "http://localhost:5173"
 # The password-recovery link opens /login/reset.
 additional_redirect_urls = ["http://localhost:5173", "http://localhost:5173/login/reset"]
 enable_signup = true
-enable_anonymous_sign_ins = false
+# Sandboxes are anonymous Auth users.
+enable_anonymous_sign_ins = true
+# Matches the length the sign-up form enforces.
+minimum_password_length = 12
+
+# Turning the assistant on requires a verified TOTP factor.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
 
 [auth.email]
 enabled = true

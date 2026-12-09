@@ -37,7 +37,7 @@ def add_user(url, *, anonymous=False, sandbox=False, last_used=None):
     raw(url, "insert into auth.users (id, email, is_anonymous) values (%s, %s, %s) returning id",
         user_id, None if anonymous else f"{user_id}@example.test", anonymous)
     raw(url, "insert into books (user_id, version) values (%s, 1) returning user_id", user_id)
-    raw(url, "insert into activity (user_id, kind, description) values (%s, 'export', 'Exported all data')"
+    raw(url, "insert into activity (user_id, kind, description) values (%s, 'export', 'Exported data')"
         " returning id", user_id)
     raw(url, "insert into preferences (user_id, sandbox, last_used_at) values (%s, %s, %s) returning user_id",
         user_id, sandbox, last_used)
@@ -234,6 +234,58 @@ def test_a_run_erases_at_most_the_cap_and_the_next_run_takes_the_rest(vault_db_u
 
     assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 1}
     assert not any(has_auth_user(vault_db_url, user) for user in users)
+
+
+def add_sign_in(url, *, anonymous=True, age):
+    """An Auth user created `age` ago, with no preferences row."""
+    user_id = uuid.uuid4()
+    raw(url, "insert into auth.users (id, email, is_anonymous, created_at) values (%s, %s, %s, %s) returning id",
+        user_id, None if anonymous else f"{user_id}@example.test", anonymous, NOW - age)
+    return user_id
+
+
+def test_abandoned_anonymous_sign_ins_go_and_everything_else_stays(vault_db_url, server, auth_admin):
+    abandoned = add_sign_in(vault_db_url, age=timedelta(days=7, seconds=1))
+    fresh = add_sign_in(vault_db_url, age=timedelta(days=6))
+    account = add_sign_in(vault_db_url, anonymous=False, age=timedelta(days=60))
+    with_preferences = add_user(vault_db_url, anonymous=True, sandbox=True, last_used=NOW - timedelta(days=1))
+    raw(vault_db_url, "update auth.users set created_at = %s where id = %s returning id",
+        NOW - timedelta(days=60), with_preferences)
+    server.set(f"bl:views:{abandoned}:1", "x")
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 1}
+
+    assert auth_admin == [abandoned] and server.keys(f"bl:*{abandoned}*") == []
+    for kept in (fresh, account, with_preferences):
+        assert has_auth_user(vault_db_url, kept)
+
+
+def test_abandoned_sign_ins_share_the_cap_with_idle_sandboxes(vault_db_url, server, auth_admin, monkeypatch):
+    monkeypatch.setattr(jobs, "MAX_SANDBOXES_PER_RUN", 2)
+    sandbox = add_user(vault_db_url, anonymous=True, sandbox=True, last_used=NOW - timedelta(days=8))
+    first = add_sign_in(vault_db_url, age=timedelta(days=20))
+    second = add_sign_in(vault_db_url, age=timedelta(days=10))
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 2}
+    assert set(auth_admin) == {sandbox, first} and has_auth_user(vault_db_url, second)
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 1}
+    assert not has_auth_user(vault_db_url, second)
+
+
+def test_a_sign_in_that_gains_preferences_after_selection_is_kept(vault_db_url, server, auth_admin, monkeypatch):
+    waking = add_sign_in(vault_db_url, age=timedelta(days=9))
+    select = jobs._abandoned_sign_ins
+
+    def selecting(conn, now, limit):
+        selected = select(conn, now, limit)
+        raw(vault_db_url, "insert into preferences (user_id, sandbox, last_used_at) values (%s, true, %s)"
+            " returning user_id", waking, NOW)
+        return selected
+
+    monkeypatch.setattr(jobs, "_abandoned_sign_ins", selecting)
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 0}
+    assert auth_admin == [] and has_auth_user(vault_db_url, waking)
 
 
 def test_route_requires_the_secret(vault_db_url, server, auth_admin, monkeypatch):

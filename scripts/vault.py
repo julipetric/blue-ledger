@@ -1,10 +1,10 @@
-"""The engine of a zero-knowledge book: pure functions over one beancount text.
+"""The engine of a stored book: pure functions over one beancount text.
 
 A book is a single beancount text (options, commodities, opens, booked transactions, prices;
 no `include`, no `plugin`). Nothing here reads a database, the network or a ledger file: the
-browser runs these functions in Pyodide on the text it decrypted, and the server tests run
-them natively. Only the bundled demo (`demo/`, found relative to the package) is read, for
-the demo seed and for the lenses, plan and buckets every book is measured against.
+API decrypts a user's book and hands its text to these functions, which return plain values.
+Only the bundled demo (`demo/`, found relative to the package) is read, for the demo seed and
+for the lenses, plan and buckets every book is measured against.
 
 Rules this module keeps:
 
@@ -26,8 +26,7 @@ Rules this module keeps:
   The valuation date is passed to the engine through `config.valuation_as_of`, never through
   the environment.
 
-`call` is the single entry point the browser uses: it names one of the functions below and
-passes its arguments as a JSON object. Results are encoded as the API encodes bodies
+`call` runs one of the functions named in `PUBLIC` from a JSON object of arguments. Results are encoded as the API encodes bodies
 (`dumps`): a `Decimal` without a fractional part is an integer, any other a float, and dates
 are ISO strings.
 """
@@ -900,7 +899,7 @@ def context(journal: str) -> dict:
     }
 
 
-# --- the browser entry point ---------------------------------------------------------------
+# --- the JSON entry point ------------------------------------------------------------------
 
 PUBLIC = ("seed", "check_draft", "append", "settings", "validate_settings", "views", "transactions",
           "preview", "describe", "query", "context")

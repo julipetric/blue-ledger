@@ -95,6 +95,22 @@ def new_data_key() -> tuple[str, bytes]:
     return f"{kid}:{_seal(master, key, _DATAKEY_AAD)}", key
 
 
+def wrap(key: bytes) -> str:
+    """`key` sealed under the first master key, in the form `new_data_key` returns."""
+    kid, master = _master_keys()[0]
+    return f"{kid}:{_seal(master, key, _DATAKEY_AAD)}"
+
+
+def current_kid(wrapped: str) -> str:
+    """The id of the master key `wrapped` names (empty for text with no id)."""
+    return wrapped.partition(":")[0]
+
+
+def first_kid() -> str:
+    """The id of the master key that wraps new data keys."""
+    return _master_keys()[0][0]
+
+
 def unwrap(wrapped: str) -> bytes:
     """The data key inside `wrapped`, opened with the master key it names."""
     keys = _master_keys()

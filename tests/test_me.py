@@ -846,6 +846,22 @@ def test_assistant_requires_the_current_consent_to_turn_on(api, user):
     assert activity_kinds(api, headers)[0] == "assistant_on"
 
 
+def test_accepting_new_terms_while_the_assistant_is_on_is_logged(api, user, monkeypatch, vault_db_url):
+    headers = user[1]
+    turn_on = {"assistant_enabled": True, "consent_version": CONSENT_VERSION}
+    assert api.put("/api/me/preferences", json=turn_on, headers=headers).status_code == 200
+    # The same text again is not a change.
+    assert api.put("/api/me/preferences", json=turn_on, headers=headers).status_code == 200
+    assert activity_kinds(api, headers).count("assistant_consent") == 0
+    raw(vault_db_url, "update preferences set consent_version = %s where user_id = %s returning 1",
+        CONSENT_VERSION - 1, user[0])
+    assert api.put("/api/me/preferences", json=turn_on, headers=headers).status_code == 200
+    items = api.get("/api/me/activity", headers=headers).json()["items"]
+    consent = [i for i in items if i["kind"] == "assistant_consent"]
+    assert [i["description"] for i in consent] == ["Accepted the updated assistant terms"]
+    assert [i["kind"] for i in items].count("assistant_on") == 1
+
+
 def test_assistant_cannot_be_enabled_with_an_old_consent_version(api, user, monkeypatch):
     headers = user[1]
     monkeypatch.setattr(me, "CONSENT_VERSION", CONSENT_VERSION + 1)
@@ -923,7 +939,7 @@ def test_activity_descriptions_name_categories_not_values(api, booked):
     api.put("/api/me/settings", json=own_settings(api, headers), headers=headers)
     api.get("/api/me/export", headers=headers)
     descriptions = [i["description"] for i in api.get("/api/me/activity", headers=headers).json()["items"]]
-    assert descriptions == ["Exported all data", "Changed settings", "Recorded an entry", "Created a book"]
+    assert descriptions == ["Exported data", "Changed settings", "Recorded an entry", "Created a book"]
 
 
 def test_export_is_a_json_attachment_of_everything_stored(api, booked):
@@ -1123,6 +1139,29 @@ def test_a_book_that_cannot_be_computed_is_a_fixed_500(api, booked, monkeypatch)
     response = api.get("/api/me/views", headers=booked[1])
     assert response.status_code == 500
     assert response.json() == {"detail": "the book could not be computed"}
+
+
+def test_an_engine_failure_is_logged_by_type_and_user_never_by_message(api, booked, monkeypatch, caplog):
+    narration = 'Buy "NARRATION-SECRET-4711" on Alpha'
+
+    def boom(*args, **kwargs):
+        raise RuntimeError(narration)
+
+    def unloadable(*args, **kwargs):
+        raise vault.BookError(narration)
+
+    monkeypatch.setattr(vault, "views", boom)
+    monkeypatch.setattr(vault, "append", unloadable)
+    with caplog.at_level("ERROR", logger="backend.me"):
+        assert api.get("/api/me/views", headers=booked[1]).status_code == 500
+        version = book_version(api, booked[1])
+        assert api.post("/api/me/drafts", json={"draft": BUY, "base_version": version},
+                        headers=booked[1]).status_code == 500
+    assert "NARRATION-SECRET-4711" not in caplog.text
+    lines = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert len(lines) == 2
+    assert all(str(booked[0]) in line for line in lines)
+    assert "RuntimeError" in lines[0] and "BookError" in lines[1]
 
 
 def test_validation_errors_do_not_echo_the_submitted_value(api, booked):

@@ -4,7 +4,8 @@ create schema if not exists auth;
 create table if not exists auth.users (
   id uuid primary key,
   email text,
-  is_anonymous boolean not null default false
+  is_anonymous boolean not null default false,
+  created_at timestamptz not null default now()
 );
 
 -- Enrolled second factors; `status` is `unverified` until the user proves the code once.

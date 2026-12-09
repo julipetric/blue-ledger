@@ -150,7 +150,7 @@ def public_config():
     return {
         "supabase_url": url,
         "supabase_anon_key": key,
-        "auth": bool(url and key and config.database_url()),
+        "auth": bool(url and key and config.api_database_url()),
         "assistant": bool(chat_limits.enabled() and config.api_database_url()),
         "assistant_categories": categories.consent_labels(),
         "consent_version": categories.CONSENT_VERSION,

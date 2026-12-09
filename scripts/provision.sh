@@ -16,7 +16,7 @@
 #      before it changes a hosted database, so the push passes --yes.
 #   3. A login password for the `bl_api` role, the restricted role the API connects as (it has
 #      no BYPASSRLS and only data privileges on the service's tables). The password comes from
-#      BL_API_DB_PASSWORD, limited to letters, digits and `_.~-` so it can sit in a URL; the
+#      BL_API_DB_PASSWORD, at least 24 characters from letters, digits and `_.~-` so it can sit in a URL; the
 #      script prints the DATABASE_URL to set on the project. DATABASE_ADMIN_URL, the owner
 #      role's connection string (used only by account deletion and the expiry job), is the
 #      project's POSTGRES_URL_NON_POOLING.
@@ -30,10 +30,14 @@ cd "$(dirname "$0")/.."
 
 case "${BL_API_DB_PASSWORD:-}" in
     "" | *[!A-Za-z0-9_.~-]*)
-        echo "[STOP] set BL_API_DB_PASSWORD to the bl_api login password (letters, digits and _.~- only)" >&2
+        echo "[STOP] set BL_API_DB_PASSWORD to the bl_api login password (at least 24 characters; letters, digits and _.~- only)" >&2
         exit 1
         ;;
 esac
+if [ "${#BL_API_DB_PASSWORD}" -lt 24 ]; then
+    echo "[STOP] BL_API_DB_PASSWORD must be at least 24 characters" >&2
+    exit 1
+fi
 
 # The Vercel CLI prints its tables on stderr.
 has_resource() {

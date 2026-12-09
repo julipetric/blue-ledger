@@ -8,6 +8,8 @@ request that set it, and a connection is never shared between users.
 `admin_tx` connects as the owner role (DATABASE_ADMIN_URL), which bypasses row-level
 security. Account deletion and the expiry job are its only callers.
 
+Every connection attempt gives up after `CONNECT_TIMEOUT_SECONDS`.
+
 Statements are never prepared: Supabase's pooler runs in transaction mode, where a prepared
 statement may be missing on the server connection a later statement is routed to.
 """
@@ -22,6 +24,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import psycopg
 
 from scripts import config
+
+# A connection attempt that has not completed by then fails instead of holding the request.
+CONNECT_TIMEOUT_SECONDS = 10
 
 
 class Unavailable(RuntimeError):
@@ -43,7 +48,7 @@ def libpq_url(url: str) -> str:
 def _connect(url: str | None, variable: str) -> psycopg.Connection:
     if not url:
         raise Unavailable(f"no database configured: set {variable}")
-    return psycopg.connect(libpq_url(url), prepare_threshold=None)
+    return psycopg.connect(libpq_url(url), prepare_threshold=None, connect_timeout=CONNECT_TIMEOUT_SECONDS)
 
 
 @contextmanager
