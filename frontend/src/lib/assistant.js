@@ -15,6 +15,9 @@
  *   (Record or Discard was pressed and the answer is under way) and `outcome` (null while the
  *   card waits for an answer, otherwise a key of `OUTCOMES`).
  *
+ * `returned` holds the text of a message the server refused because consent is needed: the
+ * composer takes it back, so the person does not retype it after agreeing.
+ *
  * Only one card can wait at a time, and nothing can be asked while it does: the server takes no
  * new message while a proposal of the conversation awaits its answer.
  *
@@ -26,6 +29,7 @@ import { SERVER_UNREACHABLE } from './transport.js';
 
 const ROOT = '/api/me/assistant';
 
+/** The composer's placeholder while a card waits for its answer. */
 export const ANSWER_FIRST = 'Answer the card above first.';
 export const UNSEEN_PROPOSAL = 'An entry in this conversation is waiting for an answer. Start a new conversation.';
 export const CONVERSATION_FULL = 'This conversation is full. Start a new one.';
@@ -51,9 +55,9 @@ export const OUTCOMES = {
 /** Outcomes after which the entry may be in the book. */
 const MAY_HAVE_CHANGED_BOOK = new Set(['recorded', 'unknown']);
 
-/** @returns {{items: any[], busy: boolean, conversationId: string | null, consentNeeded: boolean, owner: string | null}} */
+/** @returns {{items: any[], busy: boolean, conversationId: string | null, consentNeeded: boolean, returned: string | null, owner: string | null}} */
 export function newState() {
-	return { items: [], busy: false, conversationId: null, consentNeeded: false, owner: null };
+	return { items: [], busy: false, conversationId: null, consentNeeded: false, returned: null, owner: null };
 }
 
 /**
@@ -192,24 +196,36 @@ export function createAssistant({ request, state = newState(), onBookChanged = (
 		}
 	}
 
+	/** Takes the message just added back out of the transcript, for the composer to offer again. */
+	function giveBack() {
+		const last = state.items.at(-1);
+		if (last?.kind !== 'user') return;
+		state.returned = last.text;
+		state.items.pop();
+	}
+
 	/** Shows why a request was refused before its stream started. */
 	function refuse(status, detail, deciding) {
 		const card = deciding ? sendingCard() : null;
 		if (status === 403) {
 			state.consentNeeded = true;
 			if (card) card.sending = false;
+			else giveBack();
 			onForbidden();
 			return;
 		}
 		if (deciding && status === 409) return settle(card, 'answered');
-		if (deciding && status === 404) return settle(card, 'gone');
+		if (deciding && status === 404) {
+			state.conversationId = null;
+			return settle(card, 'gone');
+		}
 		if (card) card.sending = false;
 		if (status === 404) {
 			state.conversationId = null;
 			add({ kind: 'error', text: CONVERSATION_GONE });
 		} else if (status === 409) {
 			const full = typeof detail === 'string' && detail.includes('conversation is full');
-			add({ kind: 'error', text: full ? CONVERSATION_FULL : openCard() ? ANSWER_FIRST : UNSEEN_PROPOSAL });
+			add({ kind: 'error', text: full ? CONVERSATION_FULL : UNSEEN_PROPOSAL });
 		} else {
 			add({ kind: 'error', text: refusal(status, detail) });
 		}
@@ -350,6 +366,7 @@ export function createAssistant({ request, state = newState(), onBookChanged = (
 			state.busy = false;
 			state.conversationId = null;
 			state.consentNeeded = false;
+			state.returned = null;
 			state.owner = owner;
 		}
 	};

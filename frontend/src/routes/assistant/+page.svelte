@@ -8,7 +8,7 @@
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account, savePreferences, messagesOf } from '$lib/account.svelte.js';
 	import { chat, canAsk, ask, decide, stop, reset, consentGiven, adopt } from '$lib/assistant.svelte.js';
-	import { OUTCOMES } from '$lib/assistant.js';
+	import { ANSWER_FIRST, OUTCOMES } from '$lib/assistant.js';
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import Status from '$lib/components/Status.svelte';
 
@@ -49,6 +49,14 @@
 			!chat.consentNeeded
 	);
 	let waiting = $derived(chat.items.some((i) => i.kind === 'card' && i.outcome === null));
+
+	// A message the server refused for want of consent goes back into the composer.
+	$effect(() => {
+		const text = chat.returned;
+		if (text === null) return;
+		draft = text;
+		chat.returned = null;
+	});
 
 	// Keep the newest line in view while a reply streams in.
 	$effect(() => {
@@ -101,6 +109,10 @@
 	<p>Ask about the portfolio in plain language, or describe an operation and review the entry before it is recorded.</p>
 </div>
 
+{#if sandbox}
+	<p class="notice banner" role="note">Sample portfolio. It is deleted 7 days after your last visit.</p>
+{/if}
+
 {#if !ready || (isSignedIn() && !account.ready && !auth.loadError)}
 	<div class="section"><Status state="loading" lines={4} /></div>
 {:else if !auth.assistant}
@@ -115,10 +127,6 @@
 {:else if !hasBook}
 	<p class="notice section" role="status">Set up your portfolio first, then ask the assistant about it.</p>
 {:else}
-	{#if sandbox}
-		<p class="notice banner" role="note">Sample portfolio. It is deleted 7 days after your last visit.</p>
-	{/if}
-
 	{#if !consented}
 		<section class="consent card" aria-labelledby="consent-h">
 			<h2 id="consent-h">Turn on the assistant</h2>
@@ -191,7 +199,7 @@
 					bind:value={draft}
 					onkeydown={onKeydown}
 					disabled={waiting}
-					placeholder={waiting ? 'Answer the card above first.' : 'Ask a question or describe an operation'}
+					placeholder={waiting ? ANSWER_FIRST : 'Ask a question or describe an operation'}
 					spellcheck="true"
 				></textarea>
 			</div>

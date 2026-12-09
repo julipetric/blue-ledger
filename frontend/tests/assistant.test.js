@@ -5,7 +5,8 @@ const {
 	createAssistant,
 	createSseParser,
 	newState,
-	ANSWER_FIRST,
+	UNSEEN_PROPOSAL,
+	CONVERSATION_FULL,
 	LIMIT_REACHED,
 	UNAVAILABLE,
 	CONFLICT,
@@ -70,21 +71,19 @@ const asking = [
 ];
 
 test('parses SSE frames split across chunks', () => {
-	const parser = createSseParser();
 	const wire = frame({ type: 'text', text: 'Hello' }) + ': keep-alive\n\n' + frame({ type: 'done', status: 'done' });
-	const seen = [];
+	const expected = [
+		{ type: 'text', text: 'Hello' },
+		{ type: 'done', status: 'done' }
+	];
 	// Every split point, including the middle of a field name and between the two newlines.
 	for (let cut = 1; cut < wire.length; cut += 1) {
-		const fresh = createSseParser();
-		const got = [...fresh.push(wire.slice(0, cut)), ...fresh.push(wire.slice(cut))];
-		assert.deepEqual(got, [
-			{ type: 'text', text: 'Hello' },
-			{ type: 'done', status: 'done' }
-		]);
+		const parser = createSseParser();
+		assert.deepEqual([...parser.push(wire.slice(0, cut)), ...parser.push(wire.slice(cut))], expected);
 	}
-	seen.push(...parser.push(wire.replaceAll('\n', '\r\n')));
-	assert.equal(seen.length, 2, 'CRLF line endings are read too');
-	assert.deepEqual(parser.push('event: text\ndata: {not json}\n\n'), [], 'a frame that is not JSON is skipped');
+	const crlf = createSseParser();
+	assert.deepEqual(crlf.push(wire.replaceAll('\n', '\r\n')), expected, 'CRLF line endings are read too');
+	assert.deepEqual(crlf.push('event: text\ndata: {not json}\n\n'), [], 'a frame that is not JSON is skipped');
 });
 
 test('parses SSE frames split across chunks of bytes, even inside a character', async () => {
@@ -286,18 +285,31 @@ test('status errors show fixed lines', async () => {
 	assert.equal(state.busy, false);
 });
 
-test('a 409 for a message without a card on screen says to start a new conversation', async () => {
-	// The proposal can be unseen when the person stopped the stream before it arrived.
+test('a 409 for a message shows the line for an entry the person has not seen', async () => {
+	// A proposal the client did not see: the person stopped the stream before it arrived.
 	const { assistant, state } = connect([failure(409, 'an entry awaits your answer: record or discard it first')]);
 	await assistant.ask('More');
-	assert.equal(state.items.at(-1).text, 'An entry in this conversation is waiting for an answer. Start a new conversation.');
-	assert.equal(ANSWER_FIRST, 'Answer the card above first.');
+	assert.deepEqual(
+		state.items.map((i) => [i.kind, i.text]),
+		[
+			['user', 'More'],
+			['error', UNSEEN_PROPOSAL]
+		]
+	);
+	assert.equal(UNSEEN_PROPOSAL, 'An entry in this conversation is waiting for an answer. Start a new conversation.');
 });
 
 test('a 409 for a full conversation says so', async () => {
 	const { assistant, state } = connect([failure(409, 'this conversation is full: start a new one')]);
 	await assistant.ask('More');
-	assert.equal(state.items.at(-1).text, 'This conversation is full. Start a new one.');
+	assert.deepEqual(
+		state.items.map((i) => [i.kind, i.text]),
+		[
+			['user', 'More'],
+			['error', CONVERSATION_FULL]
+		]
+	);
+	assert.equal(CONVERSATION_FULL, 'This conversation is full. Start a new one.');
 });
 
 test('a 403 sends the person back to the consent screen', async () => {
@@ -309,6 +321,46 @@ test('a 403 sends the person back to the consent screen', async () => {
 	assert.equal(assistant.canAsk(), false);
 	assistant.consentGiven();
 	assert.equal(assistant.canAsk(), true);
+});
+
+test('a 403 gives the message back and leaves no orphan in the transcript', async () => {
+	const { assistant, state } = connect([failure(403, 'the assistant is off or its consent text changed')]);
+	await assistant.ask('  What is my allocation?  ');
+	assert.equal(state.returned, 'What is my allocation?');
+	assert.deepEqual(state.items, []);
+	assert.equal(state.busy, false);
+});
+
+test('a refusal other than 403 keeps the message in the transcript', async () => {
+	const { assistant, state } = connect([failure(429, 'daily question limit reached')]);
+	await assistant.ask('Hi');
+	assert.equal(state.returned, null);
+	assert.equal(state.items[0].text, 'Hi');
+});
+
+test('a 403 for a decision keeps the card open and the transcript as it is', async () => {
+	const { assistant, state } = connect([events(asking), failure(403, 'the assistant is off or its consent text changed')]);
+	await assistant.ask('Buy');
+	const before = state.items.length;
+	await assistant.decide(true);
+	assert.equal(state.consentNeeded, true);
+	assert.equal(state.returned, null);
+	assert.equal(state.items.length, before);
+	const card = state.items.find((i) => i.kind === 'card');
+	assert.equal(card.outcome, null);
+	assert.equal(card.sending, false);
+});
+
+test('a 404 for a decision settles the card and starts a new conversation next time', async () => {
+	const { assistant, state, calls } = connect([events(asking), failure(404, 'no such conversation'), events([{ type: 'conversation', id: 'c2' }, { type: 'done', status: 'done' }])]);
+	await assistant.ask('Buy');
+	await assistant.decide(true);
+	assert.equal(state.items.find((i) => i.kind === 'card').outcome, 'gone');
+	assert.equal(state.conversationId, null);
+	assert.equal(assistant.canAsk(), true);
+	await assistant.ask('Again');
+	assert.equal(calls[2].body.conversation_id, undefined);
+	assert.equal(state.conversationId, 'c2');
 });
 
 test('a 404 for the conversation starts a new one next time', async () => {
@@ -375,5 +427,5 @@ test('a conversation belongs to the account that started it', async () => {
 });
 
 test('a fresh state has nothing in it', () => {
-	assert.deepEqual(newState(), { items: [], busy: false, conversationId: null, consentNeeded: false, owner: null });
+	assert.deepEqual(newState(), { items: [], busy: false, conversationId: null, consentNeeded: false, returned: null, owner: null });
 });
