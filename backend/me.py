@@ -52,8 +52,8 @@ Redis cannot be reached the creation is refused with 503.
 Account deletion removes the user's rows through the privileged connection, then the user's
 Redis keys, then the user in Supabase Auth (`delete_auth_user`). It needs the privileged
 connection and the Supabase admin key to be configured and refuses with 503 before touching
-anything otherwise. The rows go first: when the Auth call fails the answer is 503 and the
-data is already gone, and repeating the request finishes the job. A token of a deleted
+anything otherwise. The rows go first: when the Redis or the Auth step fails the answer is
+503 and the data is already gone, and repeating the request finishes the job. A token of a deleted
 account is answered 401 and recreates nothing.
 
 Activity records name categories of what happened, never values ("Recorded an entry").
@@ -90,6 +90,8 @@ from scripts import config, vault
 RATE_LIMIT = 60
 SANDBOXES_PER_DAY = 5
 ACTIVITY_PAGE = 50
+# Activity ids are bigint columns: a larger `before` could never match one.
+MAX_ACTIVITY_ID = 2**63 - 1
 RETENTIONS = ("none", "30d", "forever")
 AUTH_TIMEOUT_SECONDS = 5
 MAX_DRAFT_BODY_BYTES = 64 * 1024
@@ -108,6 +110,7 @@ SANDBOX_UNAVAILABLE = "sandboxes cannot be created right now"
 STALE_CONSENT = "the consent text changed: read it and confirm again"
 DELETION_NOT_CONFIGURED = "account deletion is not configured on this server"
 DELETION_INCOMPLETE = "the data is deleted but the sign-in could not be removed: repeat the request"
+KEYS_INCOMPLETE = "the data is deleted but its cached keys could not be removed: repeat the request"
 
 # What the activity record says for each kind of event: categories, never values.
 DESCRIPTIONS = {
@@ -493,7 +496,7 @@ async def put_preferences(request: Request, user: auth.User = Depends(guard)):
 @router.get("/activity")
 def get_activity(request: Request, user: auth.User = Depends(guard)):
     reject_unknown_query(request, "before")
-    before = query_number(request, "before", None, 1)
+    before = query_number(request, "before", None, 1, MAX_ACTIVITY_ID)
     with account(user) as store:
         rows = store.activity(limit=ACTIVITY_PAGE + 1, before=before)
     items = rows[:ACTIVITY_PAGE]
@@ -561,8 +564,9 @@ async def delete_account(request: Request, user: auth.User = Depends(guard)):
             raise HTTPException(status_code=503, detail=DATABASE_UNAVAILABLE) from exc
         try:
             kv.delete_user_keys(user.id)
-        except (redis.RedisError, OSError):
-            log.warning("the keys of user %s could not be deleted", user.id, exc_info=True)
+        except (redis.RedisError, OSError) as exc:
+            log.error("the keys of user %s could not be deleted", user.id, exc_info=True)
+            raise HTTPException(status_code=503, detail=KEYS_INCOMPLETE) from exc
         try:
             delete_auth_user(user.id)
         except AuthDeletionFailed as exc:

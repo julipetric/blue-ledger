@@ -405,7 +405,7 @@ def test_the_database_url_of_the_owner_is_no_substitute_for_the_api_role(client,
     assert client.get("/api/me", headers=bearer(mint())).status_code == 503
 
 
-def test_the_vault_routes_no_longer_exist(client, monkeypatch):
+def test_only_the_listed_routes_exist(client, monkeypatch):
     monkeypatch.setenv("SUPABASE_JWT_SECRET", SECRET)
     headers = bearer(mint())
     for method, path in [("post", "/api/me/vault"), ("put", "/api/me/vault"), ("delete", "/api/me/vault"),
@@ -910,7 +910,8 @@ def test_activity_pages_newest_first_fifty_at_a_time(api, user):
     assert {"id", "at", "kind", "description"} == set(third["items"][0])
 
 
-@pytest.mark.parametrize("query", ["before=0", "before=x", "limit=5"])
+@pytest.mark.parametrize("query", ["before=0", "before=x", "limit=5", "before=99999999999999999999",
+                                   f"before={2**63}"])
 def test_activity_validates_its_query(api, user, query):
     assert api.get(f"/api/me/activity?{query}", headers=user[1]).status_code == 422
 
@@ -941,14 +942,34 @@ def test_export_is_a_json_attachment_of_everything_stored(api, booked):
 # --- use marks ---
 
 
-def test_every_route_marks_the_account_as_used(api, user, vault_db_url):
-    headers = user[1]
-    for method, path, body in [("get", "/api/me/activity", None), ("get", "/api/me/export", None),
-                               ("put", "/api/me/preferences", {"retention": "30d"})]:
-        raw(vault_db_url, "update preferences set last_used_at = null where user_id = %s returning 1", user[0])
-        response = api.request(method, path, headers=headers, json=body)
-        assert response.status_code == 200, path
-        assert raw(vault_db_url, "select last_used_at from preferences where user_id = %s", user[0])[0][0] is not None, path
+MARKING_REQUESTS = [
+    ("get", "/api/me", None), ("post", "/api/me/book", {"kind": "empty"}), ("delete", "/api/me/book", None),
+    ("get", "/api/me/views", None), ("get", "/api/me/transactions", None),
+    ("post", "/api/me/drafts/check", {"draft": PRICE}), ("get", "/api/me/settings", None),
+    ("put", "/api/me/preferences", {"retention": "30d"}), ("get", "/api/me/activity", None),
+    ("get", "/api/me/export", None),
+]
+
+
+@pytest.mark.parametrize("method, path, body", MARKING_REQUESTS, ids=[f"{m} {p}" for m, p, _ in MARKING_REQUESTS])
+def test_successful_requests_mark_the_account_as_used(api, vault_db_url, method, path, body):
+    user_id, headers = new_user(vault_db_url)
+    if path != "/api/me/book":
+        api.post("/api/me/book", json={"kind": "demo"}, headers=headers)
+    raw(vault_db_url, "update preferences set last_used_at = null where user_id = %s returning 1", user_id)
+    assert api.request(method, path, headers=headers, json=body).status_code in (200, 204, 201), path
+    assert raw(vault_db_url, "select last_used_at from preferences where user_id = %s", user_id)[0][0] is not None
+
+
+def test_a_draft_and_a_settings_change_mark_the_account_as_used(api, booked, vault_db_url):
+    headers = booked[1]
+    for method, path, body in [
+        ("post", "/api/me/drafts", {"draft": PRICE, "base_version": book_version(api, headers)}),
+        ("put", "/api/me/settings", own_settings(api, headers)),
+    ]:
+        raw(vault_db_url, "update preferences set last_used_at = null where user_id = %s returning 1", booked[0])
+        assert api.request(method, path, headers=headers, json=body).status_code in (200, 201), path
+        assert raw(vault_db_url, "select last_used_at from preferences where user_id = %s", booked[0])[0][0] is not None
 
 
 # --- isolation ---
@@ -1106,13 +1127,21 @@ def test_delete_is_refused_before_touching_anything_when_it_cannot_finish(api, u
     assert auth_admin == [] and row_counts(vault_db_url, user[0])["books"] == 1
 
 
-def test_delete_when_redis_is_down_still_finishes(api, user, auth_admin, vault_db_url, monkeypatch):
+def test_delete_when_redis_fails_is_503_and_a_retry_finishes(api, user, auth_admin, vault_db_url, monkeypatch):
     api.post("/api/me/book", json={"kind": "demo"}, headers=user[1])
+    working = kv.delete_user_keys
 
     def broken(user_id):
         raise redis.ConnectionError("redis://secret-host:6379 is down")
 
     monkeypatch.setattr(kv, "delete_user_keys", broken)
+    response = delete_account(api, user[1])
+    assert response.status_code == 503 and "secret-host" not in response.text
+    assert response.json() == {"detail": "the data is deleted but its cached keys could not be removed: repeat the request"}
+    assert not any(row_counts(vault_db_url, user[0]).values())
+    assert auth_admin == []
+    assert raw(vault_db_url, "select count(*) from auth.users where id = %s", user[0]) == [(1,)]
+    monkeypatch.setattr(kv, "delete_user_keys", working)
     assert delete_account(api, user[1]).status_code == 204
     assert raw(vault_db_url, "select count(*) from auth.users where id = %s", user[0]) == [(0,)]
 
