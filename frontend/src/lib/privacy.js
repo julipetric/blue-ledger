@@ -19,8 +19,8 @@ export const RETENTION_OPTIONS = [
 	},
 	{
 		value: 'forever',
-		label: 'Until you delete it',
-		rule: 'Kept until you delete your portfolio or your account.'
+		label: 'Until you delete your portfolio or account',
+		rule: 'Closing a conversation does not delete it.'
 	}
 ];
 

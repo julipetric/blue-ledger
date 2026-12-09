@@ -80,7 +80,7 @@
 				downloadText(`blue-ledger-export-${stamp()}.json`, JSON.stringify(await exportAll(), null, 2), 'application/json');
 			})
 		) {
-			done = 'Everything stored for your account was downloaded.';
+			done = 'Your export was downloaded.';
 		}
 	}
 

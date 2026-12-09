@@ -58,6 +58,22 @@
 	);
 	let recomputed = $derived(!ownBook && settingsState.custom && settingsState.status === 'applied');
 
+	/** @type {HTMLElement | undefined} */
+	let nav = $state();
+
+	// Where the tabs overflow (narrow screens), the current tab is scrolled into view inside the
+	// tab row; the page itself does not move.
+	$effect(() => {
+		page.url.pathname;
+		tabs.length;
+		const current = nav?.querySelector('[aria-current="page"]');
+		if (!nav || !current) return;
+		const row = nav.getBoundingClientRect();
+		const tab = current.getBoundingClientRect();
+		if (tab.left < row.left) nav.scrollLeft -= row.left - tab.left;
+		else if (tab.right > row.right) nav.scrollLeft += tab.right - row.right;
+	});
+
 	const isCurrent = (href) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
 </script>
@@ -82,7 +98,7 @@
 			</svg>
 			Blue Ledger
 		</a>
-		<nav aria-label="Sections">
+		<nav aria-label="Sections" bind:this={nav}>
 			{#each tabs as tab}
 				<a href={tab.href} aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
 			{/each}

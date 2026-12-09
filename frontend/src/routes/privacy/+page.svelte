@@ -31,6 +31,7 @@
 		prefs?.assistant_enabled === true && prefs?.consent_version === auth.consentVersion
 	);
 	let consentOutdated = $derived(prefs?.assistant_enabled === true && !enabled);
+	let sandbox = $derived(account.user?.sandbox === true);
 
 	let busy = $state(null);
 	let error = $state(null);
@@ -105,11 +106,19 @@
 			await loadActivity();
 		});
 
-	const setRetention = (value) =>
-		run('retention', async () => {
+	/** The option just picked while it is being saved; null otherwise. */
+	let picked = $state(null);
+	let retention = $derived(picked ?? prefs?.retention);
+
+	// A failed save drops `picked`, so the radios show the stored setting again.
+	async function setRetention(value) {
+		picked = value;
+		await run('retention', async () => {
 			await savePreferences({ retention: value });
 			await loadActivity();
 		});
+		picked = null;
+	}
 
 	const stamp = () => new Date().toLocaleDateString('en-CA');
 
@@ -179,7 +188,7 @@
 								type="radio"
 								name="retention"
 								value={option.value}
-								checked={prefs.retention === option.value}
+								checked={retention === option.value}
 								onchange={() => setRetention(option.value)}
 							/>
 							<span>
@@ -189,6 +198,12 @@
 						</label>
 					{/each}
 				</fieldset>
+				{#if sandbox}
+					<p class="notice" role="note">
+						This is a sandbox. Whatever the setting, everything in it, conversations included, is deleted 7 days after you
+						last use it.
+					</p>
+				{/if}
 				<p class="small muted">
 					A change applies to conversations saved from then on; a conversation already stored keeps its expiry until it is
 					next saved. Expired conversations are removed by a job that runs every hour. Your export includes the
@@ -201,7 +216,12 @@
 			<h2 id="activity-h">Activity</h2>
 			<p>
 				What happened to your account, newest first. Each request to Anthropic is listed with the kinds of data it carried.
-				Entries name kinds of data, never values. The record is kept until you delete the account.
+				Entries name kinds of data, never values.
+				{#if sandbox}
+					The record is deleted with the sandbox, 7 days after you last use it.
+				{:else}
+					The record is kept until you delete the account.
+				{/if}
 			</p>
 			{#if !activityLoaded}
 				<Status state="loading" lines={3} />
@@ -232,15 +252,16 @@
 			<div class="card stack">
 				<h3>Export</h3>
 				<p>
-					Downloads one JSON file with your journal, settings, preferences, stored conversations and activity record.
-					Exporting is added to the activity record.
+					Downloads one JSON file with your journal, settings, preferences, stored conversations and activity record. It
+					does not include your email address, which the sign-in provider holds. Exporting is added to the activity
+					record.
 				</p>
 				<div class="actions">
 					<button class="btn" type="button" disabled={busy !== null} onclick={download}>
 						{busy === 'export' ? 'Preparing…' : 'Export my data'}
 					</button>
 				</div>
-				{#if exported}<p class="notice ok" role="status">Everything stored for your account was downloaded.</p>{/if}
+				{#if exported}<p class="notice ok" role="status">Your export was downloaded.</p>{/if}
 			</div>
 			<DeleteAccount />
 		</section>
@@ -289,11 +310,20 @@
 			</li>
 			<li>
 				Not encrypted this way: your preferences (assistant on or off, chat history setting, which consent text you
-				agreed to and when, when the account was last used) and the activity record, which names kinds of data and never
-				values.
+				agreed to and when, when the account was last used), the activity record, which names kinds of data and never
+				values, and the bookkeeping around your data: timestamps, identifiers and status fields such as the book's
+				version and kind, when a conversation expires and whether an entry the assistant proposed is pending, recorded
+				or discarded.
 			</li>
 			<li>
 				Your email address and sign-in credentials are held by the sign-in provider (Supabase).
+			</li>
+			<li>
+				Vercel's request logs may hold the network addresses requests come from.
+			</li>
+			<li>
+				A sandbox, the temporary account opened without signing up, is deleted with everything in it after 7 days
+				without use.
 			</li>
 			<li>
 				Short-lived counters for rate limits, daily question limits and sandbox creation are kept in Redis (Upstash) under
@@ -349,7 +379,7 @@
 		</ul>
 	</section>
 
-	<p><a href="/login">Back to sign in</a></p>
+	{#if !signedIn}<p><a href="/login">Back to sign in</a></p>{/if}
 </div>
 
 <style>

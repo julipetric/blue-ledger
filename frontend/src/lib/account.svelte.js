@@ -194,7 +194,7 @@ export async function savePreferences(changes) {
  */
 export const activity = (before = null) => call(before == null ? '/api/me/activity' : `/api/me/activity?before=${before}`);
 
-/** Everything stored for the account, as the parsed export document. */
+/** The account's export (journal, settings, preferences, conversations, activity) as the parsed document. */
 export const exportAll = () => call('/api/me/export');
 
 /**
