@@ -104,6 +104,13 @@ def test_a_tool_round_trip_keeps_assistant_blocks_unchanged():
     assert events[-1] == {"type": "done", "status": "done"}
 
 
+def test_a_rejected_call_emits_no_read_activity():
+    send = Script(reply([tool_use("x", "run_query", {})], "tool_use"), reply([text("ok")]))
+    out, events = turn(send)
+    assert out.messages[2]["content"][0]["is_error"] is True
+    assert [e for e in events if e["type"] == "activity"] == []
+
+
 def test_send_receives_a_callback_that_emits_text_events():
     def stream(_messages, on_text):
         on_text("Hel")

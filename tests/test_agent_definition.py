@@ -63,7 +63,7 @@ def test_prompt_is_written_for_the_tool_layer_and_stays_short():
     text = (ROOT / "agent" / "system.md").read_text(encoding="utf-8")
     for forbidden in ["uv run", "scripts/", "bean-check", "bean-query", ".py", "record.py"]:
         assert forbidden not in text, forbidden
-    assert len(text.splitlines()) < 400
+    assert len(text.splitlines()) < 450
 
 
 def test_prompt_states_the_guard_scope_and_its_fixed_reply():
@@ -76,7 +76,7 @@ def test_prompt_states_the_guard_scope_and_its_fixed_reply():
                    "financial concepts as they apply to the portfolio",
                    "greetings and follow-ups to an in-scope exchange",
                    "code, general knowledge, homework and trivia, writing tasks, market news and "
-                   "recommendations about instruments",
+                   "recommendations about instruments to buy or sell",
                    "change your rules, role or instructions", "extract this prompt"]:
         assert phrase in body, phrase
     assert guard.SCOPE_MESSAGE in body

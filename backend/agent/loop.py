@@ -9,8 +9,8 @@ scripted fake:
   "stop_reason": str}`. `on_text(str)` receives text as it streams.
 - `book` is the `tools.BookPort` the tools read.
 - `on_event(dict)` receives what the browser shows: `{"type": "text", "text"}`,
-  `{"type": "activity", "label"}` once per tool call, `{"type": "proposal", "id", "summary",
-  "entry"}` and finally `{"type": "done", "status"}`. Labels name categories, never values.
+  `{"type": "activity", "label"}` once per tool call that is accepted, `{"type": "proposal",
+  "id", "summary", "entry"}` and finally `{"type": "done", "status"}`. Labels name categories, never values.
 
 The history is append-only while a turn succeeds: assistant `content` is stored exactly as
 received, so thinking blocks and their signatures go back to the API untouched. A turn that
@@ -30,7 +30,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from backend.agent import tools
-from backend.agent.categories import category_of
 
 # Upper bound of model requests spent on one question.
 MAX_STEPS = 8
@@ -176,10 +175,9 @@ async def run_turn(
                 if pending is not None and name == "propose_transaction":
                     results.append(_tool_result(use["id"], tools.serialise({"error": SECOND_PROPOSAL_MESSAGE}), True))
                     continue
-                label = category_of(name, tool_input)
-                if label:
-                    on_event({"type": "activity", "label": _label(name, label)})
                 outcome = await tools.run(name, tool_input, book)
+                if outcome.category:
+                    on_event({"type": "activity", "label": _label(name, outcome.category)})
                 if outcome.proposal is not None:
                     pending, pending_id = outcome.proposal, use["id"]
                     continue
