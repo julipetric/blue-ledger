@@ -31,6 +31,7 @@ process sees the environment as it is when the value is needed.
 | SUPABASE_URL      | NEXT_PUBLIC_SUPABASE_URL, else unset     | Supabase project URL              |
 | SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
 | SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
+| SUPABASE_SERVICE_ROLE_KEY | unset                            | key that deletes auth users on account deletion |
 | ANTHROPIC_API_KEY | unset                                    | key the demo chat proxy calls the API with |
 | CHAT_MODEL        | claude-opus-5-5                          | model the demo chat proxy uses    |
 | CHAT_DAILY_USD_CAP | unset                                   | USD the proxy may spend per UTC day |
@@ -162,6 +163,11 @@ def supabase_anon_key() -> str | None:
 
 def supabase_jwt_secret() -> str | None:
     return _first_env("SUPABASE_JWT_SECRET")
+
+
+def supabase_service_role_key() -> str | None:
+    """The key of Supabase's admin API; only account deletion uses it."""
+    return _first_env("SUPABASE_SERVICE_ROLE_KEY")
 
 
 DEFAULT_CHAT_MODEL = "claude-opus-5-5"

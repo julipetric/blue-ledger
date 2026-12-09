@@ -1,51 +1,68 @@
-"""The signed-in API: a user's encrypted vault under `/api/me`.
+"""The signed-in API: a user's book, settings, preferences and activity under `/api/me`.
 
-The server stores ciphertext and cannot read it: the browser encrypts the book and the
-settings with a key only the user's password derives (docs/superpowers/specs/
-2026-12-04-zero-knowledge-design.md). The routes store, version and return those blobs.
+The server keeps each user's journal, settings and conversations encrypted at rest
+(backend/store.py) and decrypts them per request to compute views and to validate entries.
+Every route runs in one database transaction scoped to the token's user id
+(backend/db.py), so a user reaches only their own rows.
 
 Every route requires a valid access token (backend/auth.py), answers 503 when the server has
-no database, and is limited to RATE_LIMIT requests per user per minute (429 beyond). Each
-request opens its own database connection and closes it when the response is sent; every
-statement is scoped to the token's user id, so a user reaches only their own vault.
+no database, and is limited to RATE_LIMIT requests per user per minute (429 beyond). Tokens
+of anonymous Supabase users are accepted: such a user is a sandbox, a throwaway account
+holding the demo book (see below). Every route except `DELETE /api/me` records that the
+account was used just now.
 
-| route                  | success                                                        |
-|------------------------|----------------------------------------------------------------|
-| `GET /api/me`          | 200 `{user: {id, email}, vault: {kdf, wrapped_key,             |
-|                        | previous_wrapped_key, book_version, book_bytes} or null}`      |
-| `POST /api/me/vault`   | 201 vault body; 409 when the account already has a vault       |
-| `PUT /api/me/vault`    | 200 vault body, body `{kdf, wrapped_key, expected_wrapped_key, |
-|                        | previous_wrapped_key}`; 409 when the stored `wrapped_key` is   |
-|                        | not `expected_wrapped_key`; 404 without a vault                |
-| `DELETE /api/me/vault` | 204; removes the vault, its book and the settings ciphertext   |
-| `GET /api/me/book`     | 200 `{version, ciphertext}`; 404 without a book                |
-| `PUT /api/me/book`     | 200 `{version}`; 404 without a vault; 409 when `base_version`  |
-|                        | is not the stored version; 413 above 4 MiB                     |
-| `DELETE /api/me/book`  | 204; removes the book and the settings ciphertext              |
-| `GET /api/me/settings` | 200 `{ciphertext}`, null when none is stored                   |
-| `PUT /api/me/settings` | 200 `{ciphertext}`; 404 without a vault; 413 above 64 KiB      |
+| route                              | success                                                  |
+|------------------------------------|----------------------------------------------------------|
+| `GET /api/me`                      | 200 `{user: {id, email, sandbox}, book: {version, kind}  |
+|                                    | or null, preferences}`                                   |
+| `POST /api/me/book`                | 201 `{version, kind}`, body `{kind}` (`demo` or `empty`); |
+|                                    | 409 when a book exists                                   |
+| `DELETE /api/me/book`              | 204; removes the book, the settings, the conversations   |
+|                                    | and the proposals                                        |
+| `GET /api/me/views`                | 200 every view of the book, computed with its settings   |
+| `GET /api/me/transactions`         | 200 `{items, next}`; query `limit`, `before`, `account`  |
+| `POST /api/me/drafts/check`        | 200 `{errors, entry, summary}`, body `{draft}`; nothing  |
+|                                    | is written                                               |
+| `POST /api/me/drafts`              | 201 `{version}`, body `{draft, base_version}`; 422       |
+|                                    | `{detail: errors}` when the draft is refused; 409 when   |
+|                                    | the book is not at `base_version`                        |
+| `GET /api/me/settings`             | 200 `{settings, choices}`                                |
+| `PUT /api/me/settings`             | 200 `{settings, choices}`, body a settings document      |
+| `PUT /api/me/preferences`          | 200 the preferences, body any of `{assistant_enabled,    |
+|                                    | retention, consent_version}`                             |
+| `GET /api/me/activity`             | 200 `{items, next}`, newest first, 50 per page; query    |
+|                                    | `before`                                                 |
+| `GET /api/me/export`               | 200 JSON attachment with everything stored for the user  |
+| `DELETE /api/me`                   | 204, body `{confirm: "DELETE"}`                          |
 
-A vault is created once: `POST` never overwrites. A new vault starts without settings, so
-`POST` first deletes any settings ciphertext left in Redis (one that an earlier vault's key
-encrypted could not be decrypted); when that delete fails the answer is 503 and no vault is
-created. `PUT` is a compare-and-set on the wrapped key, which makes a password change safe
-against a concurrent one; `previous_wrapped_key` (string or null) is stored as given.
+Routes that need a book answer 404 for an account without one: a signed-in account is given
+none until `POST /api/me/book`. Turning the assistant on requires `consent_version` to be
+`CONSENT_VERSION` (backend/agent/categories.py): 422 when it is missing, 409 when it is an
+older text.
 
-Tokens of anonymous Supabase users are refused on every route with 403: a vault belongs to
-an account that can sign in again.
+Journal writes go through the validation gate (`scripts.vault.check_draft` / `append`) and a
+compare-and-set on the book version (`Store.save_journal`), so two writers of the same
+version cannot both win.
 
-Bodies are JSON objects. A malformed body, a ciphertext that is not `v1.` + base64url, or a
-KDF record of unknown keys or wrong types is 422; a body or value beyond its cap is 413. The
-caps are enforced while the body is read, so an oversized request is refused without being
-buffered in full.
+Sandboxes: a sandbox without a book is given the demo book on its first request, and a
+sandbox creating a book itself is counted the same way. Creations are limited to
+SANDBOXES_PER_DAY per client address per UTC day (429 beyond). The count lives in Redis; when
+Redis cannot be reached the creation is refused with 503.
 
-Settings ciphertext lives in Redis (backend/kv.py). Deleting the book or the vault deletes it
-too; the database change is already committed by then, so a Redis failure at that point is
-logged and the request still succeeds. A Redis failure on the settings routes themselves is
-503.
+Account deletion removes the user's rows through the privileged connection, then the user's
+Redis keys, then the user in Supabase Auth (`delete_auth_user`). It needs the privileged
+connection and the Supabase admin key to be configured and refuses with 503 before touching
+anything otherwise. The rows go first: when the Auth call fails the answer is 503 and the
+data is already gone, and repeating the request finishes the job. A token of a deleted
+account is answered 401 and recreates nothing.
 
-Errors carry fixed messages that name the field and the rule; library and database text is
-logged, never returned.
+Activity records name categories of what happened, never values ("Recorded an entry").
+
+Bodies are JSON objects; a malformed body or an unexpected field is 422 and a body beyond its
+cap is 413. The caps are enforced while the body is read, so an oversized request is refused
+without being buffered in full. Errors carry fixed messages that name the field and the
+rule; submitted values, library text and database text are never returned (the readable
+errors of a refused draft or settings document are the engine's own).
 """
 
 from __future__ import annotations
@@ -53,28 +70,59 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Iterator
 
+import httpx
 import psycopg
 import redis
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from backend import auth, kv, vault
-from scripts import config
+from backend import auth, db, kv
+from backend.agent.categories import CONSENT_VERSION
+from backend.compute import client_address
+from backend.store import Exists, Preferences, Store, VersionConflict
+from scripts import config, vault
 
 RATE_LIMIT = 60
+SANDBOXES_PER_DAY = 5
+ACTIVITY_PAGE = 50
+RETENTIONS = ("none", "30d", "forever")
+AUTH_TIMEOUT_SECONDS = 5
+MAX_DRAFT_BODY_BYTES = 64 * 1024
+MAX_SETTINGS_BODY_BYTES = 64 * 1024
+MAX_SMALL_BODY_BYTES = 1024
+MAX_ACCOUNT_FILTER = 200
+
 NOT_CONFIGURED = "accounts are not configured on this server"
-NO_VAULT = "this account has no vault: create one with POST /api/me/vault"
-VAULT_EXISTS = "this account already has a vault"
-KEY_CHANGED = "the wrapped key changed since expected_wrapped_key: read the vault again"
-ANONYMOUS = "anonymous sessions cannot use accounts: sign in with an email address"
-NO_BOOK = "this account has no book"
+DATABASE_UNAVAILABLE = "the database is unavailable"
+ACCOUNT_GONE = "this account no longer exists"
+NO_BOOK = "this account has no book: create one with POST /api/me/book"
+BOOK_EXISTS = "this account already has a book"
 STALE_BOOK = "the book changed since base_version: read it again"
-SETTINGS_UNAVAILABLE = "the settings store is unavailable"
-# Room for the JSON around a ciphertext: field names, a version number, whitespace.
-ENVELOPE_BYTES = 1024
+BOOK_UNREADABLE = "the book could not be computed"
+SANDBOX_UNAVAILABLE = "sandboxes cannot be created right now"
+STALE_CONSENT = "the consent text changed: read it and confirm again"
+DELETION_NOT_CONFIGURED = "account deletion is not configured on this server"
+DELETION_INCOMPLETE = "the data is deleted but the sign-in could not be removed: repeat the request"
+
+# What the activity record says for each kind of event: categories, never values.
+DESCRIPTIONS = {
+    "book_created": "Created a book",
+    "book_deleted": "Deleted the book",
+    "entry_recorded": "Recorded an entry",
+    "settings_changed": "Changed settings",
+    "assistant_on": "Turned the assistant on",
+    "assistant_off": "Turned the assistant off",
+    "retention_changed": "Changed chat retention",
+    "export": "Exported all data",
+}
+
+# Every table that holds rows of a user, children before parents.
+USER_TABLES = ("proposals", "conversations", "settings", "books", "preferences", "activity")
 
 log = logging.getLogger(__name__)
 
@@ -83,11 +131,9 @@ log = logging.getLogger(__name__)
 
 
 def guard(user: auth.User = Depends(auth.current_user)) -> auth.User:
-    """The authenticated, non-anonymous user, once the server is known to have a database and
-    the user is within their rate limit."""
-    if user.anonymous:
-        raise HTTPException(status_code=403, detail=ANONYMOUS)
-    if not config.database_url():
+    """The authenticated user, once the server is known to have a database and the user is
+    within their rate limit."""
+    if not config.api_database_url():
         raise HTTPException(status_code=503, detail=NOT_CONFIGURED)
     if kv.hit_rate_limit(str(user.id), limit=RATE_LIMIT):
         raise HTTPException(status_code=429, detail="too many requests: limit is "
@@ -95,22 +141,34 @@ def guard(user: auth.User = Depends(auth.current_user)) -> auth.User:
     return user
 
 
-router = APIRouter(prefix="/api/me", dependencies=[Depends(guard)])
+router = APIRouter(prefix="/api/me")
 
 
-def connection() -> Iterator[psycopg.Connection]:
-    """One database connection for the request."""
+@contextmanager
+def account(user: auth.User) -> Iterator[Store]:
+    """The user's `Store` inside one transaction that commits when the block ends normally
+    and rolls back when it raises.
+
+    The account is marked as used on entry; a sandbox is marked as one. A database that
+    cannot be reached is 503, and a token of an account that no longer exists is 401: the
+    rows of a deleted account are never recreated.
+    """
     try:
-        conn = vault.connect(config.database_url())
-    except psycopg.OperationalError as exc:
-        raise HTTPException(status_code=503, detail="the database is unavailable") from exc
-    try:
-        yield conn
-    finally:
-        conn.close()
+        with db.user_tx(user.id) as conn:
+            store = Store(conn, user.id)
+            store.touch()
+            if user.anonymous:
+                store.put_preferences(sandbox=True)
+            yield store
+    except psycopg.errors.ForeignKeyViolation as exc:
+        raise HTTPException(status_code=401, detail=ACCOUNT_GONE,
+                            headers={"WWW-Authenticate": "Bearer"}) from exc
+    except (db.Unavailable, psycopg.OperationalError) as exc:
+        log.error("the database is unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail=DATABASE_UNAVAILABLE) from exc
 
 
-# --- request bodies ------------------------------------------------------------------------
+# --- request bodies and parameters ---------------------------------------------------------
 
 
 async def read_object(request: Request, limit: int) -> dict:
@@ -128,176 +186,388 @@ async def read_object(request: Request, limit: int) -> dict:
         chunks.append(chunk)
     try:
         body = json.loads(b"".join(chunks))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise HTTPException(status_code=422, detail="the body must be a JSON object") from exc
     if not isinstance(body, dict):
         raise HTTPException(status_code=422, detail="the body must be a JSON object")
     return body
 
 
-def rejected(error: vault.Invalid) -> HTTPException:
-    return HTTPException(status_code=413 if isinstance(error, vault.TooLarge) else 422, detail=str(error))
+def only(body: dict, *required: str, optional: tuple[str, ...] = ()) -> None:
+    """422 unless `body` holds every field of `required` and no field beyond `required` and
+    `optional`."""
+    if not set(required) <= set(body) <= set(required) | set(optional):
+        fields = [*required, *(f"{name} (optional)" for name in optional)]
+        raise HTTPException(status_code=422, detail=f"the body must hold exactly: {', '.join(fields)}")
 
 
-def only(body: dict, *keys: str) -> None:
-    """422 unless `body` holds exactly `keys`."""
-    if set(body) != set(keys):
-        raise HTTPException(status_code=422, detail=f"the body must hold exactly {', '.join(keys)}")
+def whole_number(value, name: str) -> int:
+    """`value` when it is a JSON integer (a boolean is not one); 422 otherwise."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise HTTPException(status_code=422, detail=f"{name} must be an integer")
+    return value
 
 
-def _summary(found: vault.Vault) -> dict:
-    return {"kdf": found.kdf, "wrapped_key": found.wrapped_key,
-            "previous_wrapped_key": found.previous_wrapped_key, "book_version": found.book_version, "book_bytes": found.book_bytes}
-
-
-def _forget_settings(user_id: uuid.UUID) -> None:
-    """Drop the user's settings ciphertext once their book or vault is gone.
-
-    The database commit already happened, so a settings store that is down is logged and
-    the request still succeeds.
-    """
+def query_number(request: Request, name: str, default: int | None, low: int, high: int | None = None) -> int | None:
+    """The integer query parameter `name`, `default` when absent; 422 outside `low`..`high`."""
+    raw = request.query_params.get(name)
+    if raw is None:
+        return default
     try:
-        kv.delete_settings(user_id)
-    except (redis.RedisError, OSError):
-        log.warning("could not delete the settings of user %s", user_id, exc_info=True)
+        value = int(raw)
+    except ValueError:
+        value = None
+    if value is None or value < low or (high is not None and value > high):
+        bound = f" from {low} to {high}" if high is not None else f" of at least {low}"
+        raise HTTPException(status_code=422, detail=f"{name} must be an integer{bound}")
+    return value
 
 
-# --- account and vault ---------------------------------------------------------------------
+def reject_unknown_query(request: Request, *allowed: str) -> None:
+    if set(request.query_params) - set(allowed):
+        raise HTTPException(status_code=422, detail=f"the query accepts only {', '.join(allowed) or 'no parameters'}")
+
+
+# --- shared steps --------------------------------------------------------------------------
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return moment.isoformat() if moment is not None else None
+
+
+def preferences_body(prefs: Preferences) -> dict:
+    return {
+        "assistant_enabled": prefs.assistant_enabled, "retention": prefs.retention,
+        "consent_version": prefs.consent_version, "consented_at": _iso(prefs.consented_at),
+        "sandbox": prefs.sandbox, "last_used_at": _iso(prefs.last_used_at),
+    }
+
+
+def book_summary(book) -> dict | None:
+    return {"version": book.version, "kind": book.kind} if book is not None else None
+
+
+def require_book(store: Store):
+    book = store.book()
+    if book is None:
+        raise HTTPException(status_code=404, detail=NO_BOOK)
+    return book
+
+
+def reserve_sandbox(request: Request) -> None:
+    """Count a sandbox creation against the client address: 429 beyond SANDBOXES_PER_DAY a
+    day, 503 when the count cannot be kept."""
+    try:
+        created = kv.sandbox_creations(client_address(request))
+    except kv.Unavailable as exc:
+        log.error("sandbox creations cannot be counted: %s", exc)
+        raise HTTPException(status_code=503, detail=SANDBOX_UNAVAILABLE) from exc
+    if created > SANDBOXES_PER_DAY:
+        now = datetime.now(timezone.utc)
+        midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        raise HTTPException(
+            status_code=429, headers={"Retry-After": str(int((midnight - now).total_seconds()) + 1)},
+            detail=f"too many sandboxes from this address: limit is {SANDBOXES_PER_DAY} per day")
+
+
+def computed(call, *args):
+    """`call(*args)` with the engine's failures on a stored book reported as one fixed 500."""
+    try:
+        return call(*args)
+    except (RuntimeError, ValueError) as exc:
+        log.error("a stored book could not be computed: %s", exc)
+        raise HTTPException(status_code=500, detail=BOOK_UNREADABLE) from exc
+
+
+# --- account and book ----------------------------------------------------------------------
 
 
 @router.get("")
-def me(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
-    found = vault.get_vault(conn, user.id)
-    return {"user": {"id": str(user.id), "email": user.email},
-            "vault": _summary(found) if found else None}
+def me(request: Request, user: auth.User = Depends(guard)):
+    with account(user) as store:
+        book = store.book()
+        if book is None and user.anonymous:
+            reserve_sandbox(request)
+            try:
+                book = store.create_book("demo")
+            except Exists:
+                book = store.book()
+        prefs = store.preferences()
+    return {
+        "user": {"id": str(user.id), "email": user.email, "sandbox": user.anonymous or prefs.sandbox},
+        "book": book_summary(book),
+        "preferences": preferences_body(prefs),
+    }
 
 
-def _wrapped_key_fields(body: dict, *fields: str) -> dict:
-    """The validated `kdf` and wrapped-key fields of a vault body."""
-    try:
-        checked = {"kdf": vault.check_kdf(body["kdf"])}
-        for field in fields:
-            if field == "previous_wrapped_key" and body[field] is None:
-                checked[field] = None
-            else:
-                checked[field] = vault.check_ciphertext(body[field], field, vault.MAX_WRAPPED_KEY_BYTES)
-    except vault.Invalid as error:
-        raise rejected(error) from error
-    return checked
+@router.post("/book")
+async def post_book(request: Request, user: auth.User = Depends(guard)):
+    body = await read_object(request, MAX_SMALL_BODY_BYTES)
+    only(body, "kind")
+    kind = body["kind"]
+    if not isinstance(kind, str) or kind not in vault.SEEDS:
+        raise HTTPException(status_code=422, detail=f"kind must be one of {', '.join(vault.SEEDS)}")
 
+    def work():
+        with account(user) as store:
+            if store.book() is not None:
+                raise HTTPException(status_code=409, detail=BOOK_EXISTS)
+            if user.anonymous:
+                reserve_sandbox(request)
+            try:
+                book = store.create_book(kind)
+            except Exists as exc:
+                raise HTTPException(status_code=409, detail=BOOK_EXISTS) from exc
+            store.log("book_created", DESCRIPTIONS["book_created"])
+        return JSONResponse({"version": book.version, "kind": book.kind}, status_code=201)
 
-@router.post("/vault")
-async def post_vault(request: Request, user: auth.User = Depends(auth.current_user),
-                     conn: psycopg.Connection = Depends(connection)):
-    body = await read_object(request, vault.MAX_WRAPPED_KEY_BYTES + vault.MAX_KDF_BYTES + ENVELOPE_BYTES)
-    only(body, "kdf", "wrapped_key")
-    fields = _wrapped_key_fields(body, "wrapped_key")
-    # An existing vault keeps its settings: only a vault about to be created clears them.
-    if await run_in_threadpool(vault.get_vault, conn, user.id) is not None:
-        raise HTTPException(status_code=409, detail=VAULT_EXISTS)
-    try:
-        await run_in_threadpool(kv.delete_settings, user.id)
-    except (redis.RedisError, OSError) as exc:
-        log.error("settings of user %s could not be cleared", user.id, exc_info=True)
-        raise HTTPException(status_code=503, detail=SETTINGS_UNAVAILABLE) from exc
-    try:
-        created = await run_in_threadpool(vault.create_vault, conn, user.id, fields["kdf"], fields["wrapped_key"])
-    except vault.NoVault as exc:
-        log.warning("vault of user %s refused: no account row", user.id)
-        raise HTTPException(status_code=404, detail="this account does not exist") from exc
-    if created is None:
-        raise HTTPException(status_code=409, detail=VAULT_EXISTS)
-    return JSONResponse(_summary(created), status_code=201)
-
-
-@router.put("/vault")
-async def put_vault(request: Request, user: auth.User = Depends(auth.current_user),
-                    conn: psycopg.Connection = Depends(connection)):
-    body = await read_object(request, 3 * vault.MAX_WRAPPED_KEY_BYTES + vault.MAX_KDF_BYTES + ENVELOPE_BYTES)
-    only(body, "kdf", "wrapped_key", "expected_wrapped_key", "previous_wrapped_key")
-    fields = _wrapped_key_fields(body, "wrapped_key", "expected_wrapped_key", "previous_wrapped_key")
-    try:
-        found = await run_in_threadpool(
-            vault.rewrap_vault, conn, user.id, fields["kdf"], fields["wrapped_key"],
-            fields["expected_wrapped_key"], fields["previous_wrapped_key"])
-    except vault.WrappedKeyConflict as exc:
-        raise HTTPException(status_code=409, detail=KEY_CHANGED) from exc
-    except vault.NoVault as exc:
-        raise HTTPException(status_code=404, detail=NO_VAULT) from exc
-    return _summary(found)
-
-
-@router.delete("/vault", status_code=204)
-def delete_vault(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
-    vault.delete_vault(conn, user.id)
-    _forget_settings(user.id)
-    return Response(status_code=204)
-
-
-# --- the book ------------------------------------------------------------------------------
-
-
-@router.get("/book")
-def get_book(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
-    stored = vault.get_book(conn, user.id)
-    if stored is None:
-        raise HTTPException(status_code=404, detail=NO_BOOK)
-    return {"version": stored[0], "ciphertext": stored[1]}
-
-
-@router.put("/book")
-async def put_book(request: Request, user: auth.User = Depends(auth.current_user),
-                   conn: psycopg.Connection = Depends(connection)):
-    body = await read_object(request, vault.MAX_BOOK_BYTES + ENVELOPE_BYTES)
-    only(body, "ciphertext", "base_version")
-    try:
-        ciphertext = vault.check_ciphertext(body["ciphertext"], "ciphertext", vault.MAX_BOOK_BYTES)
-        base_version = vault.check_base_version(body["base_version"])
-    except vault.Invalid as error:
-        raise rejected(error) from error
-    try:
-        version = await run_in_threadpool(vault.put_book, conn, user.id, ciphertext, base_version)
-    except vault.VersionConflict as exc:
-        raise HTTPException(status_code=409, detail=STALE_BOOK) from exc
-    except vault.NoVault as exc:
-        raise HTTPException(status_code=404, detail=NO_VAULT) from exc
-    return {"version": version}
+    return await run_in_threadpool(work)
 
 
 @router.delete("/book", status_code=204)
-def delete_book(user: auth.User = Depends(auth.current_user), conn: psycopg.Connection = Depends(connection)):
-    vault.delete_book(conn, user.id)
-    _forget_settings(user.id)
+def delete_book(user: auth.User = Depends(guard)):
+    with account(user) as store:
+        if store.book() is not None:
+            store.delete_book()
+            store.log("book_deleted", DESCRIPTIONS["book_deleted"])
     return Response(status_code=204)
 
 
-# --- settings ------------------------------------------------------------------------------
+# --- views and transactions ----------------------------------------------------------------
+
+
+@router.get("/views")
+def get_views(request: Request, user: auth.User = Depends(guard)):
+    reject_unknown_query(request)
+    with account(user) as store:
+        book = require_book(store)
+        return computed(vault.views, book.journal, store.settings())
+
+
+@router.get("/transactions")
+def get_transactions(request: Request, user: auth.User = Depends(guard)):
+    reject_unknown_query(request, "limit", "before", "account")
+    limit = query_number(request, "limit", 50, 1, vault.MAX_PAGE)
+    before = query_number(request, "before", None, 1)
+    filter_account = request.query_params.get("account")
+    if filter_account is not None and len(filter_account) > MAX_ACCOUNT_FILTER:
+        raise HTTPException(status_code=422, detail=f"account must be at most {MAX_ACCOUNT_FILTER} characters")
+    with account(user) as store:
+        book = require_book(store)
+        return computed(lambda: vault.transactions(book.journal, limit, before, filter_account or None))
+
+
+# --- drafts --------------------------------------------------------------------------------
+
+
+def draft_text(body: dict) -> str:
+    draft = body["draft"]
+    if not isinstance(draft, str):
+        raise HTTPException(status_code=422, detail="draft must be text")
+    return draft
+
+
+@router.post("/drafts/check")
+async def check_draft(request: Request, user: auth.User = Depends(guard)):
+    body = await read_object(request, MAX_DRAFT_BODY_BYTES)
+    only(body, "draft")
+    draft = draft_text(body)
+
+    def work():
+        with account(user) as store:
+            book = require_book(store)
+            checked = computed(vault.preview, book.journal, draft)
+        if checked["errors"]:
+            return {"errors": checked["errors"], "entry": "", "summary": None}
+        try:
+            summary = vault.describe(checked["entry"])
+        except vault.DraftRejected as rejected:
+            return {"errors": rejected.errors, "entry": "", "summary": None}
+        return {"errors": [], "entry": checked["entry"], "summary": summary}
+
+    return await run_in_threadpool(work)
+
+
+@router.post("/drafts")
+async def post_draft(request: Request, user: auth.User = Depends(guard)):
+    body = await read_object(request, MAX_DRAFT_BODY_BYTES)
+    only(body, "draft", "base_version")
+    draft = draft_text(body)
+    base_version = whole_number(body["base_version"], "base_version")
+
+    def work():
+        with account(user) as store:
+            book = require_book(store)
+            if book.version != base_version:
+                raise HTTPException(status_code=409, detail=STALE_BOOK)
+            try:
+                journal = vault.append(book.journal, draft)
+            except vault.DraftRejected as rejected:
+                raise HTTPException(status_code=422, detail=rejected.errors) from rejected
+            except vault.BookError as exc:
+                log.error("a stored book could not be loaded: %s", exc)
+                raise HTTPException(status_code=500, detail=BOOK_UNREADABLE) from exc
+            try:
+                version = store.save_journal(journal, base_version)
+            except VersionConflict as exc:
+                raise HTTPException(status_code=409, detail=STALE_BOOK) from exc
+            store.log("entry_recorded", DESCRIPTIONS["entry_recorded"])
+        return JSONResponse({"version": version}, status_code=201)
+
+    return await run_in_threadpool(work)
+
+
+# --- settings and preferences --------------------------------------------------------------
 
 
 @router.get("/settings")
-def get_settings(user: auth.User = Depends(auth.current_user)):
-    try:
-        return {"ciphertext": kv.get_settings(user.id)}
-    except (redis.RedisError, OSError) as exc:
-        log.error("settings of user %s could not be read", user.id, exc_info=True)
-        raise HTTPException(status_code=503, detail=SETTINGS_UNAVAILABLE) from exc
+def get_settings(request: Request, user: auth.User = Depends(guard)):
+    reject_unknown_query(request)
+    with account(user) as store:
+        book = require_book(store)
+        return computed(vault.settings, book.journal, store.settings())
 
 
 @router.put("/settings")
-async def put_settings(request: Request, user: auth.User = Depends(auth.current_user),
-                       conn: psycopg.Connection = Depends(connection)):
-    body = await read_object(request, vault.MAX_SETTINGS_BYTES + ENVELOPE_BYTES)
-    only(body, "ciphertext")
+async def put_settings(request: Request, user: auth.User = Depends(guard)):
+    document = await read_object(request, MAX_SETTINGS_BODY_BYTES)
+
+    def work():
+        with account(user) as store:
+            book = require_book(store)
+            try:
+                normalized = vault.validate_settings(book.journal, document)
+            except vault.SettingsError as rejected:
+                raise HTTPException(status_code=422, detail=rejected.errors) from rejected
+            store.put_settings(normalized)
+            store.log("settings_changed", DESCRIPTIONS["settings_changed"])
+            return computed(vault.settings, book.journal, normalized)
+
+    return await run_in_threadpool(work)
+
+
+@router.put("/preferences")
+async def put_preferences(request: Request, user: auth.User = Depends(guard)):
+    body = await read_object(request, MAX_SMALL_BODY_BYTES)
+    only(body, optional=("assistant_enabled", "retention", "consent_version"))
+    if not body:
+        raise HTTPException(status_code=422, detail="the body must hold at least one preference")
+    changes: dict = {}
+    enabled = body.get("assistant_enabled")
+    if "assistant_enabled" in body:
+        if not isinstance(enabled, bool):
+            raise HTTPException(status_code=422, detail="assistant_enabled must be true or false")
+        changes["assistant_enabled"] = enabled
+    if "retention" in body:
+        if body["retention"] not in RETENTIONS:
+            raise HTTPException(status_code=422, detail=f"retention must be one of {', '.join(RETENTIONS)}")
+        changes["retention"] = body["retention"]
+    if "consent_version" in body:
+        if enabled is not True:
+            raise HTTPException(status_code=422, detail="consent_version applies only when turning the assistant on")
+        if whole_number(body["consent_version"], "consent_version") != CONSENT_VERSION:
+            raise HTTPException(status_code=409, detail=STALE_CONSENT)
+    elif enabled is True:
+        raise HTTPException(status_code=422, detail="consent_version is required to turn the assistant on")
+
+    def work():
+        with account(user) as store:
+            before = store.preferences()
+            if enabled is True:
+                changes["consent_version"] = CONSENT_VERSION
+                changes["consented_at"] = datetime.now(timezone.utc)
+            after = store.put_preferences(**changes)
+            if after.assistant_enabled != before.assistant_enabled:
+                kind = "assistant_on" if after.assistant_enabled else "assistant_off"
+                store.log(kind, DESCRIPTIONS[kind])
+            if after.retention != before.retention:
+                store.log("retention_changed", DESCRIPTIONS["retention_changed"])
+        return preferences_body(after)
+
+    return await run_in_threadpool(work)
+
+
+# --- activity and export -------------------------------------------------------------------
+
+
+@router.get("/activity")
+def get_activity(request: Request, user: auth.User = Depends(guard)):
+    reject_unknown_query(request, "before")
+    before = query_number(request, "before", None, 1)
+    with account(user) as store:
+        rows = store.activity(limit=ACTIVITY_PAGE + 1, before=before)
+    items = rows[:ACTIVITY_PAGE]
+    return {"items": items, "next": items[-1]["id"] if len(rows) > ACTIVITY_PAGE else None}
+
+
+@router.get("/export")
+def export(request: Request, user: auth.User = Depends(guard)):
+    reject_unknown_query(request)
+    with account(user) as store:
+        everything = store.export()
+        store.log("export", DESCRIPTIONS["export"])
+    return Response(
+        content=json.dumps(everything, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="blue-ledger-export.json"'},
+    )
+
+
+# --- deleting the account ------------------------------------------------------------------
+
+
+class AuthDeletionFailed(Exception):
+    """Supabase Auth did not delete the user."""
+
+
+def delete_auth_user(user_id: uuid.UUID) -> None:
+    """Delete the user in Supabase Auth through its admin API; a user that is already gone
+    counts as deleted. Raises `AuthDeletionFailed` otherwise."""
+    base, key = config.supabase_url(), config.supabase_service_role_key()
+    if not base or not key:
+        raise AuthDeletionFailed("the Supabase admin API is not configured")
     try:
-        ciphertext = vault.check_ciphertext(body["ciphertext"], "ciphertext", vault.MAX_SETTINGS_BYTES)
-    except vault.Invalid as error:
-        raise rejected(error) from error
-    # Settings belong to a vault: without one the key could never decrypt them.
-    if await run_in_threadpool(vault.get_vault, conn, user.id) is None:
-        raise HTTPException(status_code=404, detail=NO_VAULT)
-    try:
-        await run_in_threadpool(kv.put_settings, user.id, ciphertext)
-    except (redis.RedisError, OSError) as exc:
-        log.error("settings of user %s could not be stored", user.id, exc_info=True)
-        raise HTTPException(status_code=503, detail=SETTINGS_UNAVAILABLE) from exc
-    return {"ciphertext": ciphertext}
+        response = httpx.delete(
+            f"{base.rstrip('/')}/auth/v1/admin/users/{user_id}",
+            headers={"apikey": key, "Authorization": f"Bearer {key}"},
+            timeout=AUTH_TIMEOUT_SECONDS,
+        )
+    except httpx.HTTPError as exc:
+        raise AuthDeletionFailed(type(exc).__name__) from exc
+    if response.status_code != 404 and not response.is_success:
+        raise AuthDeletionFailed(f"status {response.status_code}")
+
+
+def delete_rows(user_id: uuid.UUID) -> None:
+    with db.admin_tx() as conn:
+        for table in USER_TABLES:
+            conn.execute(f"delete from {table} where user_id = %s", (user_id,))
+
+
+@router.delete("", status_code=204)
+async def delete_account(request: Request, user: auth.User = Depends(guard)):
+    body = await read_object(request, MAX_SMALL_BODY_BYTES)
+    only(body, "confirm")
+    if body["confirm"] != "DELETE":
+        raise HTTPException(status_code=422, detail='confirm must be "DELETE"')
+    if not (config.database_admin_url() and config.supabase_url() and config.supabase_service_role_key()):
+        raise HTTPException(status_code=503, detail=DELETION_NOT_CONFIGURED)
+
+    def work():
+        try:
+            delete_rows(user.id)
+        except (db.Unavailable, psycopg.OperationalError) as exc:
+            log.error("the rows of an account could not be deleted: %s", exc)
+            raise HTTPException(status_code=503, detail=DATABASE_UNAVAILABLE) from exc
+        try:
+            kv.delete_user_keys(user.id)
+        except (redis.RedisError, OSError):
+            log.warning("the keys of user %s could not be deleted", user.id, exc_info=True)
+        try:
+            delete_auth_user(user.id)
+        except AuthDeletionFailed as exc:
+            log.error("the auth user %s could not be deleted: %s", user.id, exc)
+            raise HTTPException(status_code=503, detail=DELETION_INCOMPLETE) from exc
+
+    await run_in_threadpool(work)
+    return Response(status_code=204)
