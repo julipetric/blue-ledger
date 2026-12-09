@@ -111,6 +111,7 @@ STALE_CONSENT = "the consent text changed: read it and confirm again"
 DELETION_NOT_CONFIGURED = "account deletion is not configured on this server"
 DELETION_INCOMPLETE = "the data is deleted but the sign-in could not be removed: repeat the request"
 KEYS_INCOMPLETE = "the data is deleted but its cached keys could not be removed: repeat the request"
+ERASURE_FAILURES = {"rows": DATABASE_UNAVAILABLE, "keys": KEYS_INCOMPLETE, "auth": DELETION_INCOMPLETE}
 
 # What the activity record says for each kind of event: categories, never values.
 DESCRIPTIONS = {
@@ -541,10 +542,46 @@ def delete_auth_user(user_id: uuid.UUID) -> None:
         raise AuthDeletionFailed(f"status {response.status_code}")
 
 
-def delete_rows(user_id: uuid.UUID) -> None:
+def delete_rows(user_id: uuid.UUID, *, keep_preferences: bool = False) -> None:
     with db.admin_tx() as conn:
         for table in USER_TABLES:
+            if keep_preferences and table == "preferences":
+                continue
             conn.execute(f"delete from {table} where user_id = %s", (user_id,))
+
+
+class ErasureFailed(Exception):
+    """A step of `erase_account` did not complete; `step` is `rows`, `keys` or `auth`."""
+
+    def __init__(self, step: str):
+        super().__init__(f"the {step} of the account could not be deleted")
+        self.step = step
+
+
+def erase_account(user_id: uuid.UUID, *, keep_preferences: bool = False) -> None:
+    """Delete a user's rows, then the user's Redis keys, then the user in Supabase Auth.
+
+    The order is what makes a repeated call finish an interrupted one: the rows go first, so
+    nothing of the user's data outlives a failure of the later steps, and a step that finds
+    nothing left to delete succeeds. Raises `ErasureFailed` naming the
+    step that failed, with the underlying error as its cause.
+
+    With `keep_preferences` the `preferences` row stays until the Auth user is deleted (the
+    foreign key cascades it). Callers that find their work by that row, such as the expiry
+    job, can then find an interrupted erasure again.
+    """
+    try:
+        delete_rows(user_id, keep_preferences=keep_preferences)
+    except (db.Unavailable, psycopg.OperationalError) as exc:
+        raise ErasureFailed("rows") from exc
+    try:
+        kv.delete_user_keys(user_id)
+    except (redis.RedisError, OSError) as exc:
+        raise ErasureFailed("keys") from exc
+    try:
+        delete_auth_user(user_id)
+    except AuthDeletionFailed as exc:
+        raise ErasureFailed("auth") from exc
 
 
 @router.delete("", status_code=204)
@@ -558,20 +595,10 @@ async def delete_account(request: Request, user: auth.User = Depends(guard)):
 
     def work():
         try:
-            delete_rows(user.id)
-        except (db.Unavailable, psycopg.OperationalError) as exc:
-            log.error("the rows of an account could not be deleted: %s", exc)
-            raise HTTPException(status_code=503, detail=DATABASE_UNAVAILABLE) from exc
-        try:
-            kv.delete_user_keys(user.id)
-        except (redis.RedisError, OSError) as exc:
-            log.error("the keys of user %s could not be deleted", user.id, exc_info=True)
-            raise HTTPException(status_code=503, detail=KEYS_INCOMPLETE) from exc
-        try:
-            delete_auth_user(user.id)
-        except AuthDeletionFailed as exc:
-            log.error("the auth user %s could not be deleted: %s", user.id, exc)
-            raise HTTPException(status_code=503, detail=DELETION_INCOMPLETE) from exc
+            erase_account(user.id)
+        except ErasureFailed as exc:
+            log.error("the account of user %s could not be erased", user.id, exc_info=True)
+            raise HTTPException(status_code=503, detail=ERASURE_FAILURES[exc.step]) from exc
 
     await run_in_threadpool(work)
     return Response(status_code=204)

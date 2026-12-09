@@ -22,6 +22,9 @@
       ]
     }
   ],
+  "schedules": {
+    "expire": { "schedule": "0 * * * *", "path": "/api/jobs/expire", "requestMethod": "POST" }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }

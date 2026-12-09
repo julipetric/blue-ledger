@@ -151,6 +151,11 @@ def database_admin_url() -> str | None:
     return _first_env("DATABASE_ADMIN_URL")
 
 
+def cron_secret() -> str | None:
+    """The bearer token the platform's scheduler sends to the job routes."""
+    return _first_env("CRON_SECRET")
+
+
 def redis_url() -> str | None:
     return _first_env("REDIS_URL", "KV_URL")
 
