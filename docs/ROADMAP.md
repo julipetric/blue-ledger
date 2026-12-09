@@ -25,9 +25,10 @@ marked **CHECKPOINT** and stop there.
 | Frontend | SvelteKit 2 + Svelte 5 (runes), ECharts, `adapter-static` SPA. |
 | Data location | Every data path comes from env vars (`LEDGER_FILE`, `PLAN_FILE`, `BUCKETS_FILE`, `SNAPSHOT_LOG`, `FX_HISTORY_CSV`, `CONTRIBUTIONS_CSV`, …). Defaults point to `demo/`. |
 | Demo data | Fully synthetic and deterministic (fixed seed, fixed date range). Brokers are generic (`Alpha`, `Beta`, `Gamma`); instruments are fictional tickers that keep the real instrument classes. |
-| Hosting | Vercel. The dashboard is a static build over pre-exported JSON. Python functions: the settings compute endpoint, and the agent (Phase 7–8). |
+| Hosting | Vercel. The public demo is a static build over pre-exported JSON plus the settings compute endpoint. Accounts and the assistant run in one FastAPI function over Supabase (Postgres, Auth) and Upstash Redis, with an hourly expiry schedule. |
 | Sync | GitHub Actions on a schedule, as a reusable workflow the private data repo calls. |
-| Agent | One shared tool layer, exposed twice: as an MCP server and as a web chat on the Claude API. |
+| Agent | A server-side assistant on the Claude API (`backend/assistant.py`, `backend/agent/`): it reads the book through tools and only proposes entries; the person records them from a card the engine builds. Every message passes a scope and manipulation guard on Claude Haiku first. Runbooks in `docs/agent/` serve an agent working on journal files on disk. |
+| Data protection | Books, settings, conversations and proposals are encrypted at rest per user (AES-256-GCM, data keys wrapped by `DATA_MASTER_KEY`); the API connects as `bl_api` under forced row-level security. The person controls the assistant (off until consent), chat retention, export and deletion, and sees an activity record. Optional TOTP, enforced by the API. Design: `docs/superpowers/specs/2026-12-05-server-assistant-and-trust-design.md`. |
 | LLM model | Read from env (`CHAT_MODEL`); default `claude-opus-5-5`. The public demo sets its own model and spend cap. |
 | Write path | Every ledger write goes through the validation gate (`record` module): validate the draft against the full ledger in-process, append only on zero errors. No other code path writes a journal. |
 
@@ -151,37 +152,34 @@ the views on the Vercel preview.
 **CHECKPOINT B — private repo.** Wiring the owner's private repo to the workflow (and later to
 this engine as a dependency) changes real books: propose the exact diff and wait for approval.
 
-## Phase 7 — Agent tool layer and MCP server
+## Phases 7–8 — Server assistant and trust controls
 
-- `agent/tools.py`: `get_snapshot`, `query` (allocation / drift / goals /
-  assess), `preview_transaction` (validate a draft, return the entry and any loader errors),
-  `record_transaction` (validate again and persist).
-- Storage backends behind one interface: `LocalStore` (files), `GitHubStore` (reads via the
-  GitHub contents API, commits with the file's sha as precondition so concurrent writes
-  conflict instead of overwriting), `EphemeralStore` (per-session in-memory copy, discarded).
-- MCP server (Python MCP SDK, streamable HTTP) deployable as a Vercel function. Demo mode uses
-  `EphemeralStore`; owner mode requires OAuth and uses `GitHubStore`.
+The design is `docs/superpowers/specs/2026-12-05-server-assistant-and-trust-design.md` and the
+plan `docs/superpowers/plans/2026-12-09-server-assistant-and-trust.md`.
 
-**Done when:** the MCP server works from Claude Code locally against the demo, and a recorded
-transaction in ephemeral mode never touches disk.
+- Encrypted per-user storage behind row-level security; account API with views, drafts,
+  settings, preferences, activity, export, deletion and anonymous sandboxes.
+- Entry summaries built by the engine (`vault.describe`) for the confirm card.
+- Message guard: hygiene plus a Claude Haiku scope classifier that fails closed.
+- The assistant loop and tools on the server, streamed over SSE, with Record and Discard
+  continuations, per-user quotas and a global daily spend cap.
+- Hourly expiry of conversations and idle sandboxes.
+- Frontend over the server: assistant page with summary cards, Privacy & data page,
+  sandbox, second factor, sign out everywhere.
+- An eval set for the assistant and the guard, with a live runner that needs the owner's
+  approval to spend.
 
-## Phase 8 — Web chat
+**Done when:** the spec's acceptance criteria hold, the test suites pass, and the live eval
+run's results are recorded in the README.
 
-- Chat UI in the SvelteKit app: streaming responses, and a confirm card that shows the
-  beancount draft from `preview_transaction` before `record_transaction` runs.
-- Backend `/api/chat` (FastAPI on Vercel Python runtime) using the Anthropic Python SDK tool
-  runner over the same tool layer; system prompt built from `docs/agent/*.md`.
-- Non-directive advisor rules enforced by a test (port `test_no_directive_tokens`).
-- Demo safeguards: per-IP rate limit, max turns per session, output cap, daily spend cap,
-  bot protection. Owner mode behind auth.
-
-**CHECKPOINT C — spend.** Deploying anything that uses an API key spends the owner's money:
-the owner sets the key, the demo model and the spend cap.
+**CHECKPOINT C — spend.** Stop before deploying. The owner sets the environment variables
+and the API account's spend limit, approves the live eval run, picks the models from its
+results, and approves the push and pull request.
 
 ## Phase 9 — Portfolio polish
 
 - English README: what it is, architecture diagram, the currency lenses, the validation gate,
-  screenshots, a GIF of a trade recorded through the chat, live demo link, self-hosting guide.
+  screenshots, a GIF of an entry recorded through the assistant, live demo link, self-hosting guide.
 
 ---
 
