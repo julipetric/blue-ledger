@@ -9,8 +9,11 @@ and returns how many conversations and sandboxes it removed.
 * A sandbox is an account whose preferences say `sandbox`, whose Supabase Auth user is
   anonymous and whose `last_used_at` is more than SANDBOX_IDLE before `now`. Its rows, its
   Redis keys and its Auth user are deleted in the order of `me.erase_account`. A sandbox whose
-  Auth user has since been linked to an email is an account: it is kept and its `sandbox`
-  flag is cleared.
+  Auth user has been linked to an email is an account: it is kept and its `sandbox` flag is
+  cleared. The conditions are read again just before each erasure, so an account that
+  converted or was used after the selection is skipped and not counted. At most
+  MAX_SANDBOXES_PER_RUN sandboxes are selected per run, longest idle first; the rest wait
+  for the next run.
 * Each sandbox is erased on its own: one that fails is logged and left for the next run
   while the others proceed, and only completed erasures are counted. The `preferences` row
   of a sandbox stays until its Auth user is deleted, so an interrupted erasure is selected
@@ -37,23 +40,44 @@ from backend import db, me
 from scripts import config
 
 SANDBOX_IDLE = timedelta(days=7)
+# Erasures per run; sandboxes beyond the cap are selected again by the next run.
+MAX_SANDBOXES_PER_RUN = 200
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/jobs")
 
 
-def _idle_sandboxes(conn: psycopg.Connection, now: datetime) -> list[uuid.UUID]:
-    """Users to erase; accounts that left the sandbox state lose the flag instead."""
+def _clear_converted_flags(conn: psycopg.Connection) -> None:
+    """Clear `sandbox` on every account whose Auth user is no longer anonymous."""
     conn.execute(
         "update preferences p set sandbox = false from auth.users u"
         " where u.id = p.user_id and p.sandbox and u.is_anonymous is not true"
     )
+
+
+def _idle_sandboxes(conn: psycopg.Connection, now: datetime) -> list[uuid.UUID]:
+    """Up to MAX_SANDBOXES_PER_RUN sandboxes idle since before `now - SANDBOX_IDLE`, longest idle first."""
     rows = conn.execute(
         "select p.user_id from preferences p join auth.users u on u.id = p.user_id"
-        " where p.sandbox and u.is_anonymous and p.last_used_at < %s order by p.last_used_at",
-        (now - SANDBOX_IDLE,),
+        " where p.sandbox and u.is_anonymous and p.last_used_at < %s order by p.last_used_at limit %s",
+        (now - SANDBOX_IDLE, MAX_SANDBOXES_PER_RUN),
     ).fetchall()
     return [row[0] for row in rows]
+
+
+def _still_idle_sandbox(user_id: uuid.UUID, now: datetime) -> bool:
+    """Whether `user_id` is still an anonymous sandbox idle for SANDBOX_IDLE, read just before
+    its erasure. An account that linked an email or was used since the candidates were selected
+    is not one; a converted account also loses its `sandbox` flag."""
+    with db.admin_tx() as conn:
+        row = conn.execute(
+            "select 1 from preferences p join auth.users u on u.id = p.user_id"
+            " where p.user_id = %s and p.sandbox and u.is_anonymous and p.last_used_at < %s",
+            (user_id, now - SANDBOX_IDLE),
+        ).fetchone()
+        if row is None:
+            _clear_converted_flags(conn)
+        return row is not None
 
 
 def expire(now: datetime) -> dict[str, int]:
@@ -62,11 +86,14 @@ def expire(now: datetime) -> dict[str, int]:
         conversations = conn.execute(
             "delete from conversations where expires_at < %s", (now,)
         ).rowcount
+        _clear_converted_flags(conn)
         sandboxes = _idle_sandboxes(conn, now)
 
     erased = 0
     for user_id in sandboxes:
         try:
+            if not _still_idle_sandbox(user_id, now):
+                continue
             me.erase_account(user_id, keep_preferences=True)
         except Exception:
             log.error("the sandbox %s could not be erased", user_id, exc_info=True)

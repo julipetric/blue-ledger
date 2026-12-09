@@ -11,7 +11,8 @@ live API serve the same names.
 Bind uvicorn to 127.0.0.1 when serving real books: the API exposes the whole portfolio.
 The signed-in routes (backend/me.py), the assistant routes (backend/assistant.py), the job
 routes (backend/jobs.py) and the settings routes (backend/compute.py) are registered before
-the generic GET routes, which share their paths. API routes are registered before the static mount, which is a catch-all for "/".
+the generic GET routes, which share their paths. API routes are registered before the static
+mount, which is a catch-all for "/".
 """
 
 from __future__ import annotations

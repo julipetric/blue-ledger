@@ -178,6 +178,64 @@ def test_one_failing_sandbox_does_not_stop_the_others_and_a_rerun_retries(
     assert not has_auth_user(vault_db_url, fourth) and not any(counts(vault_db_url, fourth).values())
 
 
+def after_selection(monkeypatch, change):
+    """Run `change(user_ids)` between the selection of the sandboxes and their erasure."""
+    select = jobs._idle_sandboxes
+
+    def selecting(conn, now):
+        selected = select(conn, now)
+        change(selected)
+        return selected
+
+    monkeypatch.setattr(jobs, "_idle_sandboxes", selecting)
+
+
+def test_a_sandbox_that_links_an_email_after_selection_is_kept(vault_db_url, server, auth_admin, monkeypatch):
+    stale = NOW - timedelta(days=8)
+    converting = add_user(vault_db_url, anonymous=True, sandbox=True, last_used=stale)
+    idle = add_user(vault_db_url, anonymous=True, sandbox=True, last_used=stale)
+    server.set(f"bl:views:{converting}:1", "x")
+    after_selection(monkeypatch, lambda _: raw(
+        vault_db_url, "update auth.users set is_anonymous = false, email = 'a@example.test'"
+        " where id = %s returning id", converting))
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 1}
+
+    assert auth_admin == [idle]
+    assert has_auth_user(vault_db_url, converting)
+    assert all(counts(vault_db_url, converting)[table] for table in ("books", "preferences", "activity"))
+    assert len(server.keys(f"bl:*{converting}*")) == 1
+    assert raw(vault_db_url, "select sandbox from preferences where user_id = %s", converting) == [(False,)]
+
+
+def test_a_sandbox_used_after_selection_is_kept(vault_db_url, server, auth_admin, monkeypatch):
+    stale = NOW - timedelta(days=8)
+    busy = add_user(vault_db_url, anonymous=True, sandbox=True, last_used=stale)
+    idle = add_user(vault_db_url, anonymous=True, sandbox=True, last_used=stale)
+    after_selection(monkeypatch, lambda _: raw(
+        vault_db_url, "update preferences set last_used_at = %s where user_id = %s returning user_id",
+        NOW - timedelta(minutes=1), busy))
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 1}
+
+    assert auth_admin == [idle]
+    assert has_auth_user(vault_db_url, busy) and counts(vault_db_url, busy)["books"] == 1
+    assert raw(vault_db_url, "select sandbox from preferences where user_id = %s", busy) == [(True,)]
+
+
+def test_a_run_erases_at_most_the_cap_and_the_next_run_takes_the_rest(vault_db_url, server, auth_admin, monkeypatch):
+    monkeypatch.setattr(jobs, "MAX_SANDBOXES_PER_RUN", 2)
+    users = [add_user(vault_db_url, anonymous=True, sandbox=True, last_used=NOW - timedelta(days=8 + age))
+             for age in range(3)]
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 2}
+    # The longest idle go first.
+    assert set(auth_admin) == {users[1], users[2]} and has_auth_user(vault_db_url, users[0])
+
+    assert jobs.expire(NOW) == {"conversations": 0, "sandboxes": 1}
+    assert not any(has_auth_user(vault_db_url, user) for user in users)
+
+
 def test_route_requires_the_secret(vault_db_url, server, auth_admin, monkeypatch):
     client = TestClient(app)
     user = add_user(vault_db_url)
