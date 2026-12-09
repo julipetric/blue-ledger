@@ -148,7 +148,7 @@ def _assets() -> tuple[str, list[dict[str, Any]], int]:
 # --- spend ---------------------------------------------------------------------------------
 
 
-def _cost(usage: Any, price_in: Decimal, price_out: Decimal, factor: Decimal = Decimal(1)) -> int:
+def usage_cost(usage: Any, price_in: Decimal, price_out: Decimal, factor: Decimal = Decimal(1)) -> int:
     """Micro-USD of a usage record, rounded up. Counts the upstream did not report are zero."""
     def count(name: str) -> int:
         return getattr(usage, name, None) or 0
@@ -171,7 +171,7 @@ def _json_bytes(value: Any) -> int:
     return len(json.dumps(value, ensure_ascii=False).encode())
 
 
-def _model_worst_case(messages: list[dict]) -> int:
+def model_worst_case(messages: list[dict]) -> int:
     price_in, price_out = config.chat_price_input(), config.chat_price_output()
     if price_in is None or price_out is None:
         raise chat_limits.Limited(503, NOT_AVAILABLE)
@@ -180,7 +180,7 @@ def _model_worst_case(messages: list[dict]) -> int:
     return _worst_case(_json_bytes(messages) + _assets()[2], MAX_TOKENS, price_in, price_out, factor)
 
 
-def _guard_worst_case(text: str, previous_reply: str | None) -> int:
+def guard_worst_case(text: str, previous_reply: str | None) -> int:
     price_in, price_out = config.guard_price_input(), config.guard_price_output()
     if price_in is None or price_out is None:
         raise chat_limits.Limited(503, NOT_AVAILABLE)
@@ -214,7 +214,7 @@ async def _release_unsent(reservation: chat_limits.Reservation, exc: BaseExcepti
 # --- the guard's client --------------------------------------------------------------------
 
 
-class _GuardClient:
+class GuardClient:
     """The client the guard calls, wrapped to see its request: whether it was attempted and the
     usage the upstream reported."""
 
@@ -229,9 +229,9 @@ class _GuardClient:
 
 
 class _GuardRequests:
-    """`client.with_options(...)` of a `_GuardClient`; its `messages.create` records into the owner."""
+    """`client.with_options(...)` of a `GuardClient`; its `messages.create` records into the owner."""
 
-    def __init__(self, owner: _GuardClient, client: Any):
+    def __init__(self, owner: GuardClient, client: Any):
         self._owner = owner
         self._client = client
         self.messages = self
@@ -275,6 +275,34 @@ def _fell_back(final: Any) -> bool:
     return any(getattr(entry, "type", None) == "fallback_message" for entry in iterations)
 
 
+async def stream_reply(
+    client: Any, model: str, messages: list[dict[str, Any]], on_text: Callable[[str], None],
+    on_start: Callable[[], None] = lambda: None,
+) -> Any:
+    """One streaming request of the assistant: `on_start()` once the stream is open and
+    `on_text(chunk)` for each piece of text. Returns the final message of the SDK."""
+    async with client.beta.messages.stream(**_request_kwargs(model, messages)) as stream:
+        on_start()
+        async for chunk in stream.text_stream:
+            on_text(chunk)
+        return await stream.get_final_message()
+
+
+def reply_dict(final: Any) -> dict:
+    """The final message as plain dicts, the blocks exactly as the API returned them."""
+    return {
+        "content": [block.to_dict(mode="json") for block in final.content],
+        "stop_reason": final.stop_reason,
+    }
+
+
+def reply_cost(final: Any, price_in: Decimal, price_out: Decimal) -> int:
+    """Micro-USD of the final message: a reply that came from a fallback model settles at
+    FALLBACK_PRICE_FACTOR times the price of the assistant model."""
+    factor = FALLBACK_PRICE_FACTOR if _fell_back(final) else Decimal(1)
+    return usage_cost(final.usage, price_in, price_out, factor)
+
+
 class _AssistantOff(Exception):
     """The assistant was switched off, or its consent text changed, while a turn ran."""
 
@@ -307,30 +335,27 @@ class _Sender:
             raise _AssistantOff
         if reservation is None:
             reservation = await run_in_threadpool(
-                chat_limits.reserve, self._user_key, _model_worst_case(messages))
+                chat_limits.reserve, self._user_key, model_worst_case(messages))
         started = False
+
+        def mark_started() -> None:
+            nonlocal started
+            started = True
+
         try:
             self.attempted = True
-            async with self._client.beta.messages.stream(**_request_kwargs(model, messages)) as stream:
-                started = True
-                async for chunk in stream.text_stream:
-                    on_text(chunk)
-                final = await stream.get_final_message()
+            final = await stream_reply(self._client, model, messages, on_text, mark_started)
         except BaseException as exc:
             await _release_unsent(reservation, exc, started)
             raise
-        factor = FALLBACK_PRICE_FACTOR if _fell_back(final) else Decimal(1)
-        await run_in_threadpool(reservation.settle, _cost(final.usage, price_in, price_out, factor))
-        return {
-            "content": [block.to_dict(mode="json") for block in final.content],
-            "stop_reason": final.stop_reason,
-        }
+        await run_in_threadpool(reservation.settle, reply_cost(final, price_in, price_out))
+        return reply_dict(final)
 
 
 # --- the book the tools read ---------------------------------------------------------------
 
 
-class _Book:
+class Book:
     """A `tools.BookPort` over a snapshot of a user's journal. The views of the snapshot are
     computed once, on first use."""
 
@@ -439,7 +464,7 @@ def _blocks(message: dict) -> list[dict]:
     return [{"type": "text", "text": content}] if isinstance(content, str) else content
 
 
-def _previous_reply(history: list[dict]) -> str | None:
+def previous_reply(history: list[dict]) -> str | None:
     """The text of the last assistant message, or None."""
     for message in reversed(history):
         if message["role"] == "assistant":
@@ -623,7 +648,7 @@ async def _drive(
     result: loop.TurnResult | None = None
     failure: str | None = None
     try:
-        result = await loop.run_turn(sender, messages, _Book(session.journal, session.settings), on_event,
+        result = await loop.run_turn(sender, messages, Book(session.journal, session.settings), on_event,
                                      base=base, sent=sent)
     except Exception as exc:
         log.error("an assistant turn failed", exc_info=True)
@@ -714,12 +739,12 @@ async def post_message(request: Request, user: auth.User = Depends(me.guard)):
         return _launch(lambda emit: _declined(
             session, None, notice, scope=False, sent=set(), reached=False, emit=emit))
 
-    previous = _previous_reply(session.history)
+    previous = previous_reply(session.history)
     client = upstream()
-    watched = _GuardClient(client)
+    watched = GuardClient(client)
     refusal: message_guard.Refused | None = None
     try:
-        reservation = await _reserve(session.key, _guard_worst_case(cleaned, previous))
+        reservation = await _reserve(session.key, guard_worst_case(cleaned, previous))
         try:
             cleaned = await message_guard.check(watched, cleaned, previous)
         except message_guard.Refused as refused:
@@ -729,7 +754,7 @@ async def post_message(request: Request, user: auth.User = Depends(me.guard)):
             raise
         price_in, price_out = config.guard_price_input(), config.guard_price_output()
         if watched.usage is not None and price_in is not None and price_out is not None:
-            await run_in_threadpool(reservation.settle, _cost(watched.usage, price_in, price_out))
+            await run_in_threadpool(reservation.settle, usage_cost(watched.usage, price_in, price_out))
         elif watched.error is None:
             await run_in_threadpool(reservation.release)
         else:
@@ -764,7 +789,7 @@ async def post_message(request: Request, user: auth.User = Depends(me.guard)):
         await run_in_threadpool(_log_sent, user, sent)
         raise _http(exc) from exc
     try:
-        first = await _reserve(session.key, _model_worst_case(messages))
+        first = await _reserve(session.key, model_worst_case(messages))
     except HTTPException:
         await _close(client)
         await run_in_threadpool(_log_sent, user, sent)
@@ -809,7 +834,7 @@ def _load_proposal(user: auth.User, proposal_id: uuid.UUID) -> tuple[_Session, P
         return session, proposal, before, siblings, assistant
 
 
-def _answer(status: str) -> str:
+def proposal_answer(status: str) -> str:
     body: dict[str, Any] = {"status": status}
     if status == "conflict":
         body["message"] = CONFLICT_MESSAGE
@@ -850,7 +875,7 @@ def _settle(session: _Session, proposal: Proposal, before: list[dict], siblings:
              "conflict": "The entry the assistant proposed was not recorded: the portfolio had changed"}[status],
         )
         answered = {"type": "tool_result", "tool_use_id": proposal.tool_use_id,
-                    "content": _answer("declined" if status == "discarded" else status)}
+                    "content": proposal_answer("declined" if status == "discarded" else status)}
         history = [*before, {"role": "user", "content": [answered, *siblings]}]
         store.save_conversation(session.conversation_id, history, store.preferences().retention)
     return status, journal, version, history
@@ -861,8 +886,8 @@ async def _decide(user: auth.User, proposal_id: Any, accept: bool) -> StreamingR
     identifier = _identifier(proposal_id, "proposal id")
     session, proposal, before, siblings, assistant = await run_in_threadpool(_load_proposal, user, identifier)
     probe = [*before, {"role": "user", "content": [
-        {"type": "tool_result", "tool_use_id": proposal.tool_use_id, "content": _answer("conflict")}, *siblings]}]
-    first = await _reserve(session.key, _model_worst_case(probe))
+        {"type": "tool_result", "tool_use_id": proposal.tool_use_id, "content": proposal_answer("conflict")}, *siblings]}]
+    first = await _reserve(session.key, model_worst_case(probe))
     client = upstream()
     try:
         status, journal, version, history = await run_in_threadpool(

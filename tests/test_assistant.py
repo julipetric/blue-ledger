@@ -601,7 +601,7 @@ def test_spend_cap_reserved_before_sending(api, user, fake, server, monkeypatch)
     assert ask(api, user).status_code == 429
     assert fake.calls == [] and spend(server) == 0  # a refused reservation is given back
     # A cap that admits the classifier but not a model request.
-    guard_worst = assistant._guard_worst_case("What do I hold?", None)
+    guard_worst = assistant.guard_worst_case("What do I hold?", None)
     monkeypatch.setenv("CHAT_DAILY_USD_CAP", str((guard_worst + 5000) / 1_000_000))
     response = ask(api, user)
     assert response.status_code == 429
@@ -643,16 +643,16 @@ def test_the_reservation_is_the_worst_case_of_the_request(api, user, fake, serve
     request = len(json.dumps(messages).encode()) + size
     # The default model has fallbacks: the worst case carries the 1.25 margin.
     expected = -(-((request * PRICE_IN * 5 + 8000 * PRICE_OUT * 4) * 5) // 16)
-    assert assistant._model_worst_case(messages) == expected
+    assert assistant.model_worst_case(messages) == expected
     assert spend(server) == GUARD_COST + expected
 
 
 def test_the_reservation_of_a_model_with_fallbacks_covers_their_margin(monkeypatch):
     messages = [{"role": "user", "content": [text("What do I hold?")]}]
     monkeypatch.setenv("CHAT_MODEL", "claude-haiku-5-5")
-    plain = assistant._model_worst_case(messages)
+    plain = assistant.model_worst_case(messages)
     monkeypatch.setenv("CHAT_MODEL", "claude-opus-5-5")
-    with_fallbacks = assistant._model_worst_case(messages)
+    with_fallbacks = assistant.model_worst_case(messages)
     assert with_fallbacks == -(-plain * 5 // 4)
     # A settled reply from a fallback model costs at most what was reserved.
     assert round(micro({"input_tokens": len(json.dumps(messages)) + assistant._assets()[2],
