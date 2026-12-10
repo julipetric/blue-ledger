@@ -54,7 +54,7 @@ iris; a fourth lens onwards continues the series palette.
 
 **Series** (charts with no configured colour), each ≥ 3:1 against `--sheet`:
 
-| Light | `#2b55e6` `#b07d00` `#6e4ff0` `#0f8b8d` `#d9572f` `#c2418a` `#2f8f5b` `#5a6377` |
+| Light | `#2b55e6` `#b07d00` `#6e4ff0` `#0d8284` `#d9572f` `#c2418a` `#2b8455` `#5a6377` |
 |---|---|
 | Dark | `#86a2ff` `#ffd25e` `#a993ff` `#4cc9c9` `#ff9a73` `#f08cc4` `#6fd39a` `#9aa5bd` |
 
