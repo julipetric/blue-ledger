@@ -10,10 +10,12 @@
  * `state.items` is the transcript. Each item has an `id` and a `kind`:
  * - `user` and `assistant` carry `text`, shown as plain text;
  * - `activity` carries the label of what the assistant read;
- * - `error` carries a line to show;
+ * - `error` carries a line to show: a message key (with `params` for its placeholders) or text
+ *   the server sent;
  * - `card` is an entry the assistant proposes: `proposalId`, `entry`, `summary`, `sending`
- *   (Record or Discard was pressed and the answer is under way) and `outcome` (null while the
- *   card waits for an answer, otherwise a key of `OUTCOMES`).
+ *   (Record or Discard was pressed and the answer is under way), `deciding` (`record` or `discard`,
+ *   which of the two) and `outcome` (null while the card waits for an answer, otherwise a key
+ *   of `OUTCOMES`).
  *
  * `returned` holds the text of a message the server refused because consent is needed: the
  * composer takes it back, so the person does not retype it after agreeing.
@@ -25,31 +27,36 @@
  * the next question continues in the same conversation.
  */
 
-import { SERVER_UNREACHABLE } from './transport.js';
-
 const ROOT = '/api/me/assistant';
 
-/** The composer's placeholder while a card waits for its answer. */
-export const ANSWER_FIRST = 'Answer the card above first.';
-export const UNSEEN_PROPOSAL = 'An entry in this conversation is waiting for an answer. Start a new conversation.';
-export const CONVERSATION_FULL = 'This conversation is full. Start a new one.';
-export const CONVERSATION_GONE = 'This conversation is no longer available. Your next message starts a new one.';
-export const LIMIT_REACHED = "You've reached today's limit. Try again tomorrow.";
-export const UNAVAILABLE = 'The assistant is unavailable right now.';
-export const TOO_LONG = 'That message is too long.';
-export const NOT_SENT = 'That message could not be sent.';
-export const SESSION_EXPIRED = 'Your session expired. Sign in again.';
-export const CONNECTION_CUT = 'The connection closed before the reply finished.';
-export const CONFLICT = 'The portfolio changed since this entry was prepared.';
+/*
+ * Messages are catalog keys (namespace `assistant`); the page translates them with `t()`.
+ * Text the server sends (a `detail`, a `declined` or `error` message) is stored as it arrives.
+ */
 
-/** What a card says once it is settled, by outcome. */
+/** The composer's placeholder while a card waits for its answer. */
+export const ANSWER_FIRST = 'assistant.answerFirst';
+export const UNSEEN_PROPOSAL = 'assistant.error.unseenProposal';
+export const CONVERSATION_FULL = 'assistant.error.conversationFull';
+export const CONVERSATION_GONE = 'assistant.error.conversationGone';
+export const LIMIT_REACHED = 'assistant.error.limitReached';
+export const UNAVAILABLE = 'assistant.error.unavailable';
+export const TOO_LONG = 'assistant.error.tooLong';
+export const NOT_SENT = 'assistant.error.notSent';
+export const SESSION_EXPIRED = 'assistant.error.sessionExpired';
+export const CONNECTION_CUT = 'assistant.error.connectionCut';
+export const CONFLICT = 'assistant.outcome.conflict';
+export const SERVER_UNREACHABLE = 'assistant.error.unreachable';
+export const REQUEST_FAILED = 'assistant.error.requestFailed';
+
+/** What a card says once it is settled, by outcome (catalog keys). */
 export const OUTCOMES = {
-	recorded: 'Recorded',
-	declined: 'Discarded',
+	recorded: 'assistant.outcome.recorded',
+	declined: 'assistant.outcome.declined',
 	conflict: CONFLICT,
-	answered: 'This entry was already answered.',
-	gone: 'This entry is no longer available.',
-	unknown: 'Stopped before the outcome arrived. Check the journal.'
+	answered: 'assistant.outcome.answered',
+	gone: 'assistant.outcome.gone',
+	unknown: 'assistant.outcome.unknown'
 };
 
 /** Outcomes after which the entry may be in the book. */
@@ -58,6 +65,21 @@ const MAY_HAVE_CHANGED_BOOK = new Set(['recorded', 'unknown']);
 /** @returns {{items: any[], busy: boolean, conversationId: string | null, consentNeeded: boolean, returned: string | null, owner: string | null}} */
 export function newState() {
 	return { items: [], busy: false, conversationId: null, consentNeeded: false, returned: null, owner: null };
+}
+
+/**
+ * What the transcript should say is under way while `state.busy`, so the page is never silent:
+ * `thinking` (the request is out, or a tool is being used, and no reply text is growing),
+ * `recording` or `discarding` (a card's answer is being sent), `streaming` (the last item is a
+ * reply that is still growing), or null when nothing is under way.
+ * @param {ReturnType<typeof newState>} state
+ * @returns {'thinking' | 'recording' | 'discarding' | 'streaming' | null}
+ */
+export function pendingPhase(state) {
+	if (!state.busy) return null;
+	const card = state.items.find((i) => i.kind === 'card' && i.sending);
+	if (card) return card.deciding === 'discard' ? 'discarding' : 'recording';
+	return state.items.at(-1)?.kind === 'assistant' ? 'streaming' : 'thinking';
 }
 
 /**
@@ -117,6 +139,7 @@ const asSummary = (summary) => ({
  * the server gives for a message it cannot read (422); other bodies are never shown.
  * @param {number} status
  * @param {any} detail the `detail` of the answer
+ * @returns {string | null} a message key or the server's text; null for a status without a fixed line
  */
 function refusal(status, detail) {
 	if (status === 0) return SERVER_UNREACHABLE;
@@ -126,7 +149,7 @@ function refusal(status, detail) {
 	if (status === 429) return LIMIT_REACHED;
 	if (status === 503) return UNAVAILABLE;
 	if (status >= 500) return SERVER_UNREACHABLE;
-	return `The request failed (${status}).`;
+	return null;
 }
 
 /**
@@ -227,7 +250,9 @@ export function createAssistant({ request, state = newState(), onBookChanged = (
 			const full = typeof detail === 'string' && detail.includes('conversation is full');
 			add({ kind: 'error', text: full ? CONVERSATION_FULL : UNSEEN_PROPOSAL });
 		} else {
-			add({ kind: 'error', text: refusal(status, detail) });
+			const text = refusal(status, detail);
+			if (text === null) add({ kind: 'error', text: REQUEST_FAILED, params: { status } });
+			else add({ kind: 'error', text });
 		}
 	}
 
@@ -321,6 +346,7 @@ export function createAssistant({ request, state = newState(), onBookChanged = (
 			const card = openCard();
 			if (!card || card.sending || state.busy) return;
 			card.sending = true;
+			card.deciding = record ? 'record' : 'discard';
 			await run(`${ROOT}/proposals/${encodeURIComponent(card.proposalId)}/${record ? 'record' : 'discard'}`, undefined, true);
 		},
 

@@ -1,0 +1,20 @@
+export default {
+	'allocation.title': 'Distribución | Blue Ledger',
+	'allocation.head.title': 'Distribución',
+	'allocation.head.lead': '{net} en {lens} al {date}, dividido por los grupos del plan.',
+	'allocation.head.leverage': 'Bruto {gross} menos {borrowed} prestado.',
+	'allocation.bucket.title': 'Por grupo del plan',
+	'allocation.bucket.lead': 'Participación en el portafolio neto. Una línea marca un tope; una franja sombreada, un rango objetivo.',
+	'allocation.bucket.label': 'Participación de cada grupo frente a su regla del plan',
+	'allocation.rule.none': 'Sin regla',
+	'allocation.rule.cap': 'Tope {limit}',
+	'allocation.rule.target': 'Objetivo {low}–{high}%',
+	'allocation.rule.suspended': 'Franja suspendida',
+	'allocation.rule.keep': 'Mantener {floor}–{cap}',
+	'allocation.rule.state': '{state}, {drift}',
+	'allocation.broker.title': 'Por broker',
+	'allocation.broker.lead': 'Cada cuenta en cada broker, con el efectivo incluido.',
+	'allocation.broker.broker': 'Broker',
+	'allocation.broker.share': 'Participación',
+	'allocation.broker.bar': 'Barra de participación'
+};

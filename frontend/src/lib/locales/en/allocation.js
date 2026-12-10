@@ -1,0 +1,20 @@
+export default {
+	'allocation.title': 'Allocation | Blue Ledger',
+	'allocation.head.title': 'Allocation',
+	'allocation.head.lead': '{net} in {lens} on {date}, split by the buckets of the plan.',
+	'allocation.head.leverage': 'Gross {gross} less {borrowed} borrowed.',
+	'allocation.bucket.title': 'By plan bucket',
+	'allocation.bucket.lead': 'Share of the net portfolio. A line marks a cap; a shaded band, a target range.',
+	'allocation.bucket.label': 'Share of each bucket against its plan rule',
+	'allocation.rule.none': 'No rule',
+	'allocation.rule.cap': 'Cap {limit}',
+	'allocation.rule.target': 'Target {low}–{high}%',
+	'allocation.rule.suspended': 'Band suspended',
+	'allocation.rule.keep': 'Keep {floor}–{cap}',
+	'allocation.rule.state': '{state}, {drift}',
+	'allocation.broker.title': 'By broker',
+	'allocation.broker.lead': 'Every account at each broker, cash included.',
+	'allocation.broker.broker': 'Broker',
+	'allocation.broker.share': 'Share',
+	'allocation.broker.bar': 'Share bar'
+};

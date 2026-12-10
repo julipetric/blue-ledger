@@ -6,6 +6,7 @@
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
 	import { money, amount, pct, points, longDate, bucketLabel, ruleState, lensOf } from '$lib/format.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 	import Status from '$lib/components/Status.svelte';
 
 	let d = $state(null);
@@ -55,10 +56,10 @@
 	let brokerTotal = $derived(brokers.reduce((s, [, b]) => s + b.value, 0));
 
 	function ruleText(r) {
-		if (r.kind === 'max_pct') return `Cap ${pct(r.threshold_pct, 0)}`;
-		if (r.kind === 'pct_range') return `Target ${r.target_low}–${r.target_high}%`;
-		if (r.suspended) return 'Band suspended';
-		return `Keep ${money(r.floor, lens)}–${money(r.cap, lens)}`;
+		if (r.kind === 'max_pct') return t('allocation.rule.cap', { limit: pct(r.threshold_pct, 0) });
+		if (r.kind === 'pct_range') return t('allocation.rule.target', { low: r.target_low, high: r.target_high });
+		if (r.suspended) return t('allocation.rule.suspended');
+		return t('allocation.rule.keep', { floor: money(r.floor, lens), cap: money(r.cap, lens) });
 	}
 
 	function driftText(r) {
@@ -68,7 +69,7 @@
 </script>
 
 <svelte:head>
-	<title>Allocation | Blue Ledger</title>
+	<title>{t('allocation.title')}</title>
 </svelte:head>
 
 {#if error}
@@ -77,12 +78,18 @@
 	<Status state="loading" lines={7} />
 {:else}
 	<div class="page-head">
-		<h1>Allocation</h1>
+		<h1>{t('allocation.head.title')}</h1>
 		<p>
-			{money(meta.net_total, lens)} in {lens.label} on {longDate(meta.valuation_date)}, split by
-			the buckets of the plan.
+			{t('allocation.head.lead', {
+				net: money(meta.net_total, lens),
+				lens: lens.label,
+				date: longDate(meta.valuation_date)
+			})}
 			{#if meta.leverage > 0}
-				Gross {money(meta.gross_total, lens)} less {money(meta.leverage, lens)} borrowed.
+				{t('allocation.head.leverage', {
+					gross: money(meta.gross_total, lens),
+					borrowed: money(meta.leverage, lens)
+				})}
 			{/if}
 		</p>
 	</div>
@@ -90,15 +97,15 @@
 	<section class="section" aria-labelledby="bucket-h">
 		<header>
 			<div>
-				<h2 id="bucket-h">By plan bucket</h2>
-				<p>Share of the net portfolio. A line marks a cap; a shaded band, a target range.</p>
+				<h2 id="bucket-h">{t('allocation.bucket.title')}</h2>
+				<p>{t('allocation.bucket.lead')}</p>
 			</div>
 		</header>
 
-		<div class="scale" role="table" aria-label="Share of each bucket against its plan rule">
+		<div class="scale" role="table" aria-label={t('allocation.bucket.label')}>
 			<div class="axis" aria-hidden="true">
-				{#each ticks as t}
-					<span style="left: {at(t)}">{t}%</span>
+				{#each ticks as tick}
+					<span style="left: {at(tick)}">{tick}%</span>
 				{/each}
 			</div>
 			{#each buckets as b (b.id)}
@@ -113,8 +120,8 @@
 					</div>
 					<div class="bar-cell" role="cell">
 						<div class="lane">
-							{#each ticks as t}
-								<span class="grid" style="left: {at(t)}"></span>
+							{#each ticks as tick}
+								<span class="grid" style="left: {at(tick)}"></span>
 							{/each}
 							<span class="bar" style="width: {at(b.pct)}; background: {b.color ?? 'var(--accent)'}"></span>
 							{#each b.rules as r (r.rule)}
@@ -139,9 +146,9 @@
 						{#each b.rules as r (r.rule)}
 							{@const s = ruleState(r)}
 							<span>{ruleText(r)}</span>
-							<span class="tag {s.key}">{s.word}{driftText(r) ? `, ${driftText(r)}` : ''}</span>
+							<span class="tag {s.key}">{driftText(r) ? t('allocation.rule.state', { state: tm(s.word), drift: driftText(r) }) : tm(s.word)}</span>
 						{:else}
-							<span class="muted">No rule</span>
+							<span class="muted">{t('allocation.rule.none')}</span>
 						{/each}
 					</div>
 				</div>
@@ -150,11 +157,11 @@
 	</section>
 
 	<section class="section brokers" aria-labelledby="broker-h">
-		<h2 id="broker-h">By broker</h2>
-		<p class="muted">Every account at each broker, cash included.</p>
+		<h2 id="broker-h">{t('allocation.broker.title')}</h2>
+		<p class="muted">{t('allocation.broker.lead')}</p>
 		<table class="ledger">
 			<thead>
-				<tr><th>Broker</th><th class="num">{lens.symbol}</th><th class="num">Share</th><th class="bar-col"><span class="sr-only">Share bar</span></th></tr>
+				<tr><th>{t('allocation.broker.broker')}</th><th class="num">{lens.symbol}</th><th class="num">{t('allocation.broker.share')}</th><th class="bar-col"><span class="sr-only">{t('allocation.broker.bar')}</span></th></tr>
 			</thead>
 			<tbody>
 				{#each brokers as [name, b] (name)}

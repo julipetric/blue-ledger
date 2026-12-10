@@ -9,19 +9,26 @@
 	import { auth, isSandbox, isSignedIn, signOut } from '$lib/auth.svelte.js';
 	import { account, deleteBook, exportAll, messagesOf } from '$lib/account.svelte.js';
 	import { downloadText } from '$lib/download.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 
 	/** @type {'main' | 'delete-book' | 'leave-sandbox'} */
 	let view = $state('main');
 	let open = $state(false);
 	let busy = $state(false);
+	/** Raw messages of the failed action: catalog keys or server text. */
 	let error = $state(null);
+	/** Catalog key of the confirmation shown after an action. */
 	let done = $state(null);
 	let root = $state();
 
 	let sandbox = $derived(isSandbox());
 	let hasBook = $derived(!!account.book);
-	let who = $derived(sandbox ? 'Sandbox' : (account.user?.email ?? auth.session?.user?.email ?? 'Account'));
-	let tag = $derived(sandbox ? 'Temporary' : hasBook ? 'Your portfolio' : 'No portfolio');
+	let who = $derived(
+		sandbox ? t('account.menu.sandbox') : (account.user?.email ?? auth.session?.user?.email ?? t('account.menu.account'))
+	);
+	let tag = $derived(
+		sandbox ? t('account.menu.tag.temporary') : hasBook ? t('account.menu.tag.portfolio') : t('account.menu.tag.none')
+	);
 
 	function show(v) {
 		view = v;
@@ -60,7 +67,7 @@
 			await action();
 			return true;
 		} catch (e) {
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 			return false;
 		} finally {
 			busy = false;
@@ -82,14 +89,14 @@
 				downloadText(`blue-ledger-export-${stamp()}.json`, JSON.stringify(await exportAll(), null, 2), 'application/json');
 			})
 		) {
-			done = 'Your export was downloaded.';
+			done = 'account.menu.exported';
 		}
 	}
 
 	async function removeBook() {
 		if (await run(deleteBook)) {
 			show('main');
-			done = 'Portfolio deleted.';
+			done = 'account.menu.deleted';
 		}
 	}
 </script>
@@ -114,51 +121,49 @@
 
 				{#if view === 'main'}
 					{#if sandbox}
-						<p class="muted small">
-							A sandbox is a temporary copy of the demo portfolio. It is deleted 7 days after you last use it.
-						</p>
-						<a class="btn small primary" href="/login" onclick={close}>Create an account</a>
+						<p class="muted small">{t('account.menu.sandboxNote')}</p>
+						<a class="btn small primary" href="/login" onclick={close}>{t('account.menu.createAccount')}</a>
 					{:else}
 						<p class="muted small">
-							{hasBook ? 'The pages show your own portfolio.' : 'The pages show the demo portfolio.'}
+							{hasBook ? t('account.menu.showsOwn') : t('account.menu.showsDemo')}
 						</p>
 					{/if}
 					<div class="actions">
-						<button class="btn small" type="button" disabled={busy} onclick={download}>Export my data</button>
+						<button class="btn small" type="button" disabled={busy} onclick={download}>{t('account.menu.export')}</button>
 						{#if hasBook && !sandbox}
-							<button class="btn small" type="button" onclick={() => show('delete-book')}>Delete my portfolio</button>
+							<button class="btn small" type="button" onclick={() => show('delete-book')}>{t('account.menu.deleteBook')}</button>
 						{/if}
 					</div>
 					{#if !sandbox}
-						<a class="small" href="/settings#account-h" onclick={close}>Security</a>
+						<a class="small" href="/settings#account-h" onclick={close}>{t('account.menu.security')}</a>
 					{/if}
-					<a class="small" href="/privacy" onclick={close}>Privacy &amp; data</a>
+					<a class="small" href="/privacy" onclick={close}>{t('account.menu.privacy')}</a>
 					<button class="btn small" type="button" disabled={busy} onclick={() => (sandbox ? show('leave-sandbox') : out())}>
-						Sign out
+						{t('account.menu.signOut')}
 					</button>
 
 				{:else if view === 'delete-book'}
-					<p class="small">Delete your portfolio, its settings and its conversations? This cannot be undone.</p>
+					<p class="small">{t('account.menu.deleteBookConfirm')}</p>
 					<div class="actions">
-						<button class="btn danger small" type="button" disabled={busy} onclick={removeBook}>Delete portfolio</button>
-						<button class="btn small" type="button" onclick={() => show('main')}>Keep it</button>
+						<button class="btn danger small" type="button" disabled={busy} onclick={removeBook}>{t('account.menu.deleteBookButton')}</button>
+						<button class="btn small" type="button" onclick={() => show('main')}>{t('account.menu.keepIt')}</button>
 					</div>
 
 				{:else if view === 'leave-sandbox'}
-					<p class="small">A sandbox cannot be opened again once you sign out. It is deleted after 7 days.</p>
+					<p class="small">{t('account.menu.leaveSandbox')}</p>
 					<div class="actions">
-						<button class="btn danger small" type="button" disabled={busy} onclick={out}>Sign out</button>
-						<button class="btn small" type="button" onclick={() => show('main')}>Stay</button>
+						<button class="btn danger small" type="button" disabled={busy} onclick={out}>{t('account.menu.signOut')}</button>
+						<button class="btn small" type="button" onclick={() => show('main')}>{t('account.menu.stay')}</button>
 					</div>
 				{/if}
 
-				{#if error}<p class="notice alert small" role="alert">{error}</p>{/if}
-				{#if done}<p class="notice ok small" role="status">{done}</p>{/if}
+				{#if error}<p class="notice alert small" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
+				{#if done}<p class="notice ok small" role="status">{t(done)}</p>{/if}
 			</div>
 		{/if}
 	</div>
 {:else}
-	<a class="signin" href="/login">Sign in</a>
+	<a class="signin" href="/login">{t('account.menu.signIn')}</a>
 {/if}
 
 <style>

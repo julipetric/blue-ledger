@@ -2,8 +2,10 @@
 	// An account with no book yet: choose how to start one. The server creates the book and
 	// keeps it encrypted at rest.
 	import { createBook, messagesOf } from '$lib/account.svelte.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 
 	let busy = $state(null);
+	/** Raw messages of the failed step: catalog keys or server text. */
 	let error = $state(null);
 
 	/** @param {'demo' | 'empty'} seed */
@@ -13,7 +15,7 @@
 		try {
 			await createBook(seed);
 		} catch (e) {
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 		} finally {
 			busy = null;
 		}
@@ -21,20 +23,17 @@
 </script>
 
 <section class="card" aria-labelledby="onboard-h">
-	<h2 id="onboard-h">Set up your portfolio</h2>
-	<p class="muted">
-		Begin with the demo portfolio to explore every page with sample holdings you can edit, or start empty and record your
-		own entries in the journal.
-	</p>
+	<h2 id="onboard-h">{t('account.onboarding.title')}</h2>
+	<p class="muted">{t('account.onboarding.text')}</p>
 	<div class="actions">
 		<button class="btn primary" type="button" disabled={busy !== null} onclick={() => start('demo')}>
-			{busy === 'demo' ? 'Creating…' : 'Start with the demo portfolio'}
+			{busy === 'demo' ? t('account.onboarding.creating') : t('account.onboarding.demo')}
 		</button>
 		<button class="btn" type="button" disabled={busy !== null} onclick={() => start('empty')}>
-			{busy === 'empty' ? 'Creating…' : 'Start empty'}
+			{busy === 'empty' ? t('account.onboarding.creating') : t('account.onboarding.empty')}
 		</button>
 	</div>
-	{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
+	{#if error}<p class="notice alert" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
 </section>
 
 <style>

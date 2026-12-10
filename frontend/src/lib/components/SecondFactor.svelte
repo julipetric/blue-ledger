@@ -3,9 +3,11 @@
 	// app. The account is not read until the code is entered; the server refuses the token
 	// before that.
 	import { auth, signOut, verifyCode, messagesOf } from '$lib/auth.svelte.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 
 	let code = $state('');
 	let busy = $state(false);
+	/** Raw messages of the failed step: catalog keys or server text. */
 	let error = $state(null);
 
 	async function submit() {
@@ -15,7 +17,7 @@
 			await verifyCode(code);
 			code = '';
 		} catch (e) {
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 		} finally {
 			busy = false;
 		}
@@ -27,7 +29,7 @@
 		try {
 			await signOut('local');
 		} catch (e) {
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 		} finally {
 			busy = false;
 		}
@@ -35,10 +37,9 @@
 </script>
 
 <section class="card" aria-labelledby="code-h">
-	<h1 id="code-h">Enter your code</h1>
+	<h1 id="code-h">{t('account.factor.title')}</h1>
 	<p class="muted">
-		{auth.session?.user?.email ?? 'This account'} is protected by an authenticator app. Enter the 6-digit code it shows to
-		open your portfolio.
+		{t('account.factor.text', { who: auth.session?.user?.email ?? t('account.factor.thisAccount') })}
 	</p>
 	<form
 		onsubmit={(e) => {
@@ -47,7 +48,7 @@
 		}}
 	>
 		<div class="field">
-			<label for="totp-code">Code</label>
+			<label for="totp-code">{t('account.factor.code')}</label>
 			<input
 				id="totp-code"
 				type="text"
@@ -61,11 +62,11 @@
 		</div>
 		<div class="actions">
 			<button class="btn primary" type="submit" disabled={busy || code.trim().length !== 6}>
-				{busy ? 'Checking…' : 'Continue'}
+				{busy ? t('account.factor.checking') : t('account.factor.continue')}
 			</button>
-			<button class="btn" type="button" disabled={busy} onclick={leave}>Sign out</button>
+			<button class="btn" type="button" disabled={busy} onclick={leave}>{t('account.factor.signOut')}</button>
 		</div>
-		{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
+		{#if error}<p class="notice alert" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
 	</form>
 </section>
 

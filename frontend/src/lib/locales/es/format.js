@@ -1,0 +1,21 @@
+export default {
+	"format.points": "{value} pts",
+	"format.compact.thousand": "mil",
+	"format.compact.million": "M",
+	"format.type.equity": "Renta variable",
+	"format.type.fixedIncome": "Renta fija",
+	"format.type.moneyMarket": "Mercado monetario",
+	"format.type.cash": "Efectivo",
+	"format.type.crypto": "Cripto",
+	"format.rule.suspended": "Suspendido",
+	"format.rule.alert": "Por encima del tope",
+	"format.rule.warn": "Por debajo del piso",
+	"format.rule.soft": "Fuera de objetivo",
+	"format.rule.ok": "Dentro de los límites",
+	"format.retention.none.label": "No conservar",
+	"format.retention.none.rule": "Se borra al cerrar la conversación o tras 24 horas sin actividad.",
+	"format.retention.30d.label": "30 días",
+	"format.retention.30d.rule": "Se borra cuando pasan 30 días sin un mensaje nuevo.",
+	"format.retention.forever.label": "Hasta que borres tu portafolio o tu cuenta",
+	"format.retention.forever.rule": "Cerrar una conversación no la borra."
+};

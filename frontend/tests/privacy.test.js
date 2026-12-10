@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+const { default: catalog } = await import('../src/lib/locales/en/format.js');
 const { RETENTION_OPTIONS, activityTime } = await import('../src/lib/privacy.js');
 
 test('the retention options are the three values the server accepts, in order', () => {
@@ -9,8 +10,8 @@ test('the retention options are the three values the server accepts, in order', 
 		['none', '30d', 'forever']
 	);
 	for (const option of RETENTION_OPTIONS) {
-		assert.ok(option.label.length > 0);
-		assert.ok(option.rule.endsWith('.'));
+		assert.ok(option.label in catalog);
+		assert.ok(catalog[option.rule].endsWith('.'));
 	}
 });
 

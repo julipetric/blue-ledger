@@ -10,6 +10,7 @@
 	//                  cap_pct, arrow, phase, phase_label, show_progress_bar,
 	//                  progress_toward_target, note}]
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n.svelte.js';
 	import { getAll } from '$lib/api.js';
 	import { money, pct, noteLines, humanize, lensOf, planningLens } from '$lib/format.js';
 	import Status from '$lib/components/Status.svelte';
@@ -29,29 +30,34 @@
 	let goals = $derived(d?.goals.goals ?? []);
 	let notes = $derived(noteLines(d?.display.notes));
 
-	const estimate = (g) => (g.eta_months != null ? `about ${Math.round(g.eta_months)} months` : null);
+	const estimate = (g) => (g.eta_months != null ? t('goals.eta', { count: Math.round(g.eta_months) }) : null);
 
-	const PHASES = { grow: 'Grow', reduce: 'Reduce', monitor: 'Watch the cap', operational: 'Operational' };
+	const PHASES = {
+		grow: 'goals.phase.grow',
+		reduce: 'goals.phase.reduce',
+		monitor: 'goals.phase.monitor',
+		operational: 'goals.phase.operational'
+	};
 	const ARROWS = { up: '↑', down: '↓', check: '✓' };
 
 	// phase_label is "<phase>" or "<phase> · <condition>"; the condition reads as a clause.
 	function phaseText(row) {
 		const [, ...rest] = row.phase_label.split(' · ');
-		const phase = PHASES[row.phase] ?? humanize(row.phase);
+		const phase = PHASES[row.phase] ? t(PHASES[row.phase]) : humanize(row.phase);
 		// A monitored bucket's condition repeats its cap, already shown in the Target column.
 		if (row.phase === 'monitor' || rest.length === 0) return phase;
-		return `${phase}, ${rest.join(', ')}`;
+		return t('goals.phase.withCondition', { phase, condition: rest.join(', ') });
 	}
 
 	function targetText(row) {
-		if (row.target_low != null && row.target_high != null) return `${row.target_low}–${row.target_high}%`;
-		if (row.cap_pct != null) return `at most ${row.cap_pct}%`;
+		if (row.target_low != null && row.target_high != null) return t('goals.target.range', { low: row.target_low, high: row.target_high });
+		if (row.cap_pct != null) return t('goals.target.atMost', { cap: row.cap_pct });
 		return '—';
 	}
 </script>
 
 <svelte:head>
-	<title>Goals | Blue Ledger</title>
+	<title>{t('goals.title')} | Blue Ledger</title>
 </svelte:head>
 
 {#if error}
@@ -60,14 +66,14 @@
 	<Status state="loading" lines={8} />
 {:else}
 	<div class="page-head">
-		<h1>Goals</h1>
-		<p>The savings goals in the order they are funded, and where each bucket is headed.</p>
+		<h1>{t('goals.heading')}</h1>
+		<p>{t('goals.intro')}</p>
 	</div>
 
 	<section class="section" aria-labelledby="goals-h">
-		<h2 id="goals-h">Goal sequence</h2>
+		<h2 id="goals-h">{t('goals.sequence.heading')}</h2>
 		{#if goals.length === 0}
-			<Status state="empty" message="No goals are set. Add them under `goals` in plan.yaml." />
+			<Status state="empty" message={t('goals.empty')} />
 		{:else}
 			<ol class="goals">
 				{#each goals as g, i (g.id)}
@@ -77,18 +83,18 @@
 						<div class="body">
 							<div class="title">
 								<h3>{g.name}</h3>
-								{#if g.done}<span class="tag done">Reached</span>{/if}
+								{#if g.done}<span class="tag done">{t('goals.reached')}</span>{/if}
 							</div>
 							<p>
 								<strong>{money(g.current, lens)}</strong>
-								<span class="muted">of {money(g.amount, lens)}</span>{#if !g.done && estimate(g)},
+								<span class="muted">{t('goals.of', { amount: money(g.amount, lens) })}</span>{#if !g.done && estimate(g)},
 									<strong>{estimate(g)}</strong>{/if}.
 							</p>
-							<div class="track" role="progressbar" aria-label="{g.name} funded" aria-valuenow={Math.round(f)} aria-valuemin="0" aria-valuemax="100">
+							<div class="track" role="progressbar" aria-label={t('goals.fundedAria', { name: g.name })} aria-valuenow={Math.round(f)} aria-valuemin="0" aria-valuemax="100">
 								<div class="fill" class:full={g.done} style="width: {f}%"></div>
 							</div>
 							<p class="muted small">
-								{g.done ? 'Funded.' : `${money(g.gap, lens)} to go, ${pct(f, 0)} funded.`}
+								{g.done ? t('goals.funded') : t('goals.toGo', { gap: money(g.gap, lens), pct: pct(f, 0) })}
 							</p>
 							{#if g.note}<p class="note">{g.note}</p>{/if}
 						</div>
@@ -97,8 +103,7 @@
 			</ol>
 			{#if d.goals.savings_per_month}
 				<p class="muted small estimate">
-					Months are estimates: the gaps of this and every earlier goal divided by savings of
-					{money(d.goals.savings_per_month, lens)} a month. They are not committed dates.
+					{t('goals.estimateNote', { amount: money(d.goals.savings_per_month, lens) })}
 				</p>
 			{/if}
 		{/if}
@@ -106,11 +111,11 @@
 
 	{#if d.targets.length > 0}
 		<section class="section" aria-labelledby="tg-h">
-			<h2 id="tg-h">Direction by bucket</h2>
-			<p class="lead">Where new money goes. Arrows show the way each bucket should move.</p>
+			<h2 id="tg-h">{t('goals.direction.heading')}</h2>
+			<p class="lead">{t('goals.direction.lead')}</p>
 			<ul class="targets">
 				<li class="cols" aria-hidden="true">
-					<span>Bucket</span><span class="num">Now</span><span class="num">Target</span><span>Plan</span>
+					<span>{t('goals.col.bucket')}</span><span class="num">{t('goals.col.now')}</span><span class="num">{t('goals.col.target')}</span><span>{t('goals.col.plan')}</span>
 				</li>
 				{#each d.targets as row (row.bucket)}
 					<li>
@@ -119,15 +124,15 @@
 							{#if row.note}<span class="row-note">{row.note}</span>{/if}
 						</div>
 						<div class="num">
-							<span class="lbl">Now</span>
+							<span class="lbl">{t('goals.col.now')}</span>
 							{row.current_value != null ? money(row.current_value, lens) : pct(row.current_pct)}
 							{#if row.show_progress_bar && row.progress_toward_target != null}
-								<span class="row-note">{pct(row.progress_toward_target, 0)} of the way</span>
+								<span class="row-note">{t('goals.ofTheWay', { pct: pct(row.progress_toward_target, 0) })}</span>
 							{/if}
 						</div>
-						<div class="num"><span class="lbl">Target</span>{targetText(row)}</div>
+						<div class="num"><span class="lbl">{t('goals.col.target')}</span>{targetText(row)}</div>
 						<div class="plan">
-							<span class="lbl">Plan</span>
+							<span class="lbl">{t('goals.col.plan')}</span>
 							{#if ARROWS[row.arrow]}<span class="arrow" aria-hidden="true">{ARROWS[row.arrow]}</span>{/if}
 							{phaseText(row)}
 						</div>
@@ -139,7 +144,7 @@
 
 	{#if notes.length > 0}
 		<section class="section notes" aria-labelledby="notes-h">
-			<h2 id="notes-h">Notes from the plan</h2>
+			<h2 id="notes-h">{t('goals.notes.heading')}</h2>
 			{#each notes as n}
 				<p>{#if n.title}<strong>{n.title}.</strong> {/if}{n.text}</p>
 			{/each}

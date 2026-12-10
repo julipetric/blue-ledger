@@ -17,24 +17,31 @@
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import Onboarding from '$lib/components/Onboarding.svelte';
 	import SecondFactor from '$lib/components/SecondFactor.svelte';
+	import AssistantLauncher from '$lib/components/AssistantLauncher.svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.svelte.js';
+	import { i18n, t, initLocale, setLocale } from '$lib/i18n.svelte.js';
+	import { LOCALES } from '$lib/i18n.js';
 
 	let { children } = $props();
 
+	// Marks where a link goes inside a translated sentence, so each language orders the link itself.
+	const LINK = '\u0000';
+
 	const TABS = [
-		{ href: '/', label: 'Dashboard' },
-		{ href: '/holdings', label: 'Holdings' },
-		{ href: '/allocation', label: 'Allocation' },
-		{ href: '/alerts', label: 'Alerts' },
-		{ href: '/goals', label: 'Goals' },
-		{ href: '/assistant', label: 'Assistant' },
-		{ href: '/settings', label: 'Settings' },
-		{ href: '/privacy', label: 'Privacy & data' },
-		{ href: '/journal', label: 'Journal', ownBookOnly: true }
+		{ href: '/', label: 'layout.tab.dashboard' },
+		{ href: '/holdings', label: 'layout.tab.holdings' },
+		{ href: '/allocation', label: 'layout.tab.allocation' },
+		{ href: '/alerts', label: 'layout.tab.alerts' },
+		{ href: '/goals', label: 'layout.tab.goals' },
+		{ href: '/assistant', label: 'layout.tab.assistant' },
+		{ href: '/settings', label: 'layout.tab.settings' },
+		{ href: '/privacy', label: 'layout.tab.privacy' },
+		{ href: '/journal', label: 'layout.tab.journal', ownBookOnly: true }
 	];
 
 	onMount(() => {
 		initTheme();
+		initLocale();
 		initAuth();
 		savedDocument();
 	});
@@ -49,7 +56,7 @@
 	let onLogin = $derived(page.url.pathname.startsWith('/login'));
 	let signedIn = $derived(isSignedIn() && !auth.needsCode);
 	let ownBook = $derived(signedIn && !!account.book);
-	let tabs = $derived(TABS.filter((t) => !t.ownBookOnly || ownBook));
+	let tabs = $derived(TABS.filter((tab) => !tab.ownBookOnly || ownBook));
 	let needsOnboarding = $derived(signedIn && account.ready && !account.book);
 	// Pages that need no portfolio stay reachable while the authenticator code is outstanding.
 	const OPEN_PATHS = ['/login', '/privacy'];
@@ -83,9 +90,7 @@
 </svelte:head>
 
 {#if DATA_MODE === 'static' && !ownBook}
-	<p class="demo-banner">
-		Synthetic demo data. Every broker, instrument and amount on these pages is fictional.
-	</p>
+	<p class="demo-banner">{t('layout.demoBanner')}</p>
 {/if}
 
 <header class="masthead">
@@ -98,15 +103,38 @@
 			</svg>
 			Blue Ledger
 		</a>
-		<nav aria-label="Sections" bind:this={nav}>
+		<nav aria-label={t('layout.sections')} bind:this={nav}>
 			{#each tabs as tab}
-				<a href={tab.href} aria-current={isCurrent(tab.href) ? 'page' : undefined}>{tab.label}</a>
+				<a
+						href={tab.href}
+						class:featured={tab.href === '/assistant'}
+						aria-current={isCurrent(tab.href) ? 'page' : undefined}
+					>
+						{#if tab.href === '/assistant'}
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+								<path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+							</svg>
+						{/if}
+						{t(tab.label)}
+					</a>
 			{/each}
 		</nav>
 		<div class="tools">
 			<AccountMenu />
+			<div class="language-switch">
+				<select
+					aria-label={t('common.language')}
+					value={i18n.locale}
+					onchange={(e) => setLocale(e.currentTarget.value)}
+				>
+					{#each Object.entries(LOCALES) as [code, name]}
+						<option value={code}>{name}</option>
+					{/each}
+				</select>
+			</div>
 			<button class="theme-switch" type="button" onclick={toggleTheme}>
-				{theme.current === 'dark' ? 'Light theme' : 'Dark theme'}
+				{theme.current === 'dark' ? t('layout.theme.light') : t('layout.theme.dark')}
 			</button>
 		</div>
 	</div>
@@ -114,37 +142,38 @@
 
 <main>
 	{#if auth.expired}
+		{@const [before, after] = t('layout.sessionExpired', { link: LINK }).split(LINK)}
 		<p class="notice alert strip" role="alert">
-			Your session expired. <a href="/login">Sign in again</a> to see your portfolio.
+			{before}<a href="/login">{t('layout.signInAgain')}</a>{after}
 		</p>
 	{/if}
 	{#if account.unavailable}
-		<p class="notice strip" role="status">Accounts are unavailable right now. The pages show the demo portfolio.</p>
+		<p class="notice strip" role="status">{t('layout.accountsUnavailable')}</p>
 	{/if}
 	{#if settingsState.status === 'rejected'}
 		<div class="notice alert strip" role="alert">
-			<p>The settings saved in this browser were rejected, so the pages show the demo.</p>
+			<p>{t('layout.settingsRejected')}</p>
 			<ul>
 				{#each settingsState.messages as message}<li>{message}</li>{/each}
 			</ul>
-			<p><button class="btn small" type="button" onclick={() => resetDocument({ remount: true })}>Reset demo</button></p>
+			<p><button class="btn small" type="button" onclick={() => resetDocument({ remount: true })}>{t('layout.resetDemo')}</button></p>
 		</div>
 	{:else if settingsState.status === 'unreachable' && settingsState.custom}
 		<p class="notice strip" role="status">
-			Your saved settings cannot be applied because the compute service is not reachable from here. The pages
-			show the demo data.
-			<a href="/settings">Open settings</a>
+			{t('layout.settingsUnreachable')}
+			<a href="/settings">{t('layout.openSettings')}</a>
 		</p>
 	{:else if recomputed}
 		<p class="notice strip" role="status">
-			These views are recomputed with the settings saved in this browser.
-			<a href="/settings">Edit settings</a>
+			{t('layout.recomputed')}
+			<a href="/settings">{t('layout.editSettings')}</a>
 		</p>
 	{/if}
 	{#if signedIn && isSandbox()}
+		{@const [before, after] = t('layout.sandbox.create', { link: LINK }).split(LINK)}
 		<p class="notice strip" role="status">
-			Sandbox. A temporary portfolio that is deleted 7 days after you last use it.
-			<a href="/login">Create an account</a> to keep a portfolio.
+			{t('layout.sandbox.note')}
+			{before}<a href="/login">{t('layout.sandbox.createLink')}</a>{after}
 		</p>
 	{/if}
 	{#if signedIn && auth.loadError}
@@ -160,10 +189,12 @@
 	{/if}
 </main>
 
+<AssistantLauncher />
+
 <footer>
 	<p>
-		Plain-text books kept with beancount, valued in the currencies you choose.
-		<a href="/privacy">Privacy &amp; data</a>
+		{t('layout.footer')}
+		<a href="/privacy">{t('layout.footer.privacy')}</a>
 	</p>
 </footer>
 
@@ -255,6 +286,37 @@
 		border-bottom-color: var(--accent);
 	}
 
+	/* The assistant tab is a filled pill so it reads as the entry point of the product. */
+	nav a.featured {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		align-self: center;
+		margin-bottom: calc(var(--space-3) - 3px);
+		padding: var(--space-1) var(--space-3);
+		border: var(--rule-width) solid var(--accent);
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--sheet);
+	}
+
+	nav a.featured:hover {
+		color: var(--sheet);
+		filter: brightness(1.08);
+	}
+
+	nav a.featured[aria-current='page'] {
+		color: var(--sheet);
+		box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent);
+	}
+
+	nav a.featured svg {
+		width: 1rem;
+		height: 1rem;
+		fill: currentColor;
+		flex: none;
+	}
+
 	.tools {
 		display: flex;
 		align-items: flex-start;
@@ -280,6 +342,25 @@
 		font-size: var(--step--1);
 		white-space: nowrap;
 		cursor: pointer;
+	}
+
+	.language-switch {
+		margin-bottom: var(--space-3);
+	}
+
+	.language-switch select {
+		padding: var(--space-1) var(--space-2);
+		border: var(--rule-width) solid var(--rule-strong);
+		border-radius: var(--radius);
+		background: transparent;
+		color: var(--ink-soft);
+		font: inherit;
+		font-size: var(--step--1);
+		cursor: pointer;
+	}
+
+	.language-switch select:hover {
+		color: var(--ink);
 	}
 
 	.theme-switch:hover {

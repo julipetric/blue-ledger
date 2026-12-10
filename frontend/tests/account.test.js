@@ -195,7 +195,7 @@ test('a 409 from recordDraft surfaces the conflict message', async () => {
 	await assert.rejects(accountModule.recordDraft('entry'), (e) => {
 		assert.ok(e instanceof ApiError);
 		assert.equal(e.status, 409);
-		assert.equal(e.message, 'The portfolio changed since this entry was prepared. Check it again.');
+		assert.equal(e.message, 'errors.bookChanged');
 		return true;
 	});
 	assert.equal(account.book.version, 3);
@@ -367,7 +367,7 @@ test('deleteAccount ends in the signed-out state when only the local sign-out fa
 
 test('a sandbox the server refuses leaves no session behind', async () => {
 	const { events } = connect(() => json(429, { detail: 'too many sandboxes from this address' }));
-	await assert.rejects(accountModule.startSandbox(), (e) => e.status === 429 && /tomorrow/.test(e.message));
+	await assert.rejects(accountModule.startSandbox(), (e) => e.status === 429 && e.message === 'errors.sandboxLimit');
 	assert.deepEqual(events.signOut, ['local']);
 	assert.equal(account.user, null);
 });
@@ -427,7 +427,7 @@ test('a 429 says how long to wait by its Retry-After', async () => {
 	assert.equal(await limited('43200'), DAILY_LIMIT);
 	assert.equal(await limited('soon'), DAILY_LIMIT);
 	assert.equal(await limited(null), DAILY_LIMIT);
-	assert.equal(TOO_MANY_REQUESTS, 'Too many requests. Try again in a minute.');
+	assert.equal(TOO_MANY_REQUESTS, 'errors.tooManyRequests');
 });
 
 test('401, 404 and 409 keep their status', async () => {
@@ -436,7 +436,7 @@ test('401, 404 and 409 keep their status', async () => {
 
 test('a 422 carries the server messages and never the raw body', async () => {
 	assert.deepEqual((await rejection(422, { detail: ['a', { msg: 'b' }] })).messages, ['a', 'b']);
-	assert.deepEqual((await rejection(422, null)).messages, ['The request was rejected.']);
+	assert.deepEqual((await rejection(422, null)).messages, ['errors.rejected']);
 });
 
 test('only the 503 that says accounts are not configured raises the unavailable hook', async () => {

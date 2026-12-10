@@ -16,17 +16,19 @@
 	import AccountControls from '$lib/components/AccountControls.svelte';
 	import AccountPicker from '$lib/components/AccountPicker.svelte';
 	import Status from '$lib/components/Status.svelte';
+	import { t } from '$lib/i18n.svelte.js';
 
+	// Labels are message keys, translated where they are rendered.
 	const PHASES = [
-		{ id: 'grow', label: 'Grow' },
-		{ id: 'reduce', label: 'Reduce' },
-		{ id: 'monitor', label: 'Watch the cap' },
-		{ id: 'operational', label: 'Operational' }
+		{ id: 'grow', label: 'settings.phase.grow' },
+		{ id: 'reduce', label: 'settings.phase.reduce' },
+		{ id: 'monitor', label: 'settings.phase.monitor' },
+		{ id: 'operational', label: 'settings.phase.operational' }
 	];
 	const RULE_KINDS = [
-		{ id: 'max_pct', label: 'Share at most' },
-		{ id: 'pct_range', label: 'Share within a range' },
-		{ id: 'amount_band', label: 'Amount within a band' }
+		{ id: 'max_pct', label: 'settings.kind.max_pct' },
+		{ id: 'pct_range', label: 'settings.kind.pct_range' },
+		{ id: 'amount_band', label: 'settings.kind.amount_band' }
 	];
 	const RULE_FIELDS = {
 		max_pct: ['cap_pct'],
@@ -34,10 +36,10 @@
 		amount_band: ['floor', 'cap', 'suspended']
 	};
 	const TARGET_NUMBERS = [
-		['start_pct', 'Starting share (%)'],
-		['target_pct_low', 'Target from (%)'],
-		['target_pct_high', 'Target to (%)'],
-		['cap_pct', 'Cap (%)']
+		['start_pct', 'settings.target.start_pct'],
+		['target_pct_low', 'settings.target.target_pct_low'],
+		['target_pct_high', 'settings.target.target_pct_high'],
+		['cap_pct', 'settings.target.cap_pct']
 	];
 
 	let draft = $state(null);
@@ -108,13 +110,13 @@
 
 	function addGoal() {
 		const id = uniqueId('goal', draft.goals.map((g) => g.id));
-		draft.goals.push({ id, name: 'New goal', amount: 1000, accounts: [], note: '' });
+		draft.goals.push({ id, name: t('settings.goal.newName'), amount: 1000, accounts: [], note: '' });
 		touched();
 	}
 
 	function removeGoal(i) {
 		const [goal] = draft.goals.splice(i, 1);
-		for (const t of Object.values(draft.targets)) if (t.after_goal === goal.id) t.after_goal = '';
+		for (const target of Object.values(draft.targets)) if (target.after_goal === goal.id) target.after_goal = '';
 		touched();
 	}
 
@@ -127,13 +129,13 @@
 
 	function removeRule(i) {
 		const [rule] = draft.rules.splice(i, 1);
-		for (const t of Object.values(draft.targets)) if (t.rule === rule.id) t.rule = '';
+		for (const target of Object.values(draft.targets)) if (target.rule === rule.id) target.rule = '';
 		touched();
 	}
 
 	function addBucket() {
 		const id = uniqueId('new_bucket', bucketIds);
-		draft.buckets[id] = { label: 'New bucket', type: '', color: '#3b82f6', accounts: [] };
+		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', color: '#3b82f6', accounts: [] };
 		touched();
 	}
 
@@ -184,12 +186,12 @@
 			targets: {},
 			buckets: {}
 		};
-		for (const [bucket, t] of Object.entries(d.targets)) {
-			const target = { phase: t.phase };
-			for (const [key] of TARGET_NUMBERS) if (num(t[key]) !== null) target[key] = num(t[key]);
-			if (text(t.after_goal)) target.after_goal = t.after_goal;
-			if (text(t.rule)) target.rule = t.rule;
-			if (text(t.note)) target.note = t.note;
+		for (const [bucket, entry] of Object.entries(d.targets)) {
+			const target = { phase: entry.phase };
+			for (const [key] of TARGET_NUMBERS) if (num(entry[key]) !== null) target[key] = num(entry[key]);
+			if (text(entry.after_goal)) target.after_goal = entry.after_goal;
+			if (text(entry.rule)) target.rule = entry.rule;
+			if (text(entry.note)) target.note = entry.note;
 			doc.targets[bucket] = target;
 		}
 		for (const [id, b] of Object.entries(d.buckets)) {
@@ -233,7 +235,7 @@
 		touched();
 		await load();
 		busy = null;
-		outcome = 'Changes discarded.';
+		outcome = 'settings.outcome.discarded';
 	}
 
 	async function reset() {
@@ -245,7 +247,7 @@
 			resetDocument();
 			draft = clone(base.settings);
 			choices = base.choices;
-			outcome = 'Demo settings restored.';
+			outcome = 'settings.outcome.reset';
 		} catch (e) {
 			messages = messagesOf(e);
 		} finally {
@@ -255,7 +257,7 @@
 </script>
 
 <svelte:head>
-	<title>Settings | Blue Ledger</title>
+	<title>{t('settings.title')}</title>
 </svelte:head>
 
 {#if loadError}
@@ -264,13 +266,13 @@
 	<Status state="loading" lines={8} />
 {:else}
 	<div class="page-head">
-		<h1>Settings</h1>
+		<h1>{t('settings.heading')}</h1>
 		<p>
-			Currencies, goals, rules and buckets that shape every page.
+			{t('settings.intro')}
 			{#if own}
-				Applied settings are stored with your portfolio on the server, encrypted at rest.
+				{t('settings.intro.own')}
 			{:else}
-				Applied settings are kept in this browser and the pages are recomputed from them; the demo data does not change.
+				{t('settings.intro.local')}
 			{/if}
 		</p>
 	</div>
@@ -285,11 +287,11 @@
 		onchange={touched}
 	>
 		<section class="section" aria-labelledby="cur-h">
-			<h2 id="cur-h">Currencies</h2>
-			<p>Choose the currencies the pages show, and the one your goals and rules are measured in.</p>
+			<h2 id="cur-h">{t('settings.currencies.heading')}</h2>
+			<p>{t('settings.currencies.intro')}</p>
 			<div class="card stack">
 				<fieldset>
-					<legend class="label">Show amounts in</legend>
+					<legend class="label">{t('settings.currencies.show')}</legend>
 					<div class="checks">
 						{#each lensChoices as l (l.id)}
 							<label>
@@ -305,7 +307,7 @@
 					</div>
 				</fieldset>
 				<div class="field narrow">
-					<label for="planning">Plan currency</label>
+					<label for="planning">{t('settings.currencies.plan')}</label>
 					<select id="planning" bind:value={draft.planning_lens}>
 						{#each enabledLenses as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
 					</select>
@@ -314,11 +316,11 @@
 		</section>
 
 		<section class="section" aria-labelledby="sav-h">
-			<h2 id="sav-h">Monthly savings</h2>
-			<p>What you set aside each month, in the plan currency. Goal estimates use it.</p>
+			<h2 id="sav-h">{t('settings.savings.heading')}</h2>
+			<p>{t('settings.savings.intro')}</p>
 			<div class="card">
 				<div class="field narrow">
-					<label for="savings">Savings per month</label>
+					<label for="savings">{t('settings.savings.label')}</label>
 					<input id="savings" type="number" min="0" step="any" bind:value={draft.savings_per_month} />
 				</div>
 			</div>
@@ -327,32 +329,32 @@
 		<section class="section" aria-labelledby="goals-h">
 			<header>
 				<div>
-					<h2 id="goals-h">Goals</h2>
-					<p>Goals are funded in the order listed. An account counts towards one goal.</p>
+					<h2 id="goals-h">{t('settings.goals.heading')}</h2>
+					<p>{t('settings.goals.intro')}</p>
 				</div>
-				<button class="btn small" type="button" onclick={addGoal}>Add goal</button>
+				<button class="btn small" type="button" onclick={addGoal}>{t('settings.goals.add')}</button>
 			</header>
 			<div class="stack">
 				{#each draft.goals as g, i (g.id)}
-					<div class="card item" role="group" aria-label="Goal {i + 1}: {g.name}">
+					<div class="card item" role="group" aria-label={t('settings.goal.aria', { n: i + 1, name: g.name })}>
 						<div class="grid">
 							<div class="field">
-								<label for="goal-name-{g.id}">Name</label>
+								<label for="goal-name-{g.id}">{t('settings.field.name')}</label>
 								<input id="goal-name-{g.id}" type="text" maxlength="200" required bind:value={g.name} />
 							</div>
 							<div class="field">
-								<label for="goal-amount-{g.id}">Amount</label>
+								<label for="goal-amount-{g.id}">{t('settings.field.amount')}</label>
 								<input id="goal-amount-{g.id}" type="number" min="0" step="any" required bind:value={g.amount} />
 							</div>
 						</div>
-						<AccountPicker label="Accounts that count" options={choices.accounts} bind:selected={g.accounts} />
+						<AccountPicker label={t('settings.goal.accounts')} options={choices.accounts} bind:selected={g.accounts} />
 						<div class="field">
-							<label for="goal-note-{g.id}">Note</label>
+							<label for="goal-note-{g.id}">{t('settings.field.note')}</label>
 							<input id="goal-note-{g.id}" type="text" maxlength="200" bind:value={g.note} />
 						</div>
 						<div class="actions">
 							<button class="btn small" type="button" disabled={i === 0} onclick={() => move(draft.goals, i, -1)}>
-								Move up
+								{t('settings.move.up')}
 							</button>
 							<button
 								class="btn small"
@@ -360,13 +362,13 @@
 								disabled={i === draft.goals.length - 1}
 								onclick={() => move(draft.goals, i, 1)}
 							>
-								Move down
+								{t('settings.move.down')}
 							</button>
-							<button class="btn small danger" type="button" onclick={() => removeGoal(i)}>Remove goal</button>
+							<button class="btn small danger" type="button" onclick={() => removeGoal(i)}>{t('settings.goal.remove')}</button>
 						</div>
 					</div>
 				{:else}
-					<p class="muted">No goals yet.</p>
+					<p class="muted">{t('settings.goals.empty')}</p>
 				{/each}
 			</div>
 		</section>
@@ -374,52 +376,52 @@
 		<section class="section" aria-labelledby="rules-h">
 			<header>
 				<div>
-					<h2 id="rules-h">Rules</h2>
-					<p>Limits the portfolio is checked against. Each rule applies to one bucket.</p>
+					<h2 id="rules-h">{t('settings.rules.heading')}</h2>
+					<p>{t('settings.rules.intro')}</p>
 				</div>
-				<button class="btn small" type="button" disabled={bucketIds.length === 0} onclick={addRule}>Add rule</button>
+				<button class="btn small" type="button" disabled={bucketIds.length === 0} onclick={addRule}>{t('settings.rules.add')}</button>
 			</header>
 			<div class="stack">
 				{#each draft.rules as r, i (r.id)}
-					<div class="card item" role="group" aria-label="Rule {i + 1}: {r.label || r.id}">
+					<div class="card item" role="group" aria-label={t('settings.rule.aria', { n: i + 1, name: r.label || r.id })}>
 						<div class="grid">
 							<div class="field">
-								<label for="rule-label-{r.id}">Label</label>
+								<label for="rule-label-{r.id}">{t('settings.field.label')}</label>
 								<input id="rule-label-{r.id}" type="text" maxlength="200" bind:value={r.label} />
 							</div>
 							<div class="field">
-								<label for="rule-bucket-{r.id}">Bucket</label>
+								<label for="rule-bucket-{r.id}">{t('settings.rule.bucket')}</label>
 								<select id="rule-bucket-{r.id}" bind:value={r.bucket}>
 									{#each bucketIds as b (b)}<option value={b}>{bucketLabel(b)}</option>{/each}
 								</select>
 							</div>
 							<div class="field">
-								<label for="rule-kind-{r.id}">Kind</label>
+								<label for="rule-kind-{r.id}">{t('settings.rule.kind')}</label>
 								<select id="rule-kind-{r.id}" bind:value={r.kind}>
-									{#each RULE_KINDS as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
+									{#each RULE_KINDS as k (k.id)}<option value={k.id}>{t(k.label)}</option>{/each}
 								</select>
 							</div>
 							{#if r.kind === 'max_pct'}
 								<div class="field">
-									<label for="rule-cap-{r.id}">Cap (%)</label>
+									<label for="rule-cap-{r.id}">{t('settings.target.cap_pct')}</label>
 									<input id="rule-cap-{r.id}" type="number" min="0" max="100" step="any" bind:value={r.cap_pct} />
 								</div>
 							{:else if r.kind === 'pct_range'}
 								<div class="field">
-									<label for="rule-low-{r.id}">From (%)</label>
+									<label for="rule-low-{r.id}">{t('settings.rule.from')}</label>
 									<input id="rule-low-{r.id}" type="number" min="0" max="100" step="any" bind:value={r.target_pct_low} />
 								</div>
 								<div class="field">
-									<label for="rule-high-{r.id}">To (%)</label>
+									<label for="rule-high-{r.id}">{t('settings.rule.to')}</label>
 									<input id="rule-high-{r.id}" type="number" min="0" max="100" step="any" bind:value={r.target_pct_high} />
 								</div>
 							{:else}
 								<div class="field">
-									<label for="rule-floor-{r.id}">Floor</label>
+									<label for="rule-floor-{r.id}">{t('settings.rule.floor')}</label>
 									<input id="rule-floor-{r.id}" type="number" min="0" step="any" bind:value={r.floor} />
 								</div>
 								<div class="field">
-									<label for="rule-capamt-{r.id}">Cap</label>
+									<label for="rule-capamt-{r.id}">{t('settings.rule.cap')}</label>
 									<input id="rule-capamt-{r.id}" type="number" min="0" step="any" bind:value={r.cap} />
 								</div>
 							{/if}
@@ -427,19 +429,19 @@
 						{#if r.kind === 'amount_band'}
 							<label class="check">
 								<input type="checkbox" bind:checked={r.suspended} />
-								Suspend this rule
+								{t('settings.rule.suspend')}
 							</label>
 						{/if}
 						<div class="field">
-							<label for="rule-note-{r.id}">Note</label>
+							<label for="rule-note-{r.id}">{t('settings.field.note')}</label>
 							<input id="rule-note-{r.id}" type="text" maxlength="200" bind:value={r.note} />
 						</div>
 						<div class="actions">
-							<button class="btn small danger" type="button" onclick={() => removeRule(i)}>Remove rule</button>
+							<button class="btn small danger" type="button" onclick={() => removeRule(i)}>{t('settings.rule.remove')}</button>
 						</div>
 					</div>
 				{:else}
-					<p class="muted">No rules yet.</p>
+					<p class="muted">{t('settings.rules.empty')}</p>
 				{/each}
 			</div>
 		</section>
@@ -447,11 +449,11 @@
 		<section class="section" aria-labelledby="dir-h">
 			<header>
 				<div>
-					<h2 id="dir-h">Direction</h2>
-					<p>Where each bucket is headed. Leave a field blank when it does not apply.</p>
+					<h2 id="dir-h">{t('settings.direction.heading')}</h2>
+					<p>{t('settings.direction.intro')}</p>
 				</div>
 				<div class="field add-target">
-					<label for="add-target">Add direction for</label>
+					<label for="add-target">{t('settings.direction.addFor')}</label>
 					<select
 						id="add-target"
 						disabled={bucketsWithoutTarget.length === 0}
@@ -461,54 +463,54 @@
 							e.currentTarget.value = '';
 						}}
 					>
-						<option value="">{bucketsWithoutTarget.length === 0 ? 'Every bucket has one' : 'Choose a bucket'}</option>
+						<option value="">{bucketsWithoutTarget.length === 0 ? t('settings.direction.all') : t('settings.direction.choose')}</option>
 						{#each bucketsWithoutTarget as b (b)}<option value={b}>{bucketLabel(b)}</option>{/each}
 					</select>
 				</div>
 			</header>
 			<div class="stack">
 				{#each Object.keys(draft.targets) as b (b)}
-					{@const t = draft.targets[b]}
-					<div class="card item" role="group" aria-label="Direction for {bucketLabel(b)}">
+					{@const tg = draft.targets[b]}
+					<div class="card item" role="group" aria-label={t('settings.direction.aria', { name: bucketLabel(b) })}>
 						<h3>{bucketLabel(b)}</h3>
 						<div class="grid">
 							<div class="field">
-								<label for="t-phase-{b}">Phase</label>
-								<select id="t-phase-{b}" bind:value={t.phase}>
-									{#each PHASES as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+								<label for="t-phase-{b}">{t('settings.direction.phase')}</label>
+								<select id="t-phase-{b}" bind:value={tg.phase}>
+									{#each PHASES as p (p.id)}<option value={p.id}>{t(p.label)}</option>{/each}
 								</select>
 							</div>
 							{#each TARGET_NUMBERS as [key, label] (key)}
 								<div class="field">
-									<label for="t-{key}-{b}">{label}</label>
-									<input id="t-{key}-{b}" type="number" min="0" max="100" step="any" bind:value={t[key]} />
+									<label for="t-{key}-{b}">{t(label)}</label>
+									<input id="t-{key}-{b}" type="number" min="0" max="100" step="any" bind:value={tg[key]} />
 								</div>
 							{/each}
 							<div class="field">
-								<label for="t-goal-{b}">Starts after goal</label>
-								<select id="t-goal-{b}" bind:value={t.after_goal}>
-									<option value="">None</option>
+								<label for="t-goal-{b}">{t('settings.direction.afterGoal')}</label>
+								<select id="t-goal-{b}" bind:value={tg.after_goal}>
+									<option value="">{t('settings.direction.none')}</option>
 									{#each draft.goals as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
 								</select>
 							</div>
 							<div class="field">
-								<label for="t-rule-{b}">Follows rule</label>
-								<select id="t-rule-{b}" bind:value={t.rule}>
-									<option value="">None</option>
+								<label for="t-rule-{b}">{t('settings.direction.followsRule')}</label>
+								<select id="t-rule-{b}" bind:value={tg.rule}>
+									<option value="">{t('settings.direction.none')}</option>
 									{#each draft.rules as r (r.id)}<option value={r.id}>{r.label || r.id}</option>{/each}
 								</select>
 							</div>
 						</div>
 						<div class="field">
-							<label for="t-note-{b}">Note</label>
-							<input id="t-note-{b}" type="text" maxlength="200" bind:value={t.note} />
+							<label for="t-note-{b}">{t('settings.field.note')}</label>
+							<input id="t-note-{b}" type="text" maxlength="200" bind:value={tg.note} />
 						</div>
 						<div class="actions">
-							<button class="btn small danger" type="button" onclick={() => removeTarget(b)}>Remove direction</button>
+							<button class="btn small danger" type="button" onclick={() => removeTarget(b)}>{t('settings.direction.remove')}</button>
 						</div>
 					</div>
 				{:else}
-					<p class="muted">No direction set.</p>
+					<p class="muted">{t('settings.direction.empty')}</p>
 				{/each}
 			</div>
 		</section>
@@ -516,46 +518,46 @@
 		<section class="section" aria-labelledby="buckets-h">
 			<header>
 				<div>
-					<h2 id="buckets-h">Buckets</h2>
-					<p>Groups of accounts. Removing a bucket also removes its rules and direction.</p>
+					<h2 id="buckets-h">{t('settings.buckets.heading')}</h2>
+					<p>{t('settings.buckets.intro')}</p>
 				</div>
-				<button class="btn small" type="button" onclick={addBucket}>Add bucket</button>
+				<button class="btn small" type="button" onclick={addBucket}>{t('settings.buckets.add')}</button>
 			</header>
 			<div class="stack">
 				{#each bucketIds as b (b)}
 					{@const bucket = draft.buckets[b]}
-					<div class="card item" role="group" aria-label="Bucket {bucket.label}">
+					<div class="card item" role="group" aria-label={t('settings.bucket.aria', { name: bucket.label })}>
 						<div class="grid">
 							<div class="field">
-								<label for="b-label-{b}">Label</label>
+								<label for="b-label-{b}">{t('settings.field.label')}</label>
 								<input id="b-label-{b}" type="text" maxlength="200" required bind:value={bucket.label} />
 							</div>
 							<div class="field">
-								<label for="b-type-{b}">Type</label>
+								<label for="b-type-{b}">{t('settings.bucket.type')}</label>
 								<input id="b-type-{b}" type="text" maxlength="200" bind:value={bucket.type} />
 							</div>
 							<div class="field">
-								<label for="b-color-{b}">Colour</label>
+								<label for="b-color-{b}">{t('settings.bucket.colour')}</label>
 								<input id="b-color-{b}" type="color" bind:value={bucket.color} />
 							</div>
 						</div>
-						<AccountPicker label="Accounts in this bucket" options={choices.accounts} bind:selected={bucket.accounts} />
+						<AccountPicker label={t('settings.bucket.accounts')} options={choices.accounts} bind:selected={bucket.accounts} />
 						<div class="actions">
-							<button class="btn small danger" type="button" onclick={() => removeBucket(b)}>Remove bucket</button>
+							<button class="btn small danger" type="button" onclick={() => removeBucket(b)}>{t('settings.bucket.remove')}</button>
 						</div>
 					</div>
 				{:else}
-					<p class="muted">No buckets yet.</p>
+					<p class="muted">{t('settings.buckets.empty')}</p>
 				{/each}
 			</div>
 		</section>
 
 		<section class="section" aria-labelledby="bench-h">
-			<h2 id="bench-h">Benchmark</h2>
-			<p>The yardstick the performance pages compare the portfolio with.</p>
+			<h2 id="bench-h">{t('settings.benchmark.heading')}</h2>
+			<p>{t('settings.benchmark.intro')}</p>
 			<div class="card">
 				<div class="field narrow">
-					<label for="benchmark">Compare with</label>
+					<label for="benchmark">{t('settings.benchmark.label')}</label>
 					<select id="benchmark" bind:value={draft.benchmark}>
 						{#each choices.benchmarks as b (b.id)}<option value={b.id}>{b.label}</option>{/each}
 					</select>
@@ -566,22 +568,22 @@
 		<div class="section bar">
 			{#if messages.length > 0}
 				<div class="notice alert" role="alert">
-					<p>The settings were not applied:</p>
+					<p>{t('settings.errors.heading')}</p>
 					<ul>
 						{#each messages as m}<li>{m}</li>{/each}
 					</ul>
 				</div>
 			{/if}
 			<p class="notice ok" role="status" hidden={!(applied || outcome)}>
-				{applied ? (own ? 'Settings applied and stored with your portfolio.' : 'Settings applied. The pages show the recomputed views.') : outcome}
+				{applied ? (own ? t('settings.applied.own') : t('settings.applied.local')) : outcome ? t(outcome) : ''}
 			</p>
 			<div class="actions">
 				<button class="btn primary" type="submit" disabled={busy !== null}>
-					{busy === 'apply' ? 'Applying…' : applied ? 'Settings applied' : 'Apply settings'}
+					{busy === 'apply' ? t('settings.apply.busy') : applied ? t('settings.apply.done') : t('settings.apply')}
 				</button>
-				<button class="btn" type="button" disabled={busy !== null} onclick={discard}>Discard changes</button>
+				<button class="btn" type="button" disabled={busy !== null} onclick={discard}>{t('settings.discard')}</button>
 				{#if !own}
-					<button class="btn" type="button" disabled={busy !== null} onclick={reset}>Reset demo</button>
+					<button class="btn" type="button" disabled={busy !== null} onclick={reset}>{t('settings.reset')}</button>
 				{/if}
 			</div>
 		</div>

@@ -1,0 +1,21 @@
+export default {
+	"format.points": "{value} pts",
+	"format.compact.thousand": "k",
+	"format.compact.million": "M",
+	"format.type.equity": "Equity",
+	"format.type.fixedIncome": "Fixed income",
+	"format.type.moneyMarket": "Money market",
+	"format.type.cash": "Cash",
+	"format.type.crypto": "Crypto",
+	"format.rule.suspended": "Suspended",
+	"format.rule.alert": "Over the cap",
+	"format.rule.warn": "Below the floor",
+	"format.rule.soft": "Off target",
+	"format.rule.ok": "Within limits",
+	"format.retention.none.label": "Do not keep",
+	"format.retention.none.rule": "Deleted when you close the conversation or after 24 hours idle.",
+	"format.retention.30d.label": "30 days",
+	"format.retention.30d.rule": "Deleted once 30 days pass without a new message.",
+	"format.retention.forever.label": "Until you delete your portfolio or account",
+	"format.retention.forever.rule": "Closing a conversation does not delete it."
+};

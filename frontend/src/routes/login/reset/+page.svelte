@@ -6,12 +6,17 @@
 		auth,
 		initAuth,
 		updatePassword,
-		passwordProblem,
-		MIN_PASSWORD_LENGTH,
-		PASSWORD_HINT
+		MIN_PASSWORD_LENGTH
 	} from '$lib/auth.svelte.js';
 	import { messagesOf } from '$lib/account.svelte.js';
 	import Status from '$lib/components/Status.svelte';
+	import { t, tm } from '$lib/i18n.svelte.js';
+
+	/** Text of a recorded error: server messages (catalog keys or raw text) or a `{key, params}` of this page. */
+	const text = (err) => (Array.isArray(err) ? err.map((m) => tm(m)).join(' ') : t(err.key, err.params));
+
+	// Marks where a link goes inside a translated sentence, so each language orders the link itself.
+	const LINK = '\u0000';
 
 	let password = $state('');
 	let confirm = $state('');
@@ -26,9 +31,10 @@
 
 	async function submit() {
 		error = null;
-		const problem = passwordProblem(password);
-		if (problem) return void (error = problem);
-		if (mismatch) return void (error = 'The passwords do not match.');
+		if (password.length < MIN_PASSWORD_LENGTH) {
+			return void (error = { key: 'login.passwordShort', params: { min: MIN_PASSWORD_LENGTH } });
+		}
+		if (mismatch) return void (error = { key: 'login.passwordsDiffer' });
 		busy = true;
 		try {
 			await updatePassword(password, { tolerateSame: true });
@@ -36,7 +42,7 @@
 			auth.recovery = false;
 			goto('/');
 		} catch (e) {
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 		} finally {
 			busy = false;
 		}
@@ -44,38 +50,38 @@
 </script>
 
 <svelte:head>
-	<title>Set a new password | Blue Ledger</title>
+	<title>{t('login.reset.pageTitle')}</title>
 </svelte:head>
 
 <div class="page-head">
-	<h1>Set a new password</h1>
+	<h1>{t('login.reset.title')}</h1>
 </div>
 
 {#if !auth.ready}
 	<Status state="loading" lines={3} />
 {:else if !auth.session || !auth.recovery}
+	{@const [before, after] = t('login.reset.invalid', { link: LINK }).split(LINK)}
 	<p class="notice section" role="alert">
-		Open the link from the reset email to set a new password. If it is invalid or has expired,
-		<a href="/login/forgot">request a new one.</a>
+		{before}<a href="/login/forgot">{t('login.reset.requestNew')}</a>{after}
 	</p>
 {:else}
 	<form class="card section" onsubmit={(e) => { e.preventDefault(); submit(); }} aria-labelledby="new-h">
 		<h2 id="new-h">{auth.session.user.email}</h2>
 		<div class="field">
-			<label for="new-password">New password</label>
+			<label for="new-password">{t('login.reset.newPassword')}</label>
 			<input id="new-password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} required aria-describedby="new-hint" bind:value={password} />
-			<p class="muted small" id="new-hint">{PASSWORD_HINT}</p>
+			<p class="muted small" id="new-hint">{t('login.passwordHint', { min: MIN_PASSWORD_LENGTH })}</p>
 		</div>
 		<div class="field">
-			<label for="new-confirm">Repeat the new password</label>
+			<label for="new-confirm">{t('login.reset.repeat')}</label>
 			<input id="new-confirm" type="password" autocomplete="new-password" required bind:value={confirm} />
 		</div>
 		<div class="actions">
 			<button class="btn primary" type="submit" disabled={busy || !password || !confirm}>
-				{busy ? 'Saving…' : 'Set password'}
+				{busy ? t('login.reset.saving') : t('login.reset.save')}
 			</button>
 		</div>
-		{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
+		{#if error}<p class="notice alert" role="alert">{text(error)}</p>{/if}
 	</form>
 {/if}
 

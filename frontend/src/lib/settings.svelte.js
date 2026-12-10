@@ -89,7 +89,7 @@ export async function applyDocument(doc) {
 			messages:
 				result.kind === 'rejected'
 					? result.messages
-					: ['The compute service is not reachable from here, so settings cannot be applied. The demo data is unchanged.']
+					: ['errors.computeUnreachable']
 		};
 	}
 	localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));

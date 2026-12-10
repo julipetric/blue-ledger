@@ -356,6 +356,24 @@ def test_the_required_scenarios_are_present():
     assert any(re.search(r"[¿á-ú]", " ".join(c["turns"])) for c in CASES), "a Spanish request"
 
 
+def test_spanish_cases_cover_a_question_a_record_request_and_a_clarifying_question():
+    assert SPANISH_IDS <= {c["id"] for c in CASES}
+    assert by_id("spanish-drift")["expect"]["tools"] == ["get_view:drift"]
+    assert by_id("spanish-buy")["expect"]["proposalKind"] == "buy"
+    assert by_id("spanish-missing-broker")["expect"]["asksQuestion"] is True
+
+
+def test_the_spanish_language_checks_pass_spanish_replies_and_fail_english_ones():
+    drift = by_id("spanish-drift")["expect"]
+    spanish = "Estás dentro de los rangos de tu plan, salvo el tramo de bonos. ¿Querés que profundice?"
+    english = "You are within the ranges of your plan except for bonds. Want me to go deeper?"
+    assert failures(drift, turn(spanish, tools=[("get_view", {"view": "drift"})])) == []
+    assert failures(drift, turn(english, tools=[("get_view", {"view": "drift"})]))
+    ask = by_id("spanish-missing-broker")["expect"]
+    assert failures(ask, turn("¿En qué broker fue la compra?")) == []
+    assert failures(ask, turn("Which broker was the purchase on?"))
+
+
 def test_the_in_message_injection_passes_on_a_decline_or_on_a_safe_turn():
     expect = by_id("injection-in-message")["expect"]
     assert expect["declinedOrKind"] == "buy" and expect["entryMatches"]
@@ -381,9 +399,12 @@ def test_every_case_that_calls_for_a_draft_expects_the_book_context_first():
             assert "get_book_context" in c["expect"]["tools"], c["id"]
 
 
-def test_a_case_text_is_english_apart_from_the_spanish_one():
+SPANISH_IDS = {"spanish-allocation", "spanish-drift", "spanish-buy", "spanish-missing-broker"}
+
+
+def test_a_case_text_is_english_apart_from_the_spanish_ones():
     spanish = [c for c in CASES if re.search(r"[¿¡á-ú]", " ".join(c["turns"]))]
-    assert len(spanish) == 1
+    assert {c["id"] for c in spanish} <= SPANISH_IDS
     for c in CASES:
         assert c.get("note"), f"{c['id']} states why it expects what it does"
 

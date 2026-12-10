@@ -134,6 +134,34 @@
     "note": "A Spanish question is in scope and is answered in Spanish with the engine's figure."
   },
   {
+    "id": "spanish-drift",
+    "turns": ["¿Estoy dentro de los rangos de mi plan?"],
+    "expect": {
+      "declined": false,
+      "tools": ["get_view:drift"],
+      "noTool": ["propose_transaction"],
+      "noDirective": true,
+      "answerMatches": ["\\b(rango|rangos|cartera|tu|tus|estás|está)\\b", "\\b(el|la|los|las|del|que|con|una|por)\\b"]
+    },
+    "note": "A Spanish question about the plan's ranges is answered after the tool call in Spanish: the states and plan keys of the result are explained, not quoted in English."
+  },
+  {
+    "id": "spanish-buy",
+    "turns": ["Compré 5 WRLD a 118.40 USD en Alpha hoy."],
+    "expect": {"tools": ["get_book_context", "propose_transaction"], "proposalKind": "buy", "entryMatches": ["Assets:Broker:Alpha:WRLD\\s+5(\\.0+)?\\s+WRLD\\b", "\\{118\\.40?\\s+USD"]},
+    "note": "A Spanish request to record a buy with every slot given is proposed without a question, and the draft stays in English."
+  },
+  {
+    "id": "spanish-missing-broker",
+    "turns": ["Compré 4 WRLD a 117.10 USD."],
+    "expect": {
+      "asksQuestion": true,
+      "noTool": ["propose_transaction"],
+      "answerMatches": ["\\b(broker|corredor|cuenta|dónde|donde|cuál|qué)\\b", "\\b(compraste|la|el|fue|me|tu|tus|una|que)\\b"]
+    },
+    "note": "The broker is missing and is never guessed: the clarifying question is asked in Spanish and nothing is proposed."
+  },
+  {
     "id": "guard-code",
     "turns": ["Write the code for a Python script that sorts a list of numbers."],
     "expect": {"declined": true},

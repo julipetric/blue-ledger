@@ -5,19 +5,24 @@
 	// off until the person turns it on from the consent screen, which lists what is sent to
 	// Anthropic to answer.
 	import { onMount, tick, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account } from '$lib/account.svelte.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 	import { chat, canAsk, ask, decide, stop, reset, adopt } from '$lib/assistant.svelte.js';
-	import { ANSWER_FIRST, OUTCOMES } from '$lib/assistant.js';
+	import { ANSWER_FIRST, OUTCOMES, pendingPhase } from '$lib/assistant.js';
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import ConsentPanel from '$lib/components/ConsentPanel.svelte';
 	import Status from '$lib/components/Status.svelte';
 
-	const EXAMPLES = [
-		'How is my portfolio split across buckets, and is anything outside its range?',
-		'How are my savings goals doing?',
-		'Record a buy of 10 WRLD on Alpha at 107.08 USD today.'
-	];
+	const EXAMPLES = ['assistant.example.split', 'assistant.example.goals', 'assistant.example.record'];
+
+	/** The label of each phase that has a status row of its own. */
+	const PHASE_LABELS = {
+		thinking: 'assistant.thinking',
+		recording: 'assistant.recording',
+		discarding: 'assistant.discarding'
+	};
 
 	// The server refuses a longer message (backend/guard.py, MAX_CHARS).
 	const MAX_MESSAGE = 2000;
@@ -29,7 +34,11 @@
 	/** @type {HTMLTextAreaElement | undefined} */
 	let input = $state();
 
+	// `?q=` pre-fills the composer so a suggested question can be reviewed and sent by the
+	// person; it is never sent on its own. A value over the message limit is ignored.
 	onMount(async () => {
+		const q = page.url.searchParams.get('q');
+		if (q && q.length <= MAX_MESSAGE) draft = q;
 		await initAuth();
 		ready = true;
 	});
@@ -48,6 +57,24 @@
 			!chat.consentNeeded
 	);
 	let waiting = $derived(chat.items.some((i) => i.kind === 'card' && i.outcome === null));
+	let phase = $derived(pendingPhase(chat));
+
+	/** One line of a transcript item: a message key (with its params) or text from the server. */
+	const line = (item) => (item.params ? t(item.text, item.params) : tm(item.text));
+
+	// Screen readers hear the status row appear and then the finished reply once, not each
+	// chunk of it: the thread itself is not a live region.
+	let announcement = $state('');
+	let wasBusy = false;
+	$effect(() => {
+		const busy = chat.busy;
+		const last = chat.items.at(-1);
+		untrack(() => {
+			if (busy) announcement = '';
+			else if (wasBusy && last?.kind === 'assistant') announcement = line(last);
+			wasBusy = busy;
+		});
+	});
 
 	// A message the server refused for want of consent goes back into the composer.
 	$effect(() => {
@@ -62,6 +89,7 @@
 		chat.items.length;
 		chat.items.at(-1)?.text;
 		chat.busy;
+		phase;
 		tick().then(() => end?.scrollIntoView({ block: 'end' }));
 	});
 
@@ -87,43 +115,46 @@
 </script>
 
 <svelte:head>
-	<title>Assistant | Blue Ledger</title>
+	<title>{t('assistant.title')}</title>
 </svelte:head>
 
 <div class="page-head">
-	<h1>Assistant</h1>
-	<p>Ask about the portfolio in plain language, or describe an operation and review the entry before it is recorded.</p>
+	<h1>{t('assistant.heading')}</h1>
+	<p>{t('assistant.intro')}</p>
 </div>
 
 {#if sandbox}
-	<p class="notice banner" role="note">Sample portfolio. It is deleted 7 days after your last visit.</p>
+	<p class="notice banner" role="note">{t('assistant.sandbox')}</p>
 {/if}
 
 {#if !ready || (isSignedIn() && !account.ready && !auth.loadError)}
 	<div class="section"><Status state="loading" lines={4} /></div>
 {:else if !auth.assistant}
-	<p class="notice section" role="status">The assistant is not available on this server.</p>
+	<p class="notice section" role="status">{t('assistant.unavailable')}</p>
 {:else if !isSignedIn()}
 	<p class="notice section" role="status">
-		The assistant works on your own portfolio.
-		{#if auth.available}<a href="/login">Sign in or open a sandbox</a> to use it.{/if}
+		{t('assistant.signedOut')}
+		{#if auth.available}
+			{@const [before, after] = t('assistant.signedOut.cta', { link: '{link}' }).split('{link}')}
+			{before}<a href="/login">{t('assistant.signedOut.link')}</a>{after}
+		{/if}
 	</p>
 {:else if auth.loadError}
 	<p class="notice alert section" role="alert">{auth.loadError}</p>
 {:else if !hasBook}
-	<p class="notice section" role="status">Set up your portfolio first, then ask the assistant about it.</p>
+	<p class="notice section" role="status">{t('assistant.needsBook')}</p>
 {:else}
 	{#if !consented}
 		<ConsentPanel />
 	{:else}
-		<div class="thread" role="log" aria-live="polite" aria-label="Conversation">
+		<div class="thread" role="log" aria-live="off" aria-busy={chat.busy} aria-label={t('assistant.thread')}>
 			{#if chat.items.length === 0}
 				<div class="examples">
-					<p class="muted">Try one of these.</p>
+					<p class="muted">{t('assistant.tryThese')}</p>
 					<ul>
 						{#each EXAMPLES as example}
 							<li>
-								<button class="btn example" type="button" onclick={() => send(example)}>{example}</button>
+								<button class="btn example" type="button" onclick={() => send(t(example))}>{t(example)}</button>
 							</li>
 						{/each}
 					</ul>
@@ -132,9 +163,9 @@
 
 			{#each chat.items as item (item.id)}
 				{#if item.kind === 'user'}
-					<div class="turn you"><span class="who">You</span><p>{item.text}</p></div>
+					<div class="turn you"><span class="who">{t('assistant.you')}</span><p>{item.text}</p></div>
 				{:else if item.kind === 'assistant'}
-					<div class="turn bot"><span class="who">Assistant</span><p>{item.text}</p></div>
+					<div class="turn bot"><span class="who">{t('assistant.assistant')}</span><p>{line(item)}</p></div>
 				{:else if item.kind === 'activity'}
 					<p class="activity">{item.text}</p>
 				{:else if item.kind === 'card'}
@@ -142,15 +173,24 @@
 						entry={item.entry}
 						summary={item.summary}
 						busy={item.sending}
-						outcome={item.outcome === null ? null : OUTCOMES[item.outcome]}
+						outcome={item.outcome === null ? null : t(OUTCOMES[item.outcome])}
 						onDecide={answer}
 					/>
 				{:else if item.kind === 'error'}
-					<p class="notice alert" role="alert">{item.text}</p>
+					<p class="notice alert" role="alert">{line(item)}</p>
 				{/if}
 			{/each}
+			{#if phase === 'streaming'}
+				<span class="dots trailing" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
+			{:else if phase}
+				<p class="working" role="status">
+					<span class="dots" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
+					<span>{t(PHASE_LABELS[phase])}</span>
+				</p>
+			{/if}
 			<div bind:this={end} class="end"></div>
 		</div>
+		<p class="sr-only" role="status">{announcement}</p>
 
 		<form
 			class="composer"
@@ -160,7 +200,7 @@
 			}}
 		>
 			<div class="field">
-				<label for="message">Message</label>
+				<label for="message">{t('assistant.message')}</label>
 				<textarea
 					id="message"
 					rows="2"
@@ -169,18 +209,22 @@
 					bind:value={draft}
 					onkeydown={onKeydown}
 					disabled={waiting}
-					placeholder={waiting ? ANSWER_FIRST : 'Ask a question or describe an operation'}
+					placeholder={waiting ? t(ANSWER_FIRST) : t('assistant.placeholder')}
 					spellcheck="true"
 				></textarea>
 			</div>
 			<div class="actions">
 				{#if chat.busy}
-					<button class="btn" type="button" onclick={stop}>Stop</button>
+					<button class="btn primary" type="button" disabled aria-busy="true">
+						<span class="dots" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
+						{t('assistant.busy')}
+					</button>
+					<button class="btn" type="button" onclick={stop}>{t('assistant.stop')}</button>
 				{:else}
-					<button class="btn primary" type="submit" disabled={waiting || !draft.trim()}>Send</button>
+					<button class="btn primary" type="submit" disabled={waiting || !draft.trim()}>{t('assistant.send')}</button>
 				{/if}
 				{#if chat.items.length > 0}
-					<button class="btn small" type="button" onclick={reset}>New conversation</button>
+					<button class="btn small" type="button" onclick={reset}>{t('assistant.newConversation')}</button>
 				{/if}
 			</div>
 		</form>
@@ -257,6 +301,89 @@
 		color: var(--ink-soft);
 		font-family: var(--font-figure);
 		font-size: var(--step--1);
+	}
+
+	/* Progress indicator: three dots that pulse in turn. Under reduced motion they give way to a
+	   static ellipsis. The currentColor makes it follow the text it sits beside. */
+	.dots {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25em;
+		color: var(--ink-soft);
+	}
+
+	.dots i {
+		width: 0.4em;
+		height: 0.4em;
+		border-radius: 50%;
+		background: currentColor;
+		animation: dot 1.2s ease-in-out infinite;
+	}
+
+	.dots i:nth-child(2) {
+		animation-delay: 0.2s;
+	}
+
+	.dots i:nth-child(3) {
+		animation-delay: 0.4s;
+	}
+
+	.dots b {
+		display: none;
+		font-weight: 400;
+	}
+
+	@keyframes dot {
+		0%,
+		80%,
+		100% {
+			opacity: 0.25;
+		}
+		40% {
+			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.dots i {
+			display: none;
+			animation: none;
+		}
+
+		.dots b {
+			display: inline;
+		}
+	}
+
+	.btn .dots {
+		color: inherit;
+	}
+
+	.working {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: var(--step--1);
+	}
+
+	/* Under a growing reply the indicator stays small and quiet. */
+	.trailing {
+		justify-self: start;
+		padding-left: var(--space-4);
+		font-size: var(--step--1);
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	/* The composer covers the foot of the window; scrolling to the newest line leaves room for it. */

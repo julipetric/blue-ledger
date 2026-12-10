@@ -40,10 +40,14 @@ export const auth = $state({
 	loadError: /** @type {string | null} */ (null)
 });
 
-export const WRONG_CREDENTIALS = 'Email or password is incorrect.';
-export const WRONG_CODE = 'That code is not right. Check your authenticator app and try again.';
+export const WRONG_CREDENTIALS = 'errors.wrongCredentials';
+export const WRONG_CODE = 'errors.wrongCode';
 export const MIN_PASSWORD_LENGTH = 12;
-export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters.`;
+
+/** The name an authenticator app is enrolled under; the sign-in service stores it, so it is not translated. */
+const FACTOR_NAME = 'Authenticator app';
+/** The catalog texts of `errors.passwordHint` and `errors.passwordTooShort` state this length. */
+export const PASSWORD_HINT = 'errors.passwordHint';
 
 let client = null;
 let initPromise = null;
@@ -177,14 +181,14 @@ export function initAuth() {
 function fail(error) {
 	if (!error) return;
 	if (/fetch/i.test(error.name ?? '') || error.message === 'Failed to fetch') {
-		throw new Error('The sign-in service is not reachable. Try again in a moment.');
+		throw new Error('errors.signInUnreachable');
 	}
 	throw new Error(error.message);
 }
 
 /** A password's problem in words, or null when it may be used. */
 export function passwordProblem(password) {
-	return password.length < MIN_PASSWORD_LENGTH ? `The password needs at least ${MIN_PASSWORD_LENGTH} characters.` : null;
+	return password.length < MIN_PASSWORD_LENGTH ? 'errors.passwordTooShort' : null;
 }
 
 /** Runs a sign-in step that loads the account itself, so the session change it causes does not. */
@@ -232,7 +236,7 @@ export async function signUp(email, password) {
 /** Starts the session of a sandbox: an anonymous Supabase user. */
 export async function signInAnonymously() {
 	await initAuth();
-	if (!client) throw new Error('Accounts are not available on this server.');
+	if (!client) throw new Error('errors.accountsNotAvailable');
 	// The caller loads the account when this resolves.
 	await explicitSignIn(async () => fail((await client.auth.signInAnonymously()).error));
 }
@@ -270,7 +274,7 @@ export async function listFactors() {
 	await initAuth();
 	const { data, error } = await client.auth.mfa.listFactors();
 	fail(error);
-	return (data?.totp ?? []).map((f) => ({ id: f.id, name: f.friendly_name || 'Authenticator app' }));
+	return (data?.totp ?? []).map((f) => ({ id: f.id, name: f.friendly_name || 'errors.authenticatorApp' }));
 }
 
 /**
@@ -285,7 +289,7 @@ export async function startEnrollment() {
 	for (const stale of factors?.all?.filter((f) => f.status === 'unverified') ?? []) {
 		await client.auth.mfa.unenroll({ factorId: stale.id });
 	}
-	const { data, error } = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator app' });
+	const { data, error } = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: FACTOR_NAME });
 	fail(error);
 	return { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret };
 }
@@ -313,7 +317,7 @@ export async function verifyCode(code) {
 	const { data, error } = await client.auth.mfa.listFactors();
 	fail(error);
 	const factor = data?.totp?.[0];
-	if (!factor) throw new Error('There is no authenticator app on this account.');
+	if (!factor) throw new Error('errors.noAuthenticator');
 	await proveCode(factor.id, code);
 	auth.needsCode = false;
 	await settle();

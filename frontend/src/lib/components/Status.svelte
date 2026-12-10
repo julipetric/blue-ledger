@@ -2,26 +2,27 @@
 	// Loading, error and empty states. A load shows ruled placeholder lines where the content
 	// will appear; an error says what failed and where the data is expected to come from.
 	import { DATA_MODE } from '$lib/api.js';
+	import { t } from '$lib/i18n.svelte.js';
 
 	let { state, message = '', lines = 4 } = $props();
 </script>
 
 {#if state === 'loading'}
-	<div class="loading" aria-busy="true" aria-label="Loading">
+	<div class="loading" aria-busy="true" aria-label={t('status.loading')}>
 		{#each { length: lines } as _, i}
 			<span style="width: {92 - ((i * 23) % 40)}%"></span>
 		{/each}
 	</div>
 {:else if state === 'error'}
 	<div class="error" role="alert">
-		<p><strong>The portfolio data did not load.</strong> {message}</p>
+		<p><strong>{t('status.error')}</strong> {message}</p>
 		<p class="muted small">
 			{#if DATA_MODE === 'live'}
-				Live mode reads the API at /api; start it with
-				<code>uv run uvicorn backend.main:app --port 5001</code>.
+				{@const [before, after] = t('status.live', { command: '{command}' }).split('{command}')}
+				{before}<code>uv run uvicorn backend.main:app --port 5001</code>{after}
 			{:else}
-				Static mode reads /data/*.json; write them with
-				<code>uv run python scripts/export_static.py</code>.
+				{@const [before, after] = t('status.static', { command: '{command}' }).split('{command}')}
+				{before}<code>uv run python scripts/export_static.py</code>{after}
 			{/if}
 		</p>
 	</div>

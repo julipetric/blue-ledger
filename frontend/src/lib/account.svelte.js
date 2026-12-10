@@ -23,6 +23,7 @@ import {
 	ACCOUNTS_UNAVAILABLE,
 	ApiError,
 	DELETION_NOT_CONFIGURED_CODE,
+	SERVER_UNREACHABLE,
 	messagesOf
 } from './transport.js';
 import { invalidateViews } from './revision.svelte.js';
@@ -43,13 +44,13 @@ export const account = $state({
 });
 
 /** Shown when a write names a book version that is no longer the stored one. */
-export const BOOK_CHANGED = 'The portfolio changed since this entry was prepared. Check it again.';
+export const BOOK_CHANGED = 'errors.bookChanged';
 
 /** What the confirmation of an account deletion has to say. */
 export const DELETE_CONFIRMATION = 'DELETE';
 
 /** Shown when the server could not finish deleting the account; repeating the request finishes it. */
-export const DELETION_INCOMPLETE = 'The account could not be deleted completely. Try again to finish.';
+export const DELETION_INCOMPLETE = 'errors.deletionIncomplete';
 
 /** @type {{json: Function, request: Function, signOut: Function, signInAnonymously: Function} | null} */
 let helpers = null;
@@ -82,7 +83,7 @@ export function clearAccount() {
 }
 
 function need() {
-	if (!helpers) throw new ApiError(0, ['Accounts are not available on this server.']);
+	if (!helpers) throw new ApiError(0, ['errors.accountsNotAvailable']);
 	return helpers;
 }
 
@@ -122,7 +123,7 @@ export async function refresh() {
 		throw e;
 	}
 	if (!me || typeof me !== 'object' || typeof me.user?.id !== 'string') {
-		throw new ApiError(502, ['Could not reach the server. Try again.']);
+		throw new ApiError(502, [SERVER_UNREACHABLE]);
 	}
 	account.user = me.user;
 	account.book = me.book ?? null;
@@ -186,7 +187,7 @@ export const checkDraft = (draft) => call('/api/me/drafts/check', { method: 'POS
  * @returns {Promise<{version: number}>}
  */
 export async function recordDraft(draft) {
-	if (!account.book) throw new ApiError(404, ['Set up your portfolio first.']);
+	if (!account.book) throw new ApiError(404, ['errors.setUpPortfolio']);
 	const base_version = account.book.version;
 	let saved;
 	try {
@@ -295,10 +296,10 @@ export async function startSandbox() {
 			.catch(() => {});
 		clearAccount();
 		if (e instanceof ApiError && e.status === 429) {
-			throw new ApiError(429, ['Too many sandboxes were started from this network today. Try again tomorrow.']);
+			throw new ApiError(429, ['errors.sandboxLimit']);
 		}
 		if (e instanceof ApiError && e.status === 503) {
-			throw new ApiError(503, ['A sandbox cannot be started right now. Try again in a moment.']);
+			throw new ApiError(503, ['errors.sandboxUnavailable']);
 		}
 		throw e;
 	}

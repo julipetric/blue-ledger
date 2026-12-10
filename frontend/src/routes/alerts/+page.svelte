@@ -6,6 +6,7 @@
 	//   pct_range  a share with a target range; drift from it is informational, never an alert
 	//   amount_band  an amount in the planning lens that should stay between a floor and a cap
 	import { onMount } from 'svelte';
+	import { t, tm } from '$lib/i18n.svelte.js';
 	import { getAll } from '$lib/api.js';
 	import { money, pct, bucketLabel, ruleState, planningLens } from '$lib/format.js';
 	import RuleScale from '$lib/components/RuleScale.svelte';
@@ -32,47 +33,45 @@
 
 	let summary = $derived.by(() => {
 		const parts = [];
-		const n = (k, one, many) => counts[k] && parts.push(`${counts[k]} ${counts[k] === 1 ? one : many}`);
-		n('alert', 'rule over its cap', 'rules over their caps');
-		n('warn', 'below its floor', 'below their floors');
-		n('soft', 'off its target range', 'off their target ranges');
-		n('ok', 'within limits', 'within limits');
-		n('suspended', 'suspended', 'suspended');
+		for (const k of ['alert', 'warn', 'soft', 'ok', 'suspended']) {
+			if (counts[k]) parts.push(t(`alerts.summary.${k}`, { count: counts[k] }));
+		}
 		return parts.join(', ') + '.';
 	});
 
 	function sentence(r) {
-		const pts = (v) => `${Math.abs(v).toFixed(1)} points`;
+		const pts = (v) => t('alerts.points', { value: Math.abs(v).toFixed(1) });
 		if (r.kind === 'max_pct') {
+			const p = { actual: pct(r.actual_pct), cap: pct(r.threshold_pct, 0) };
 			return r.actual_pct > r.threshold_pct
-				? `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} over its ${pct(r.threshold_pct, 0)} cap.`
-				: `${pct(r.actual_pct)} of the portfolio, ${pts(r.threshold_pct - r.actual_pct)} under its ${pct(r.threshold_pct, 0)} cap.`;
+				? t('alerts.maxPct.over', { ...p, points: pts(r.drift_pct) })
+				: t('alerts.maxPct.under', { ...p, points: pts(r.threshold_pct - r.actual_pct) });
 		}
 		if (r.kind === 'pct_range') {
-			const range = `${r.target_low}–${r.target_high}%`;
-			if (r.drift_pct > 0) return `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} above its ${range} target.`;
-			if (r.drift_pct < 0) return `${pct(r.actual_pct)} of the portfolio, ${pts(r.drift_pct)} below its ${range} target.`;
-			return `${pct(r.actual_pct)} of the portfolio, inside its ${range} target.`;
+			const p = { actual: pct(r.actual_pct), range: `${r.target_low}–${r.target_high}%` };
+			if (r.drift_pct > 0) return t('alerts.range.above', { ...p, points: pts(r.drift_pct) });
+			if (r.drift_pct < 0) return t('alerts.range.below', { ...p, points: pts(r.drift_pct) });
+			return t('alerts.range.inside', p);
 		}
 		const fmt = (v) => money(v, lens);
-		if (r.suspended) return `${fmt(r.actual)} held. The band does not apply while the rule is suspended.`;
-		const band = `${fmt(r.floor)} to ${fmt(r.cap)}`;
-		if (r.state === 'warn') return `${fmt(r.actual)} held, ${fmt(r.floor - r.actual)} short of the ${band} band.`;
-		if (r.state === 'alert') return `${fmt(r.actual)} held, ${fmt(r.actual - r.cap)} over the ${band} band.`;
-		return `${fmt(r.actual)} held, inside the ${band} band.`;
+		if (r.suspended) return t('alerts.band.suspended', { actual: fmt(r.actual) });
+		const band = t('alerts.band.range', { floor: fmt(r.floor), cap: fmt(r.cap) });
+		if (r.state === 'warn') return t('alerts.band.short', { actual: fmt(r.actual), amount: fmt(r.floor - r.actual), band });
+		if (r.state === 'alert') return t('alerts.band.over', { actual: fmt(r.actual), amount: fmt(r.actual - r.cap), band });
+		return t('alerts.band.inside', { actual: fmt(r.actual), band });
 	}
 
 	function guidance(r) {
-		if (r.kind === 'pct_range') return 'Target ranges steer new contributions; they never raise an alert.';
-		if (r.kind === 'max_pct' && r.state === 'alert') return 'Above a cap, new money goes elsewhere until the share falls back.';
-		if (r.kind === 'amount_band' && r.state === 'warn') return 'Refill the bucket up to the floor.';
-		if (r.kind === 'amount_band' && r.state === 'alert') return 'Move the excess over the cap to another bucket.';
+		if (r.kind === 'pct_range') return t('alerts.guidance.range');
+		if (r.kind === 'max_pct' && r.state === 'alert') return t('alerts.guidance.cap');
+		if (r.kind === 'amount_band' && r.state === 'warn') return t('alerts.guidance.floor');
+		if (r.kind === 'amount_band' && r.state === 'alert') return t('alerts.guidance.excess');
 		return '';
 	}
 </script>
 
 <svelte:head>
-	<title>Alerts | Blue Ledger</title>
+	<title>{t('alerts.title')} | Blue Ledger</title>
 </svelte:head>
 
 {#if error}
@@ -81,15 +80,15 @@
 	<Status state="loading" lines={6} />
 {:else}
 	<div class="page-head">
-		<h1>Alerts</h1>
+		<h1>{t('alerts.heading')}</h1>
 		{#if d.drift.length > 0}
-			<p>{d.drift.length} {d.drift.length === 1 ? 'rule' : 'rules'} in the plan: {summary}</p>
+			<p>{t('alerts.intro', { count: d.drift.length, summary })}</p>
 		{/if}
 	</div>
 
 	{#if d.drift.length === 0}
 		<div class="section">
-			<Status state="empty" message="The plan has no rules. Add caps, target ranges or amount bands under `rules` in plan.yaml." />
+			<Status state="empty" message={t('alerts.empty')} />
 		</div>
 	{:else}
 		<ol class="rules">
@@ -98,7 +97,7 @@
 				<li class="rule {s.key}">
 					<div class="head">
 						<h2>{bucketLabel(d.display, r.bucket, r.rule)}</h2>
-						<span class="tag {s.key}">{s.word}</span>
+						<span class="tag {s.key}">{tm(s.word)}</span>
 					</div>
 					<p class="sentence">{sentence(r)}</p>
 					{#if guidance(r)}

@@ -6,8 +6,13 @@
 	import { isSandbox, listFactors, startEnrollment, confirmEnrollment, removeFactor } from '$lib/auth.svelte.js';
 	import { signOutEverywhere, messagesOf } from '$lib/account.svelte.js';
 	import { onMount } from 'svelte';
+	import { t, tm } from '$lib/i18n.svelte.js';
+
+	// Marks where a link goes inside a translated sentence, so each language orders the link itself.
+	const LINK = '\u0000';
 
 	let sandbox = $derived(isSandbox());
+	let exportParts = $derived(t('account.controls.exportDelete', { link: LINK }).split(LINK));
 
 	/** The verified authenticator apps; null until they are read. */
 	let factors = $state(null);
@@ -16,7 +21,9 @@
 	let code = $state('');
 	let removing = $state(false);
 	let busy = $state(null);
+	/** Raw messages of the failed step: catalog keys or server text. */
 	let error = $state(null);
+	/** Catalog key of the confirmation shown after a step. */
 	let done = $state(null);
 
 	async function loadFactors() {
@@ -24,7 +31,7 @@
 			factors = await listFactors();
 		} catch (e) {
 			factors = [];
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 		}
 	}
 
@@ -41,7 +48,7 @@
 			await action();
 			return true;
 		} catch (e) {
-			error = messagesOf(e).join(' ');
+			error = messagesOf(e);
 			return false;
 		} finally {
 			busy = null;
@@ -62,7 +69,7 @@
 			code = '';
 			await loadFactors();
 		});
-		if (ok) done = 'The authenticator app is on. Sign-in now asks for its code.';
+		if (ok) done = 'account.controls.enabled';
 	}
 
 	async function cancelEnrollment() {
@@ -79,7 +86,7 @@
 			removing = false;
 			await loadFactors();
 		});
-		if (ok) done = 'The authenticator app was removed.';
+		if (ok) done = 'account.controls.removed';
 	}
 
 	async function everywhere() {
@@ -88,20 +95,17 @@
 </script>
 
 <section class="section" aria-labelledby="account-h" id="account-h-section">
-	<h2 id="account-h">Account</h2>
+	<h2 id="account-h">{t('account.controls.title')}</h2>
 
 	{#if !sandbox}
 		<div class="card stack" aria-labelledby="mfa-h">
-			<h3 id="mfa-h">Second factor</h3>
+			<h3 id="mfa-h">{t('account.controls.mfa')}</h3>
 			{#if factors === null}
-				<p class="muted">Loading…</p>
+				<p class="muted">{t('account.controls.loading')}</p>
 			{:else if enrollment}
-				<p>
-					Scan this code with an authenticator app, then enter the 6-digit code it shows. If you cannot scan it, type
-					the key into the app instead.
-				</p>
-				<img class="qr" src={enrollment.qrCode} alt="QR code to add this account to an authenticator app" width="180" height="180" />
-				<p class="small">Key: <code>{enrollment.secret}</code></p>
+				<p>{t('account.controls.scan')}</p>
+				<img class="qr" src={enrollment.qrCode} alt={t('account.controls.qrAlt')} width="180" height="180" />
+				<p class="small">{t('account.controls.key')} <code>{enrollment.secret}</code></p>
 				<form
 					class="stack"
 					onsubmit={(e) => {
@@ -110,56 +114,56 @@
 					}}
 				>
 					<div class="field narrow">
-						<label for="enroll-code">Code from the app</label>
+						<label for="enroll-code">{t('account.controls.code')}</label>
 						<input id="enroll-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required bind:value={code} />
 					</div>
 					<div class="actions">
 						<button class="btn primary" type="submit" disabled={busy !== null || code.trim().length !== 6}>
-							{busy === 'confirm' ? 'Checking…' : 'Turn on'}
+							{busy === 'confirm' ? t('account.controls.checking') : t('account.controls.turnOn')}
 						</button>
-						<button class="btn" type="button" disabled={busy !== null} onclick={cancelEnrollment}>Cancel</button>
+						<button class="btn" type="button" disabled={busy !== null} onclick={cancelEnrollment}>{t('account.controls.cancel')}</button>
 					</div>
 				</form>
 			{:else if factors.length > 0}
-				<p>An authenticator app protects this account: signing in asks for its code.</p>
+				<p>{t('account.controls.protected')}</p>
 				{#if removing}
-					<p class="small">Remove the authenticator app? Signing in will need only the password.</p>
+					<p class="small">{t('account.controls.removeConfirm')}</p>
 					<div class="actions">
 						<button class="btn danger" type="button" disabled={busy !== null} onclick={() => remove(factors[0].id)}>
-							{busy === 'remove' ? 'Removing…' : 'Remove'}
+							{busy === 'remove' ? t('account.controls.removing') : t('account.controls.remove')}
 						</button>
-						<button class="btn" type="button" disabled={busy !== null} onclick={() => (removing = false)}>Keep it</button>
+						<button class="btn" type="button" disabled={busy !== null} onclick={() => (removing = false)}>{t('account.controls.keepIt')}</button>
 					</div>
 				{:else}
 					<div class="actions">
-						<button class="btn" type="button" onclick={() => (removing = true)}>Remove the authenticator app</button>
+						<button class="btn" type="button" onclick={() => (removing = true)}>{t('account.controls.removeApp')}</button>
 					</div>
 				{/if}
 			{:else}
-				<p>Add an authenticator app so that a password alone does not open your portfolio.</p>
+				<p>{t('account.controls.addPrompt')}</p>
 				<div class="actions">
 					<button class="btn" type="button" disabled={busy !== null} onclick={begin}>
-						{busy === 'enroll' ? 'Preparing…' : 'Set up an authenticator app'}
+						{busy === 'enroll' ? t('account.controls.preparing') : t('account.controls.setUp')}
 					</button>
 				</div>
 			{/if}
 		</div>
 
 		<div class="card stack" aria-labelledby="out-h">
-			<h3 id="out-h">Sign out everywhere</h3>
-			<p>Ends the session on every device, this one included.</p>
+			<h3 id="out-h">{t('account.controls.outTitle')}</h3>
+			<p>{t('account.controls.outText')}</p>
 			<div class="actions">
 				<button class="btn" type="button" disabled={busy !== null} onclick={everywhere}>
-					{busy === 'everywhere' ? 'Signing out…' : 'Sign out everywhere'}
+					{busy === 'everywhere' ? t('account.controls.signingOut') : t('account.controls.outTitle')}
 				</button>
 			</div>
 		</div>
 	{/if}
 
-	<p>Export your data or delete the account in <a href="/privacy">Privacy &amp; data</a>.</p>
+	<p>{exportParts[0]}<a href="/privacy">{t('account.controls.exportDeleteLink')}</a>{exportParts[1]}</p>
 
-	{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
-	{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+	{#if error}<p class="notice alert" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
+	{#if done}<p class="notice ok" role="status">{t(done)}</p>{/if}
 </section>
 
 <style>

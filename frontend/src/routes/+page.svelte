@@ -8,6 +8,9 @@
 	import { getAll } from '$lib/api.js';
 	import { token } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
+	import { auth, isSignedIn } from '$lib/auth.svelte.js';
+	import { account } from '$lib/account.svelte.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 	import { money, signedMoney, signedPct, longDate, compact, bucketLabel, ruleState, planningLens } from '$lib/format.js';
 	import LensBoard from '$lib/components/LensBoard.svelte';
 	import ChartBox from '$lib/components/ChartBox.svelte';
@@ -30,7 +33,9 @@
 	let lens = $derived(d ? planningLens(d.display) : null);
 	let goals = $derived(d?.snapshot.goals);
 	let nextGoal = $derived(goals?.goals.find((g) => !g.done));
-	let benchLabel = $derived(d?.display.benchmark?.label ?? 'Benchmark');
+	let askAssistant = $derived(auth.assistant && isSignedIn() && !auth.needsCode && !!account.book);
+	const QUESTIONS = ['spotlight.home.q1', 'spotlight.home.q2'];
+	let benchLabel = $derived(d?.display.benchmark?.label ?? t('home.bench.default'));
 
 	let chartOptions = $derived(d && d.benchmark.length > 0 ? benchmarkOptions(d.benchmark, theme.current, lens, benchLabel) : null);
 
@@ -49,7 +54,7 @@
 			yAxis: { type: 'value', axisLabel: { formatter: (v) => lens.symbol + compact(v) } },
 			series: [
 				{
-					name: 'Portfolio',
+					name: t('home.chart.portfolio'),
 					type: 'line',
 					symbol: 'none',
 					data: rows.map((r) => [r.date, r.portfolio]),
@@ -71,7 +76,7 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard | Blue Ledger</title>
+	<title>{t('home.title')}</title>
 </svelte:head>
 
 {#if error}
@@ -80,23 +85,37 @@
 	<Status state="loading" lines={6} />
 {:else}
 	<div class="page-head">
-		<h1>Portfolio on {longDate(summary.valuation_date)}</h1>
-		<p>The same holdings priced in {d.display.lenses.map((l) => l.label).join(', ')}.</p>
+		<h1>{t('home.head.title', { date: longDate(summary.valuation_date) })}</h1>
+		<p>{t('home.head.lead', { lenses: d.display.lenses.map((l) => l.label).join(', ') })}</p>
 	</div>
+
+	{#if askAssistant}
+		<aside class="ask" aria-labelledby="ask-h">
+			<div>
+				<h2 id="ask-h">{t('spotlight.home.title')}</h2>
+				<p class="muted">{t('spotlight.home.lead')}</p>
+			</div>
+			<ul>
+				{#each QUESTIONS as q}
+					<li><a class="btn" href={`/assistant?q=${encodeURIComponent(t(q))}`}>{t(q)}</a></li>
+				{/each}
+			</ul>
+		</aside>
+	{/if}
 
 	<div class="opening">
 		<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} />
 
 		<section class="result" aria-labelledby="result-h">
-			<h2 id="result-h">Since the first contribution</h2>
+			<h2 id="result-h">{t('home.result.title')}</h2>
 			<table class="ledger">
 				<tbody>
-					<tr><td>Invested, at cost</td><td class="num">{money(summary.invested, lens)}</td></tr>
-					<tr><td>Value now</td><td class="num">{money(summary.current, lens)}</td></tr>
+					<tr><td>{t('home.result.invested')}</td><td class="num">{money(summary.invested, lens)}</td></tr>
+					<tr><td>{t('home.result.current')}</td><td class="num">{money(summary.current, lens)}</td></tr>
 				</tbody>
 				<tfoot>
 					<tr>
-						<td>Gain</td>
+						<td>{t('home.result.gain')}</td>
 						<td class="num" class:pos={summary.gain >= 0} class:neg={summary.gain < 0}>
 							{signedMoney(summary.gain, lens)} <span class="muted">({signedPct(summary.gain_pct)})</span>
 						</td>
@@ -105,73 +124,104 @@
 			</table>
 			{#if lastBench}
 				<p class="versus">
-					Against {benchLabel}:
+					{t('home.result.versus', { benchmark: benchLabel })}
 					<strong class:pos={lastBench.gap >= 0} class:neg={lastBench.gap < 0}>
 						{signedMoney(lastBench.gap, lens)}
 					</strong>.
 				</p>
 			{/if}
-			<p class="muted small">Amounts in {lens.label}.</p>
+			<p class="muted small">{t('home.result.amountsIn', { lens: lens.label })}</p>
 		</section>
 	</div>
 
 	<section class="section" aria-labelledby="bench-h">
 		<header>
 			<div>
-				<h2 id="bench-h">Portfolio against {benchLabel}</h2>
-				<p>Each contribution, had it followed {benchLabel} from its date, held to today.</p>
+				<h2 id="bench-h">{t('home.bench.title', { benchmark: benchLabel })}</h2>
+				<p>{t('home.bench.lead', { benchmark: benchLabel })}</p>
 			</div>
 		</header>
 		{#if chartOptions}
 			<ChartBox
 				options={chartOptions}
 				height={360}
-				label="Line chart of portfolio value and the {benchLabel} benchmark over time, in {lens.label}"
+				label={t('home.bench.label', { benchmark: benchLabel, lens: lens.label })}
 			/>
 		{:else}
-			<Status state="empty" message="No history yet. A point is added every time prices are fetched." />
+			<Status state="empty" message={t('home.bench.empty')} />
 		{/if}
 	</section>
 
 	<div class="section split">
 		<section aria-labelledby="flag-h">
-			<h2 id="flag-h">Needs attention</h2>
+			<h2 id="flag-h">{t('home.flags.title')}</h2>
 			{#if flagged.length === 0}
-				<p class="muted lead-gap">Every rule in the plan is within its limits.</p>
+				<p class="muted lead-gap">{t('home.flags.none')}</p>
 			{:else}
 				<ul class="flags">
 					{#each flagged as rule (rule.rule)}
 						{@const s = ruleState(rule)}
 						<li>
-							<span class="tag {s.key}">{s.word}</span>
+							<span class="tag {s.key}">{tm(s.word)}</span>
 							<span>{bucketLabel(d.display, rule.bucket, rule.rule)}</span>
 						</li>
 					{/each}
 				</ul>
 			{/if}
-			<a href="/alerts">Review every rule</a>
+			<a href="/alerts">{t('home.flags.review')}</a>
 		</section>
 
 		<section aria-labelledby="next-h">
-			<h2 id="next-h">Next goal</h2>
+			<h2 id="next-h">{t('home.goal.title')}</h2>
 			{#if nextGoal}
 				<p class="goal-name">{nextGoal.name}</p>
 				<p class="muted">
-					{money(nextGoal.gap, lens)} to go{#if nextGoal.eta_months != null}, about
-						{Math.round(nextGoal.eta_months)} months at {money(goals.savings_per_month, lens)} a
-						month{/if}.
+					{#if nextGoal.eta_months != null}
+						{t('home.goal.gapEta', {
+							count: Math.round(nextGoal.eta_months),
+							gap: money(nextGoal.gap, lens),
+							months: Math.round(nextGoal.eta_months),
+							savings: money(goals.savings_per_month, lens)
+						})}
+					{:else}
+						{t('home.goal.gap', { gap: money(nextGoal.gap, lens) })}
+					{/if}
 				</p>
 			{:else if goals?.goals.length}
-				<p class="muted lead-gap">Every goal is reached.</p>
+				<p class="muted lead-gap">{t('home.goal.allDone')}</p>
 			{:else}
-				<p class="muted lead-gap">No goals are set.</p>
+				<p class="muted lead-gap">{t('home.goal.none')}</p>
 			{/if}
-			<a href="/goals">See goals</a>
+			<a href="/goals">{t('home.goal.see')}</a>
 		</section>
 	</div>
 {/if}
 
 <style>
+	.ask {
+		display: grid;
+		gap: var(--space-3);
+		margin-top: var(--space-5);
+		padding: var(--space-4);
+		border: var(--rule-width) solid var(--rule);
+		border-left: 3px solid var(--accent);
+		border-radius: var(--radius);
+		background: var(--accent-wash);
+	}
+
+	.ask h2 {
+		font-size: var(--step-0);
+	}
+
+	.ask ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
 	.opening {
 		display: grid;
 		gap: var(--space-6);

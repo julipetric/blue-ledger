@@ -8,6 +8,7 @@
 	// Funding model: instrument buys and sells settle against Equity:Funding:<Broker>; cash
 	// accounts are used only for FX, funds and dividends.
 	import { onMount } from 'svelte';
+	import { t, tm } from '$lib/i18n.svelte.js';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import {
 		account,
@@ -29,10 +30,11 @@
 	const today = () => new Date().toLocaleDateString('en-CA');
 
 	// Each template is a starting point to edit: names and amounts are examples.
+	// `label` is a message key; `text` is beancount and stays as written.
 	const TEMPLATES = [
 		{
 			id: 'contribution',
-			label: 'Contribution',
+			label: 'journal.template.contribution',
 			text: () => `${today()} * "Contribution: Alpha settlement" ^contribution
   Equity:Funding:Alpha                     500.00 USD
   Income:Contributions
@@ -40,7 +42,7 @@
 		},
 		{
 			id: 'buy',
-			label: 'Buy',
+			label: 'journal.template.buy',
 			text: () => `${today()} * "Buy WRLD on Alpha" ^buy
   Assets:Broker:Alpha:WRLD                 10 WRLD {107.08 USD}
   Equity:Funding:Alpha
@@ -48,7 +50,7 @@
 		},
 		{
 			id: 'sell',
-			label: 'Sell (FIFO)',
+			label: 'journal.template.sell',
 			text: () => `${today()} * "Sell WRLD on Alpha" ^sell
   Assets:Broker:Alpha:WRLD                 -4 WRLD {} @ 109.01 USD
   Equity:Funding:Alpha                     436.04 USD
@@ -57,7 +59,7 @@
 		},
 		{
 			id: 'dividend',
-			label: 'Dividend',
+			label: 'journal.template.dividend',
 			text: () => `${today()} * "Dividend WRLD on Alpha" ^dividend
   Assets:Broker:Alpha:Cash:USD             3.20 USD
   Income:Dividends
@@ -90,7 +92,7 @@
 			items = page.items;
 			next = page.next;
 		} catch (e) {
-			loadError = messagesOf(e).join(' ');
+			loadError = messagesOf(e);
 		} finally {
 			loading = false;
 		}
@@ -104,7 +106,7 @@
 			items = [...items, ...page.items];
 			next = page.next;
 		} catch (e) {
-			loadError = messagesOf(e).join(' ');
+			loadError = messagesOf(e);
 		} finally {
 			loading = false;
 		}
@@ -132,8 +134,8 @@
 		}
 	});
 
-	function useTemplate(t) {
-		text = t.text();
+	function useTemplate(template) {
+		text = template.text();
 		check = null;
 		recorded = null;
 		recordErrors = [];
@@ -190,36 +192,36 @@
 </script>
 
 <svelte:head>
-	<title>Journal | Blue Ledger</title>
+	<title>{t('journal.title')} | Blue Ledger</title>
 </svelte:head>
 
 <div class="page-head">
-	<h1>Journal</h1>
-	<p>Every transaction in your portfolio, newest first, and a place to add more.</p>
+	<h1>{t('journal.heading')}</h1>
+	<p>{t('journal.intro')}</p>
 </div>
 
 {#if !ready}
 	<Status state="loading" lines={5} />
 {:else if !isSignedIn()}
 	<p class="notice section" role="status">
-		The journal belongs to your own portfolio.
-		{#if auth.available}<a href="/login">Sign in or open a sandbox</a> to see it.{/if}
+		{t('journal.signedOut')}
+		{#if auth.available}<a href="/login">{t('journal.signIn.link')}</a> {t('journal.signIn.after')}{/if}
 	</p>
 {:else if !account.book}
-	<p class="notice section" role="status">Set up your portfolio first, then its journal appears here.</p>
+	<p class="notice section" role="status">{t('journal.noBook')}</p>
 {:else}
 	<section class="section" aria-labelledby="add-h">
-		<h2 id="add-h">Add entries</h2>
-		<p>Write beancount entries or start from a template. Check them to read what they do; you record them from the card that appears, and only if they balance.</p>
+		<h2 id="add-h">{t('journal.add.heading')}</h2>
+		<p>{t('journal.add.intro')}</p>
 		<div class="card add">
-			<div class="actions" role="group" aria-label="Templates">
-				<span class="muted small">Start from</span>
-				{#each TEMPLATES as t (t.id)}
-					<button class="btn small" type="button" onclick={() => useTemplate(t)}>{t.label}</button>
+			<div class="actions" role="group" aria-label={t('journal.templates')}>
+				<span class="muted small">{t('journal.startFrom')}</span>
+				{#each TEMPLATES as template (template.id)}
+					<button class="btn small" type="button" onclick={() => useTemplate(template)}>{t(template.label)}</button>
 				{/each}
 			</div>
 			<div class="field">
-				<label for="entries">Entries</label>
+				<label for="entries">{t('journal.entries')}</label>
 				<textarea
 					id="entries"
 					rows="9"
@@ -230,13 +232,16 @@
 					aria-describedby="entries-help"
 				></textarea>
 				<p id="entries-help" class="muted small">
-					Buys and sells settle against Equity:Funding:&lt;Broker&gt;. Sells use {'{}'} for FIFO lots and leave
-					Income:Capital-Gains without an amount.
+					{t('journal.entries.help', {
+						funding: 'Equity:Funding:<Broker>',
+						lots: '{}',
+						gains: 'Income:Capital-Gains'
+					})}
 				</p>
 			</div>
 			<div class="actions">
 				<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
-					{busy === 'check' ? 'Checking…' : 'Check'}
+					{busy === 'check' ? t('journal.checking') : t('journal.check')}
 				</button>
 			</div>
 			{#if check?.ok}
@@ -248,18 +253,18 @@
 				/>
 			{:else if check}
 				<div class="notice alert" role="alert">
-					<p>The entries have problems:</p>
-					<ul>{#each check.errors as m}<li>{m}</li>{/each}</ul>
+					<p>{t('journal.check.problems')}</p>
+					<ul>{#each check.errors as m}<li>{tm(m)}</li>{/each}</ul>
 				</div>
 			{/if}
 			{#if recordErrors.length > 0}
 				<div class="notice alert" role="alert">
-					<p>Nothing was recorded:</p>
-					<ul>{#each recordErrors as m}<li>{m}</li>{/each}</ul>
+					<p>{t('journal.record.failed')}</p>
+					<ul>{#each recordErrors as m}<li>{tm(m)}</li>{/each}</ul>
 				</div>
 			{/if}
 			{#if recorded}
-				<p class="notice ok" role="status">Recorded. The pages now show the updated portfolio.</p>
+				<p class="notice ok" role="status">{t('journal.recorded')}</p>
 			{/if}
 		</div>
 	</section>
@@ -267,7 +272,7 @@
 	<section class="section" aria-labelledby="list-h">
 		<header>
 			<div>
-				<h2 id="list-h">Transactions</h2>
+				<h2 id="list-h">{t('journal.transactions')}</h2>
 			</div>
 			<form
 				class="filter"
@@ -277,42 +282,42 @@
 				}}
 			>
 				<div class="field">
-					<label for="account-filter">Account starts with</label>
-					<input id="account-filter" type="text" list="account-options" placeholder="Assets:Broker:Alpha" bind:value={filter} />
+					<label for="account-filter">{t('journal.filter.label')}</label>
+					<input id="account-filter" type="text" list="account-options" placeholder={t('journal.filter.placeholder')} bind:value={filter} />
 					<datalist id="account-options">
 						{#each accounts as a (a)}<option value={a}></option>{/each}
 					</datalist>
 				</div>
-				<button class="btn small" type="submit">Filter</button>
-				{#if applied}<button class="btn small" type="button" onclick={clearFilter}>Clear filter</button>{/if}
+				<button class="btn small" type="submit">{t('journal.filter.apply')}</button>
+				{#if applied}<button class="btn small" type="button" onclick={clearFilter}>{t('journal.filter.clear')}</button>{/if}
 			</form>
 		</header>
 
 		{#if loadError}
-			<p class="notice alert" role="alert">{loadError}</p>
+			<p class="notice alert" role="alert">{loadError.map(tm).join(' ')}</p>
 		{/if}
 		{#if loading && items.length === 0}
 			<Status state="loading" lines={5} />
 		{:else if items.length === 0 && !loadError}
-			<Status state="empty" message={applied ? `No transactions on accounts starting with ${applied}.` : 'No transactions yet. Add your first entry above.'} />
+			<Status state="empty" message={applied ? t('journal.empty.filtered', { prefix: applied }) : t('journal.empty')} />
 		{:else}
 			<ol class="txns">
-				{#each items as t (t.id)}
+				{#each items as txn (txn.id)}
 					<li class="card">
 						<div class="head">
-							<time datetime={t.date}>{t.date}</time>
-							<span class="flag" title={t.flag === '!' ? 'Pending' : 'Cleared'}>{t.flag}</span>
-							<strong>{[t.payee, t.narration].filter(Boolean).join(' · ') || 'Untitled'}</strong>
-							{#each t.tags ?? [] as tag}<span class="tag">{tag}</span>{/each}
+							<time datetime={txn.date}>{txn.date}</time>
+							<span class="flag" title={txn.flag === '!' ? t('journal.flag.pending') : t('journal.flag.cleared')}>{txn.flag}</span>
+							<strong>{[txn.payee, txn.narration].filter(Boolean).join(' · ') || t('journal.untitled')}</strong>
+							{#each txn.tags ?? [] as tag}<span class="tag">{tag}</span>{/each}
 						</div>
 						<div class="table-scroll">
 							<table class="ledger">
-								<caption class="sr">Postings of the transaction on {t.date}</caption>
+								<caption class="sr">{t('journal.postings.caption', { date: txn.date })}</caption>
 								<thead>
-									<tr><th scope="col">Account</th><th scope="col" class="num">Amount</th><th scope="col">Cost and price</th></tr>
+									<tr><th scope="col">{t('journal.col.account')}</th><th scope="col" class="num">{t('journal.col.amount')}</th><th scope="col">{t('journal.col.costPrice')}</th></tr>
 								</thead>
 								<tbody>
-									{#each t.postings as p}
+									{#each txn.postings as p}
 										<tr>
 											<td>{p.account}</td>
 											<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>{units(p)}</td>
@@ -328,7 +333,7 @@
 			{#if next != null}
 				<div class="more">
 					<button class="btn" type="button" disabled={loading} onclick={more}>
-						{loading ? 'Loading…' : 'Show older transactions'}
+						{loading ? t('journal.loading') : t('journal.older')}
 					</button>
 				</div>
 			{/if}

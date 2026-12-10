@@ -32,6 +32,14 @@ def test_prompt_states_the_non_negotiable_rules():
         assert needle.lower() in text.lower(), needle
 
 
+def test_prompt_pins_the_reply_language_across_tool_use():
+    text = " ".join((ROOT / "agent" / "system.md").read_text(encoding="utf-8").split()).lower()
+    for needle in ["most recent message", "switch mid-conversation", "answer after tool results",
+                   "clarifying question", "text around a confirm card", "is no reason to answer in english",
+                   "fixed labels of a result", "everything inside a beancount draft"]:
+        assert needle in text, needle
+
+
 def test_every_template_of_the_prompt_passes_the_gate():
     """Each ```beancount block of the prompt is a draft the demo book accepts."""
     text = (ROOT / "agent" / "system.md").read_text(encoding="utf-8")

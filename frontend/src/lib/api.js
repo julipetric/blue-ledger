@@ -39,7 +39,7 @@ function urlFor(name) {
  */
 export async function plainJson(name) {
 	const r = await fetch(urlFor(name));
-	if (!r.ok) throw new Error(`Data error ${r.status} on ${name}`);
+	if (!r.ok) throw new Error('errors.dataError');
 	return r.json();
 }
 
@@ -78,7 +78,7 @@ async function currentBundle() {
 export async function getJson(name) {
 	const bundle = await currentBundle();
 	if (bundle && name in bundle.views) return bundle.views[name];
-	if (bundle?.own) throw new Error(`The ${name} view is not available for your portfolio.`);
+	if (bundle?.own) throw new Error('errors.viewUnavailable');
 	return plainJson(name);
 }
 

@@ -6,6 +6,7 @@
 	import { getAll } from '$lib/api.js';
 	import { token, seriesColors, mix, trailingWindow } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 	import { money, amount, units, pct, compact, typeLabel, commodityLabel, planningLens, lensOf } from '$lib/format.js';
 	import ChartBox from '$lib/components/ChartBox.svelte';
 	import Status from '$lib/components/Status.svelte';
@@ -27,7 +28,7 @@
 
 	let lenses = $derived(d?.display.lenses ?? []);
 	let planning = $derived(d ? planningLens(d.display) : null);
-	let historyModes = $derived([...lenses, { id: 'units', label: 'Units' }]);
+	let historyModes = $derived([...lenses, { id: 'units', label: t('holdings.mode.units') }]);
 
 	const worth = (v, id) => money(v, lensOf(d.display, id));
 
@@ -48,10 +49,10 @@
 
 	let types = $derived(
 		Object.entries(d?.holdings.by_type ?? {})
-			.filter(([, t]) => t.value !== 0)
+			.filter(([, row]) => row.value !== 0)
 			.sort(([, a], [, b]) => b.value - a.value)
 	);
-	let typesTotal = $derived(types.reduce((s, [, t]) => s + t.value, 0));
+	let typesTotal = $derived(types.reduce((s, [, row]) => s + row.value, 0));
 
 	// ─── Composition treemap ─────────────────────────────────────────────
 
@@ -89,7 +90,7 @@
 					const share = pct((info.value / total) * 100);
 					const c = info.data.position;
 					if (!c) return `<strong>${info.name}</strong><br>${worth(info.value, mode)}, ${share}`;
-					return `<strong>${info.name}</strong> (${c.commodity})<br>${worth(info.value, mode)}, ${share}<br>${units(c.units)} units`;
+					return `<strong>${info.name}</strong> (${c.commodity})<br>${worth(info.value, mode)}, ${share}<br>${t('holdings.tooltip.units', { units: units(c.units) })}`;
 				}
 			},
 			series: [
@@ -174,7 +175,7 @@
 </script>
 
 <svelte:head>
-	<title>Holdings | Blue Ledger</title>
+	<title>{t('holdings.title')}</title>
 </svelte:head>
 
 {#if error}
@@ -183,36 +184,36 @@
 	<Status state="loading" lines={8} />
 {:else}
 	<div class="page-head">
-		<h1>Holdings</h1>
-		<p>What is held, at which broker, and how each position has grown.</p>
+		<h1>{t('holdings.head.title')}</h1>
+		<p>{t('holdings.head.lead')}</p>
 	</div>
 
 	<section class="section" aria-labelledby="comp-h">
 		<header>
 			<div>
-				<h2 id="comp-h">Composition</h2>
-				<p>Each block is a broker; each tile a position, sized by value.</p>
+				<h2 id="comp-h">{t('holdings.comp.title')}</h2>
+				<p>{t('holdings.comp.lead')}</p>
 			</div>
-			<div class="segmented" role="group" aria-label="Composition currency">
+			<div class="segmented" role="group" aria-label={t('holdings.comp.currency')}>
 				{#each lenses as l}
 					<button type="button" aria-pressed={lens === l.id} onclick={() => (lens = l.id)}>{l.label}</button>
 				{/each}
 			</div>
 		</header>
 		{#if brokers.length > 0}
-			<ChartBox options={treemapOptions} height={420} label="Treemap of positions grouped by broker" />
+			<ChartBox options={treemapOptions} height={420} label={t('holdings.comp.label')} />
 		{:else}
-			<Status state="empty" message="No positions yet. Record a buy to see it here." />
+			<Status state="empty" message={t('holdings.comp.empty')} />
 		{/if}
 	</section>
 
 	<section class="section" aria-labelledby="hist-h">
 		<header>
 			<div>
-				<h2 id="hist-h">Over time</h2>
-				<p>Stacked value of every instrument, or units held. Drag the slider for the full history.</p>
+				<h2 id="hist-h">{t('holdings.hist.title')}</h2>
+				<p>{t('holdings.hist.lead')}</p>
 			</div>
-			<div class="segmented" role="group" aria-label="History measure">
+			<div class="segmented" role="group" aria-label={t('holdings.hist.measure')}>
 				{#each historyModes as m}
 					<button type="button" aria-pressed={historyMode === m.id} onclick={() => (historyMode = m.id)}>
 						{m.label}
@@ -221,26 +222,26 @@
 			</div>
 		</header>
 		{#if historyOptions}
-			<ChartBox options={historyOptions} height={380} label="Area chart of holdings value by instrument over time" />
+			<ChartBox options={historyOptions} height={380} label={t('holdings.hist.label')} />
 		{:else}
-			<Status state="empty" message="No price history yet. It grows every time prices are fetched." />
+			<Status state="empty" message={t('holdings.hist.empty')} />
 		{/if}
 	</section>
 
 	{#if brokers.length > 0}
 		<section class="section" aria-labelledby="pos-h">
-			<h2 id="pos-h">Positions</h2>
-			<p>Every position by broker, valued in each lens.</p>
+			<h2 id="pos-h">{t('holdings.pos.title')}</h2>
+			<p>{t('holdings.pos.lead')}</p>
 			<div class="table-scroll">
 				<table class="ledger positions">
 					<thead>
 						<tr>
-							<th>Instrument</th>
-							<th class="num">Units</th>
+							<th>{t('holdings.pos.instrument')}</th>
+							<th class="num">{t('holdings.pos.units')}</th>
 							{#each lenses as l, i (l.id)}
 								<th class="num" class:extra={i > 0}>{l.label}</th>
 							{/each}
-							<th class="num">Share</th>
+							<th class="num">{t('holdings.pos.share')}</th>
 						</tr>
 					</thead>
 					{#each brokers as b (b.name)}
@@ -269,7 +270,7 @@
 					{/each}
 					<tfoot>
 						<tr>
-							<td colspan="2">Total positions</td>
+							<td colspan="2">{t('holdings.pos.total')}</td>
 							{#each lenses as l, i (l.id)}
 								<td class="num" class:extra={i > 0}>{amount(positionsTotals[l.id])}</td>
 							{/each}
@@ -283,23 +284,23 @@
 
 	{#if types.length > 0}
 		<section class="section narrow" aria-labelledby="type-h">
-			<h2 id="type-h">By instrument type</h2>
-			<p>Every account, cash included, in {planning.label}.</p>
+			<h2 id="type-h">{t('holdings.type.title')}</h2>
+			<p>{t('holdings.type.lead', { lens: planning.label })}</p>
 			<table class="ledger">
 				<thead>
-					<tr><th>Type</th><th class="num">{planning.symbol}</th><th class="num">Share</th></tr>
+					<tr><th>{t('holdings.type.type')}</th><th class="num">{planning.symbol}</th><th class="num">{t('holdings.type.share')}</th></tr>
 				</thead>
 				<tbody>
-					{#each types as [type, t] (type)}
+					{#each types as [type, row] (type)}
 						<tr>
 							<td>{typeLabel(d.display, type)}</td>
-							<td class="num">{amount(t.value)}</td>
-							<td class="num">{pct((t.value / typesTotal) * 100)}</td>
+							<td class="num">{amount(row.value)}</td>
+							<td class="num">{pct((row.value / typesTotal) * 100)}</td>
 						</tr>
 					{/each}
 				</tbody>
 				<tfoot>
-					<tr><td>Total</td><td class="num">{amount(typesTotal)}</td><td class="num">100.0%</td></tr>
+					<tr><td>{t('holdings.type.total')}</td><td class="num">{amount(typesTotal)}</td><td class="num">100.0%</td></tr>
 				</tfoot>
 			</table>
 		</section>

@@ -10,7 +10,8 @@ const {
 	LIMIT_REACHED,
 	UNAVAILABLE,
 	CONFLICT,
-	OUTCOMES
+	OUTCOMES,
+	pendingPhase
 } = await import('../src/lib/assistant.js');
 
 const frame = (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -131,7 +132,7 @@ test('record and discard continue the same reply stream', async () => {
 	assert.equal(calls[1].init.method, 'POST');
 	const card = state.items.find((i) => i.kind === 'card');
 	assert.equal(card.outcome, 'recorded');
-	assert.equal(OUTCOMES[card.outcome], 'Recorded');
+	assert.equal(OUTCOMES[card.outcome], 'assistant.outcome.recorded');
 	assert.equal(state.items.at(-1).kind, 'assistant');
 	assert.equal(state.items.at(-1).text, 'Done: it is in your journal.');
 	assert.equal(state.conversationId, 'c1');
@@ -148,14 +149,14 @@ test('discard and conflict settle the card with their own outcome', async () => 
 	await discard.assistant.ask('Buy');
 	await discard.assistant.decide(false);
 	assert.equal(discard.calls[1].path, '/api/me/assistant/proposals/p1/discard');
-	assert.equal(OUTCOMES[discard.state.items.find((i) => i.kind === 'card').outcome], 'Discarded');
+	assert.equal(OUTCOMES[discard.state.items.find((i) => i.kind === 'card').outcome], 'assistant.outcome.declined');
 	assert.equal(discard.changed.length, 0);
 
 	const conflict = connect([events(asking), events([{ type: 'decision', status: 'conflict' }, { type: 'done', status: 'done' }])]);
 	await conflict.assistant.ask('Buy');
 	await conflict.assistant.decide(true);
 	assert.equal(OUTCOMES[conflict.state.items.find((i) => i.kind === 'card').outcome], CONFLICT);
-	assert.equal(CONFLICT, 'The portfolio changed since this entry was prepared.');
+	assert.equal(CONFLICT, 'assistant.outcome.conflict');
 	assert.equal(conflict.changed.length, 0);
 });
 
@@ -274,14 +275,16 @@ test('status errors show fixed lines', async () => {
 		return { state, last: state.items.at(-1) };
 	};
 	assert.equal((await lines(429, 'daily question limit reached: 20 per day')).last.text, LIMIT_REACHED);
-	assert.equal(LIMIT_REACHED, "You've reached today's limit. Try again tomorrow.");
+	assert.equal(LIMIT_REACHED, 'assistant.error.limitReached');
 	assert.equal((await lines(503, 'the assistant is not available')).last.text, UNAVAILABLE);
-	assert.equal(UNAVAILABLE, 'The assistant is unavailable right now.');
+	assert.equal(UNAVAILABLE, 'assistant.error.unavailable');
 	assert.equal((await lines(422, 'text must be text')).last.text, 'text must be text');
-	assert.equal((await lines(422, ['a list'])).last.text, 'That message could not be sent.');
-	assert.equal((await lines(413)).last.text, 'That message is too long.');
+	assert.equal((await lines(422, ['a list'])).last.text, 'assistant.error.notSent');
+	assert.equal((await lines(413)).last.text, 'assistant.error.tooLong');
 	const { last, state } = await lines(500, 'Traceback (most recent call last)');
-	assert.equal(last.text, 'Could not reach the server. Try again.');
+	assert.equal(last.text, 'assistant.error.unreachable');
+	const failed = (await lines(418)).last;
+	assert.deepEqual([failed.text, failed.params], ['assistant.error.requestFailed', { status: 418 }]);
 	assert.equal(state.busy, false);
 });
 
@@ -296,7 +299,7 @@ test('a 409 for a message shows the line for an entry the person has not seen', 
 			['error', UNSEEN_PROPOSAL]
 		]
 	);
-	assert.equal(UNSEEN_PROPOSAL, 'An entry in this conversation is waiting for an answer. Start a new conversation.');
+	assert.equal(UNSEEN_PROPOSAL, 'assistant.error.unseenProposal');
 });
 
 test('a 409 for a full conversation says so', async () => {
@@ -309,7 +312,7 @@ test('a 409 for a full conversation says so', async () => {
 			['error', CONVERSATION_FULL]
 		]
 	);
-	assert.equal(CONVERSATION_FULL, 'This conversation is full. Start a new one.');
+	assert.equal(CONVERSATION_FULL, 'assistant.error.conversationFull');
 });
 
 test('a 403 sends the person back to the consent screen', async () => {
@@ -368,7 +371,7 @@ test('a 404 for the conversation starts a new one next time', async () => {
 	await assistant.ask('One');
 	await assistant.ask('Two');
 	assert.equal(state.conversationId, null);
-	assert.match(state.items.at(-1).text, /no longer available/);
+	assert.equal(state.items.at(-1).text, 'assistant.error.conversationGone');
 	await assistant.ask('Three');
 	assert.equal(calls[2].body.conversation_id, undefined);
 	assert.equal(state.conversationId, 'c2');
@@ -388,7 +391,7 @@ test('a card that was already answered is settled', async () => {
 	const { assistant, state } = connect([events(asking), failure(409, 'this entry was already answered')]);
 	await assistant.ask('Buy');
 	await assistant.decide(true);
-	assert.equal(OUTCOMES[state.items.find((i) => i.kind === 'card').outcome], 'This entry was already answered.');
+	assert.equal(OUTCOMES[state.items.find((i) => i.kind === 'card').outcome], 'assistant.outcome.answered');
 	assert.equal(assistant.canAsk(), true);
 });
 
@@ -440,4 +443,49 @@ test('forgetting the account drops the conversation wherever the app is', async 
 
 test('a fresh state has nothing in it', () => {
 	assert.deepEqual(newState(), { items: [], busy: false, conversationId: null, consentNeeded: false, returned: null, owner: null });
+});
+
+test('pendingPhase says what is under way while the state is busy', async () => {
+	assert.equal(pendingPhase(newState()), null);
+
+	let release;
+	const gate = new Promise((resolve) => (release = resolve));
+	const slow = () => gate.then(() => events([{ type: 'done', status: 'done' }]));
+	const { assistant, state } = connect([slow]);
+	const asked = assistant.ask('Hi');
+	assert.equal(pendingPhase(state), 'thinking', 'from the moment the question is sent');
+	release();
+	await asked;
+	assert.equal(pendingPhase(state), null);
+
+	state.busy = true;
+	state.items.push({ id: 90, kind: 'activity', text: 'Read holdings view' });
+	assert.equal(pendingPhase(state), 'thinking', 'a tool pause is not silent');
+	state.items.push({ id: 91, kind: 'assistant', text: 'Partial' });
+	assert.equal(pendingPhase(state), 'streaming');
+});
+
+test('pendingPhase tells a recording from a discarding card', async () => {
+	for (const [record, expected] of [
+		[true, 'recording'],
+		[false, 'discarding']
+	]) {
+		let release;
+		const gate = new Promise((resolve) => (release = resolve));
+		const { assistant, state } = connect([events(asking), () => gate.then(() => events([{ type: 'done', status: 'done' }]))]);
+		await assistant.ask('Buy');
+		const deciding = assistant.decide(record);
+		assert.equal(pendingPhase(state), expected);
+		release();
+		await deciding;
+		assert.equal(pendingPhase(state), null);
+	}
+});
+
+test('stopping clears the phase', async () => {
+	const { assistant, state } = connect([() => new Promise(() => {})]);
+	assistant.ask('Hi');
+	assert.equal(pendingPhase(state), 'thinking');
+	assistant.stop();
+	assert.equal(pendingPhase(state), null);
 });

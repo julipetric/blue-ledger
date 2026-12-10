@@ -1,16 +1,18 @@
 <script>
 	// Multi-select for ledger accounts: a disclosure with one checkbox per account, and the
 	// selection summarised in its label. `selected` is the bound list of account names.
+	import { t } from '$lib/i18n.svelte.js';
+
 	let { label, options, selected = $bindable([]) } = $props();
 </script>
 
 <details class="picker">
 	<summary>
 		<span class="label">{label}</span>
-		<span class="muted small">{selected.length === 0 ? 'None selected' : `${selected.length} selected`}</span>
+		<span class="muted small">{selected.length === 0 ? t('account.picker.none') : t('account.picker.selected', { count: selected.length })}</span>
 	</summary>
 	{#if options.length === 0}
-		<p class="muted small">The ledger has no asset accounts yet.</p>
+		<p class="muted small">{t('account.picker.empty')}</p>
 	{:else}
 		<ul>
 			{#each options as account (account)}

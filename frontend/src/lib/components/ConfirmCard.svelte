@@ -9,6 +9,7 @@
 	// card no longer takes keyboard focus. An open card takes it when it appears, so the person
 	// can answer without hunting for it.
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n.svelte.js';
 
 	/** @type {{entry: string, summary: {title: string, lines: string[]}, busy?: boolean, outcome?: string | null, onDecide: (record: boolean) => void}} */
 	let { entry, summary, busy = false, outcome = null, onDecide } = $props();
@@ -28,7 +29,7 @@
 </script>
 
 <section class="confirm" class:settled={outcome !== null} bind:this={card} tabindex="-1" aria-labelledby="{uid}-h">
-	<h2 id="{uid}-h">{outcome === null ? 'Record this entry?' : 'Proposed entry'}</h2>
+	<h2 id="{uid}-h">{outcome === null ? t('assistant.card.question') : t('assistant.card.proposed')}</h2>
 	<p class="title">{summary.title}</p>
 	{#if summary.lines.length > 0}
 		<ul class="lines">
@@ -37,7 +38,7 @@
 	{/if}
 	<div class="technical">
 		<button class="toggle" type="button" aria-expanded={detail} aria-controls="{uid}-entry" onclick={() => (detail = !detail)}>
-			Technical detail
+			{t('assistant.card.technical')}
 		</button>
 		{#if detail}
 			<pre class="entry" id="{uid}-entry">{entry}</pre>
@@ -45,8 +46,8 @@
 	</div>
 	{#if outcome === null}
 		<div class="actions">
-			<button class="btn primary" type="button" disabled={busy} onclick={() => onDecide(true)}>Record</button>
-			<button class="btn" type="button" disabled={busy} onclick={() => onDecide(false)}>Discard</button>
+			<button class="btn primary" type="button" disabled={busy} onclick={() => onDecide(true)}>{t('assistant.card.record')}</button>
+			<button class="btn" type="button" disabled={busy} onclick={() => onDecide(false)}>{t('assistant.card.discard')}</button>
 		</div>
 	{:else}
 		<p class="outcome" role="status">{outcome}</p>

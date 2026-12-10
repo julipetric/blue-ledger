@@ -4,23 +4,24 @@
 
 /**
  * How long a conversation is kept, by the `retention` value the server stores
- * (backend/store.py): the label of the option and the rule it states.
+ * (backend/store.py): the catalog keys of the option's label and of the rule it states; the page
+ * shows them through `tm()`.
  */
 export const RETENTION_OPTIONS = [
 	{
 		value: 'none',
-		label: 'Do not keep',
-		rule: 'Deleted when you close the conversation or after 24 hours idle.'
+		label: 'format.retention.none.label',
+		rule: 'format.retention.none.rule'
 	},
 	{
 		value: '30d',
-		label: '30 days',
-		rule: 'Deleted once 30 days pass without a new message.'
+		label: 'format.retention.30d.label',
+		rule: 'format.retention.30d.rule'
 	},
 	{
 		value: 'forever',
-		label: 'Until you delete your portfolio or account',
-		rule: 'Closing a conversation does not delete it.'
+		label: 'format.retention.forever.label',
+		rule: 'format.retention.forever.rule'
 	}
 ];
 

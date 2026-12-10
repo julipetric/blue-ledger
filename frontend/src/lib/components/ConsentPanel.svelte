@@ -2,6 +2,7 @@
 	// The consent screen of the assistant: what is sent to Anthropic to answer, and the button
 	// that turns the assistant on with the current consent text. Used wherever the assistant can
 	// be switched on, so the text people agree to is the same everywhere.
+	import { t } from '$lib/i18n.svelte.js';
 	import { auth } from '$lib/auth.svelte.js';
 	import { savePreferences, messagesOf } from '$lib/account.svelte.js';
 	import { consentGiven } from '$lib/assistant.svelte.js';
@@ -28,19 +29,16 @@
 </script>
 
 <section class="consent card" aria-labelledby="consent-h">
-	<svelte:element this={`h${level}`} id="consent-h">Turn on the assistant</svelte:element>
-	<p>
-		To answer, the assistant sends your messages and the portfolio data it reads to Anthropic. These are the kinds of data
-		that can be sent:
-	</p>
-	<ul aria-label="Data that can be sent">
+	<svelte:element this={`h${level}`} id="consent-h">{t('assistant.consent.heading')}</svelte:element>
+	<p>{t('assistant.consent.intro')}</p>
+	<ul aria-label={t('assistant.consent.categories')}>
 		{#each auth.assistantCategories as label (label)}<li>{label}</li>{/each}
 	</ul>
-	{#if showPrivacyLink}<p><a href="/privacy">Privacy and data</a></p>{/if}
+	{#if showPrivacyLink}<p><a href="/privacy">{t('assistant.consent.privacy')}</a></p>{/if}
 	{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
 	<div class="actions">
 		<button class="btn primary" type="button" disabled={turningOn || auth.consentVersion === null} onclick={turnOn}>
-			Turn on the assistant
+			{t('assistant.consent.turnOn')}
 		</button>
 	</div>
 </section>

@@ -10,6 +10,7 @@
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account, activity, exportAll, savePreferences, messagesOf } from '$lib/account.svelte.js';
 	import { downloadText } from '$lib/download.js';
+	import { t, formatLocale } from '$lib/i18n.svelte.js';
 	import { RETENTION_OPTIONS, activityTime } from '$lib/privacy.js';
 	import ConsentPanel from '$lib/components/ConsentPanel.svelte';
 	import DeleteAccount from '$lib/components/DeleteAccount.svelte';
@@ -120,6 +121,11 @@
 		picked = null;
 	}
 
+		// Messages that embed a link are written with a `{link}` placeholder; the text before and after
+	// it is rendered around the anchor, so each language places the link where its grammar wants it.
+	const MARK = '\u0001';
+	const around = (key) => t(key, { link: MARK }).split(MARK);
+
 	const stamp = () => new Date().toLocaleDateString('en-CA');
 
 	async function download() {
@@ -135,11 +141,11 @@
 </script>
 
 <svelte:head>
-	<title>Privacy &amp; data | Blue Ledger</title>
+	<title>{t('privacy.title')}</title>
 </svelte:head>
 
 <div class="page-head">
-	<h1>Privacy &amp; data</h1>
+	<h1>{t('privacy.heading')}</h1>
 	<p>
 		What the assistant may do with your portfolio, how long conversations are kept, what has been sent to Anthropic, and
 		how to take your data out or delete it. The last section says what the service stores and who processes it.
@@ -151,25 +157,25 @@
 {:else if controls}
 	<div class="prose">
 		<section class="section" aria-labelledby="assistant-h">
-			<h2 id="assistant-h">Assistant</h2>
+			<h2 id="assistant-h">{t('privacy.assistant.heading')}</h2>
 			{#if !auth.assistant}
-				<p class="notice" role="status">The assistant is not available on this server.</p>
+				<p class="notice" role="status">{t('privacy.assistant.unavailable')}</p>
 			{:else if enabled}
 				<div class="card stack">
-					<p><strong>On.</strong> The assistant sends your messages and the data it reads to Anthropic to answer.</p>
+					<p><strong>{t('privacy.assistant.on')}</strong> {t('privacy.assistant.onText')}</p>
 					<div class="actions">
 						<button class="btn" type="button" disabled={busy !== null} onclick={turnOff}>
-							{busy === 'assistant' ? 'Turning off…' : 'Turn off the assistant'}
+							{busy === 'assistant' ? t('privacy.assistant.turningOff') : t('privacy.assistant.turnOff')}
 						</button>
 					</div>
 				</div>
 			{:else}
 				<p>
-					<strong>Off.</strong>
+					<strong>{t('privacy.assistant.off')}</strong>
 					{#if consentOutdated}
-						The text below changed since you turned the assistant on, so it stays off until you agree to it again.
+						{t('privacy.assistant.outdated')}
 					{:else}
-						While it is off, no request carries your data to Anthropic. The dashboard and the journal work without it.
+						{t('privacy.assistant.offText')}
 					{/if}
 				</p>
 				<ConsentPanel level={3} showPrivacyLink={false} onTurnedOn={loadActivity} />
@@ -178,10 +184,10 @@
 
 		{#if auth.assistant}
 			<section class="section" aria-labelledby="history-h">
-				<h2 id="history-h">Chat history</h2>
-				<p>How long a conversation with the assistant is kept after its last message.</p>
+				<h2 id="history-h">{t('privacy.history.heading')}</h2>
+				<p>{t('privacy.history.intro')}</p>
 				<fieldset class="card options" disabled={busy !== null}>
-					<legend>Keep conversations</legend>
+					<legend>{t('privacy.history.legend')}</legend>
 					{#each RETENTION_OPTIONS as option (option.value)}
 						<label class="option">
 							<input
@@ -192,46 +198,42 @@
 								onchange={() => setRetention(option.value)}
 							/>
 							<span>
-								<strong>{option.label}</strong>
-								<span class="rule">{option.rule}</span>
+								<strong>{t(`privacy.retention.${option.value}.label`)}</strong>
+								<span class="rule">{t(`privacy.retention.${option.value}.rule`)}</span>
 							</span>
 						</label>
 					{/each}
 				</fieldset>
 				{#if sandbox}
 					<p class="notice" role="note">
-						This is a sandbox. Whatever the setting, everything in it, conversations included, is deleted 7 days after you
-						last use it.
+						{t('privacy.history.sandbox')}
 					</p>
 				{/if}
 				<p class="small muted">
-					A change applies to conversations saved from then on; a conversation already stored keeps its expiry until it is
-					next saved. Expired conversations are removed by a job that runs every hour. Your export includes the
-					conversations that are stored.
+					{t('privacy.history.note')}
 				</p>
 			</section>
 		{/if}
 
 		<section class="section" aria-labelledby="activity-h">
-			<h2 id="activity-h">Activity</h2>
+			<h2 id="activity-h">{t('privacy.activity.heading')}</h2>
 			<p>
-				What happened to your account, newest first. Each request to Anthropic is listed with the kinds of data it carried.
-				Entries name kinds of data, never values.
+				{t('privacy.activity.intro')}
 				{#if sandbox}
-					The record is deleted with the sandbox, 7 days after you last use it.
+					{t('privacy.activity.sandbox')}
 				{:else}
-					The record is kept until you delete the account.
+					{t('privacy.activity.kept')}
 				{/if}
 			</p>
 			{#if !activityLoaded}
 				<Status state="loading" lines={3} />
 			{:else if items.length === 0 && !activityError}
-				<p class="muted">Nothing has been recorded yet.</p>
+				<p class="muted">{t('privacy.activity.empty')}</p>
 			{:else}
-				<ol class="log" aria-label="Activity, newest first">
+				<ol class="log" aria-label={t('privacy.activity.aria')}>
 					{#each items as item (item.id)}
 						<li>
-							<time datetime={item.at}>{activityTime(item.at)}</time>
+							<time datetime={item.at}>{activityTime(item.at, formatLocale())}</time>
 							<span>{item.description}</span>
 						</li>
 					{/each}
@@ -241,27 +243,25 @@
 			{#if next !== null}
 				<div class="actions more">
 					<button class="btn" type="button" disabled={loadingMore} onclick={showMore}>
-						{loadingMore ? 'Loading…' : 'Show more'}
+						{loadingMore ? t('privacy.activity.loading') : t('privacy.activity.more')}
 					</button>
 				</div>
 			{/if}
 		</section>
 
 		<section class="section" aria-labelledby="data-h">
-			<h2 id="data-h">Your data</h2>
+			<h2 id="data-h">{t('privacy.data.heading')}</h2>
 			<div class="card stack">
-				<h3>Export</h3>
+				<h3>{t('privacy.export.heading')}</h3>
 				<p>
-					Downloads one JSON file with your journal, settings, preferences, stored conversations and activity record. It
-					does not include your email address, which the sign-in provider holds. Exporting is added to the activity
-					record.
+					{t('privacy.export.text')}
 				</p>
 				<div class="actions">
 					<button class="btn" type="button" disabled={busy !== null} onclick={download}>
-						{busy === 'export' ? 'Preparing…' : 'Export my data'}
+						{busy === 'export' ? t('privacy.export.busy') : t('privacy.export.button')}
 					</button>
 				</div>
-				{#if exported}<p class="notice ok" role="status">Your export was downloaded.</p>{/if}
+				{#if exported}<p class="notice ok" role="status">{t('privacy.export.done')}</p>{/if}
 			</div>
 			<DeleteAccount />
 		</section>
@@ -269,117 +269,100 @@
 		{#if error}<p class="notice alert" role="alert">{error}</p>{/if}
 	</div>
 {:else if waitingForCode}
+	{@const [before, after] = around('privacy.code.text')}
 	<p class="notice section" role="status">
-		Enter the code from your authenticator app to manage the assistant and your data. <a href="/">Go to the dashboard</a>
-		to be asked for it.
+		{before}<a href="/">{t('privacy.code.link')}</a>{after}
 	</p>
 {:else if signedIn}
 	<p class="notice alert section" role="alert">
-		{auth.loadError ?? 'Your account could not be read. Reload the page to try again.'}
+		{auth.loadError ?? t('privacy.account.unreadable')}
 	</p>
 {:else}
+	{@const [before, after] = around('privacy.signin.text')}
 	<p class="notice section" role="status">
 		{#if auth.available}
-			<a href="/login">Sign in or open a sandbox</a> to manage the assistant, chat history, activity and your data.
+			{before}<a href="/login">{t('privacy.signin.link')}</a>{after}
 		{:else}
-			Accounts are not available here, so there are no assistant, chat history or data controls on this page.
+			{t('privacy.signin.unavailable')}
 		{/if}
 	</p>
 {/if}
 
 <div class="prose">
 	<section class="section" aria-labelledby="store-h">
-		<h2 id="store-h">What we store and who processes it</h2>
-		<p>
-			This describes the signed-in service. The public demo has no account and uses fictional data.
-		</p>
+		<h2 id="store-h">{t('privacy.store.heading')}</h2>
+		<p>{t('privacy.store.intro')}</p>
 
-		<h3>What is stored</h3>
+		<h3>{t('privacy.stored.heading')}</h3>
 		<ul>
 			<li>
-				Your journal, settings, conversations and the entries the assistant proposed are encrypted at rest. Each value is
-				encrypted on its own (AES-256-GCM) with a key made for your account, and that key is itself encrypted with a master
-				key that the service keeps in its environment, outside the database.
+				{t('privacy.stored.1')}
 			</li>
 			<li>
-				The service holds those keys. It decrypts your data to compute views, check entries and run the assistant, so
-				encryption at rest protects copies of the database, not your data from the service itself.
+				{t('privacy.stored.2')}
 			</li>
 			<li>
-				Conversations hold your messages, the assistant's replies and the data it read to answer you.
+				{t('privacy.stored.3')}
 			</li>
 			<li>
-				Not encrypted this way: your preferences (assistant on or off, chat history setting, which consent text you
-				agreed to and when, when the account was last used), the activity record, which names kinds of data and never
-				values, and the bookkeeping around your data: timestamps, identifiers and status fields such as the book's
-				version and kind, when a conversation expires and the state of an entry the assistant proposed: pending,
-				recorded, discarded or conflict.
+				{t('privacy.stored.4')}
 			</li>
 			<li>
-				Your email address and sign-in credentials are held by the sign-in provider (Supabase).
+				{t('privacy.stored.5')}
 			</li>
 			<li>
-				Vercel's request logs may hold the network addresses requests come from.
+				{t('privacy.stored.6')}
 			</li>
 			<li>
-				A sandbox, the temporary account opened without signing up, is deleted with everything in it after 7 days
-				without use.
+				{t('privacy.stored.7')}
 			</li>
 			<li>
-				Short-lived counters for rate limits, daily question limits and sandbox creation are kept in Redis (Upstash) under
-				your account identifier or network address. They hold no portfolio data.
+				{t('privacy.stored.8')}
 			</li>
 		</ul>
 
-		<h3>What reaches Anthropic</h3>
+		<h3>{t('privacy.sent.heading')}</h3>
 		<ul>
 			<li>
-				With the assistant off, no request carries your data to Anthropic.
+				{t('privacy.sent.1')}
 			</li>
 			<li>
-				With it on, each message is first checked by a smaller model (Claude Haiku) that decides whether it is about
-				your portfolio. This check is also made at Anthropic. It receives the message and, as context, the assistant's
-				previous reply. A message that cannot be checked is not passed on.
+				{t('privacy.sent.2')}
 			</li>
 			<li>
-				A message that passes goes to the assistant, a Claude model at Anthropic, with the conversation so far and the data
-				it asks for with its tools. The activity list above shows, for each request, the kinds of data it carried.
+				{t('privacy.sent.3')}
 			</li>
 			<li>
-				Never sent: your email address, your password and sign-in tokens, your account identifier, and your journal or
-				settings as files. The assistant receives only what its tools return when it asks.
+				{t('privacy.sent.4')}
 			</li>
 			<li>
-				Anthropic processes what it receives under its commercial API terms. This service has not arranged zero data
-				retention with it, so how long Anthropic keeps it follows those terms.
+				{t('privacy.sent.5')}
 			</li>
 		</ul>
 
-		<h3>Who processes it</h3>
+		<h3>{t('privacy.who.heading')}</h3>
 		<ul>
-			<li>Vercel runs the website and the server.</li>
-			<li>Supabase provides the database and sign-in.</li>
-			<li>Upstash provides Redis.</li>
-			<li>Anthropic answers the assistant's requests and the message check.</li>
+			<li>{t('privacy.who.1')}</li>
+			<li>{t('privacy.who.2')}</li>
+			<li>{t('privacy.who.3')}</li>
+			<li>{t('privacy.who.4')}</li>
 		</ul>
 
-		<h3>Backups, deletion and keys</h3>
+		<h3>{t('privacy.backups.heading')}</h3>
 		<ul>
 			<li>
-				The database provider keeps backups for its own retention window. Data you delete here can remain in backups
-				taken earlier until they expire.
+				{t('privacy.backups.1')}
 			</li>
 			<li>
-				Deleting the account removes its rows in the database, its keys in Redis and the sign-in account, right away.
+				{t('privacy.backups.2')}
 			</li>
 			<li>
-				The master key is held by the service. If it were lost, the encrypted data could not be opened and would be lost.
-				Export your data if you want a copy that does not depend on the service.
+				{t('privacy.backups.3')}
 			</li>
 		</ul>
 	</section>
 
-	{#if !signedIn}<p><a href="/login">Back to sign in</a></p>{/if}
+	{#if !signedIn}<p><a href="/login">{t('privacy.backToSignIn')}</a></p>{/if}
 </div>
 
 <style>
