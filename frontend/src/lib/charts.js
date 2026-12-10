@@ -79,7 +79,7 @@ export function chartTheme() {
 	const ink = token('ink');
 	const soft = token('ink-soft');
 	const rule = token('rule');
-	const strong = token('rule-strong');
+	const strong = token('control-border');
 	const sheet = token('sheet');
 	const accent = token('accent');
 	const wash = token('accent-wash');
@@ -114,7 +114,7 @@ export function chartTheme() {
 			borderWidth: 1,
 			padding: [10, 12],
 			textStyle: { color: ink, fontSize: 13, fontFamily: font },
-			extraCssText: `box-shadow: ${shadow}; border-radius: 10px;`,
+			extraCssText: `box-shadow: ${shadow}; border-radius: ${token('radius-control')};`,
 			axisPointer: {
 				lineStyle: { color: strong, width: 1 },
 				crossStyle: { color: strong },

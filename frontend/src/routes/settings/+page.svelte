@@ -10,6 +10,7 @@
 	// the editor, whether or not the settings loaded.
 	import { onMount } from 'svelte';
 	import { plainJson } from '$lib/api.js';
+	import { seriesColors } from '$lib/charts.js';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account, loadSettings, saveSettings, messagesOf } from '$lib/account.svelte.js';
 	import { savedDocument, applyDocument, resetDocument } from '$lib/settings.svelte.js';
@@ -135,7 +136,7 @@
 
 	function addBucket() {
 		const id = uniqueId('new_bucket', bucketIds);
-		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', color: '#3b82f6', accounts: [] };
+		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', color: seriesColors()[0], accounts: [] };
 		touched();
 	}
 
@@ -682,7 +683,7 @@
 	.checks label {
 		min-height: var(--control-height);
 		padding: 0 var(--space-3);
-		border: var(--rule-width) solid var(--rule-strong);
+		border: var(--rule-width) solid var(--control-border);
 		border-radius: var(--radius-control);
 		background: var(--sheet);
 		cursor: pointer;
@@ -712,7 +713,7 @@
 		align-items: center;
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-4);
-		border: var(--rule-width) dashed var(--rule-strong);
+		border: var(--rule-width) dashed var(--rule);
 		border-radius: var(--radius-control);
 		color: var(--ink-soft);
 	}

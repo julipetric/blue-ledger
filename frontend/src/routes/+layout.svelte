@@ -289,8 +289,8 @@
 		max-width: none;
 		margin: 0;
 		padding: var(--space-2) var(--space-4);
-		background: var(--banner);
-		color: var(--banner-ink);
+		background: var(--sun-wash);
+		color: var(--sun-ink);
 		font-size: var(--step--1);
 		text-align: center;
 	}
@@ -334,17 +334,17 @@
 	}
 
 	.wordmark rect {
-		fill: var(--brand);
+		fill: var(--accent);
 	}
 
 	.wordmark .ruling {
-		stroke: var(--brand-ruling);
+		stroke: var(--on-hero);
 		stroke-width: 1.6;
 		opacity: 0.8;
 	}
 
 	.wordmark .margin {
-		stroke: var(--brand-margin);
+		stroke: var(--sun);
 		stroke-width: 1.6;
 	}
 
@@ -443,7 +443,7 @@
 		width: var(--control-height-small);
 		height: var(--control-height-small);
 		padding: 0;
-		border: var(--rule-width) solid var(--rule-strong);
+		border: var(--rule-width) solid var(--control-border);
 		border-radius: var(--radius-control);
 		background: var(--sheet);
 		color: var(--ink-soft);

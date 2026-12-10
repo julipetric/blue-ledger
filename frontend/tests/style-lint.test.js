@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+
+const SRC = new URL('../src/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+
+/** Every .svelte, .js and .css file under src/, as [path relative to src with '/', text]. */
+function sourceFiles(dir = SRC) {
+	const out = [];
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) out.push(...sourceFiles(path));
+		else if (/\.(svelte|js|css)$/.test(entry.name)) {
+			out.push([relative(SRC, path).split(sep).join('/'), readFileSync(path, 'utf8')]);
+		}
+	}
+	return out;
+}
+
+const files = sourceFiles();
+
+const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch)\(/;
+
+// charts.js and contrast.js compute colours and document their formats; app.css defines them.
+const COLOUR_EXEMPT = new Set(['lib/charts.js', 'lib/contrast.js', 'lib/styles/app.css']);
+
+/**
+ * The lines of app.css that may hold a colour literal: those inside the two theme blocks (the
+ * rules whose selector starts with `:root` and sets `color-scheme`), and the --shadow-panel
+ * declarations.
+ */
+function cssColourViolations(css) {
+	const bad = [];
+	let inTheme = false;
+	let block = [];
+	let depth = 0;
+	css.split('\n').forEach((line, i) => {
+		if (depth === 0 && /^:root[^{]*\{/.test(line)) {
+			block = [];
+			inTheme = true;
+		}
+		if (inTheme) block.push([i + 1, line]);
+		else if (COLOUR.test(line) && !/--shadow-panel:/.test(line)) bad.push(`app.css:${i + 1}`);
+		depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+		if (inTheme && depth === 0) {
+			inTheme = false;
+			// A :root block that sets no colour-scheme is not a theme block.
+			if (!block.some(([, l]) => /color-scheme:/.test(l))) {
+				for (const [n, l] of block) if (COLOUR.test(l) && !/--shadow-panel:/.test(l)) bad.push(`app.css:${n}`);
+			}
+		}
+	});
+	return bad;
+}
+
+test('no colour literals outside the theme blocks', () => {
+	const found = [];
+	for (const [path, text] of files) {
+		if (path === 'lib/styles/app.css') found.push(...cssColourViolations(text));
+		else if (!COLOUR_EXEMPT.has(path)) {
+			text.split('\n').forEach((line, i) => {
+				if (COLOUR.test(line)) found.push(`${path}:${i + 1}`);
+			});
+		}
+	}
+	assert.deepEqual(found, []);
+});
+
+test('no retired tokens', () => {
+	const found = [];
+	for (const [path, text] of files) {
+		for (const m of text.matchAll(/var\(--(board|brand|banner|rule-strong)/g)) found.push(`${path}: ${m[0]}`);
+		if (/--radius-board/.test(text)) found.push(`${path}: --radius-board`);
+	}
+	assert.deepEqual(found, []);
+});

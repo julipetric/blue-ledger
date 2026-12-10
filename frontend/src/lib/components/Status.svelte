@@ -74,7 +74,7 @@
 	.empty {
 		max-width: none;
 		padding: var(--space-5) var(--space-4);
-		border: var(--rule-width) dashed var(--rule-strong);
+		border: var(--rule-width) dashed var(--rule);
 		border-radius: var(--radius-control);
 		color: var(--ink-soft);
 		text-align: center;

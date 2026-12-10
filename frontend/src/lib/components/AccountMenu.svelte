@@ -183,7 +183,7 @@
 		max-width: 100%;
 		min-height: var(--control-height-small);
 		padding: 0 var(--space-3);
-		border: var(--rule-width) solid var(--rule-strong);
+		border: var(--rule-width) solid var(--control-border);
 		border-radius: var(--radius-control);
 		background: var(--sheet);
 		color: var(--ink);

@@ -71,7 +71,7 @@
 	}
 
 	.confirm.settled {
-		border-color: var(--rule-strong);
+		border-color: var(--rule);
 		background: var(--band);
 		box-shadow: none;
 	}

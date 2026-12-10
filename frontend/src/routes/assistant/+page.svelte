@@ -274,9 +274,9 @@
 	.banner {
 		margin-bottom: var(--space-4);
 		max-width: var(--measure);
-		background: var(--banner);
+		background: var(--sun-wash);
 		border-left-color: var(--amber);
-		color: var(--banner-ink);
+		color: var(--sun-ink);
 		font-size: var(--step--1);
 	}
 
@@ -337,7 +337,7 @@
 	}
 
 	.example:hover {
-		border-color: var(--rule-strong);
+		border-color: var(--control-border);
 		background: var(--band);
 	}
 

@@ -64,18 +64,18 @@
 		margin: 0;
 		padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
 		overflow: hidden;
-		background: var(--board);
-		color: var(--board-ink);
-		border-radius: var(--radius-board);
+		background: var(--hero);
+		color: var(--on-hero);
+		border-radius: var(--radius-panel);
 	}
 
-	/* Red margin ink down the left edge, as on a ruled ledger page. */
+	/* A sun rule down the left edge. */
 	.board::before {
 		content: '';
 		position: absolute;
 		inset: 0 auto 0 var(--space-4);
 		width: 2px;
-		background: var(--board-margin);
+		background: var(--sun);
 		opacity: 0.85;
 	}
 
@@ -89,7 +89,7 @@
 	}
 
 	.row + .row {
-		border-top: var(--rule-width) solid var(--board-rule);
+		border-top: var(--rule-width) solid color-mix(in srgb, var(--on-hero) 24%, transparent);
 	}
 
 	dt {
@@ -106,7 +106,7 @@
 	}
 
 	.note {
-		color: var(--board-soft);
+		color: color-mix(in srgb, var(--on-hero) 85%, transparent);
 		font-size: var(--step--1);
 	}
 
@@ -152,7 +152,7 @@
 		.row:not(.lead) {
 			grid-column: 2;
 			padding-left: var(--space-5);
-			border-left: var(--rule-width) solid var(--board-rule);
+			border-left: var(--rule-width) solid color-mix(in srgb, var(--on-hero) 24%, transparent);
 		}
 	}
 

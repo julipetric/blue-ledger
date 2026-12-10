@@ -205,7 +205,7 @@
 		left: calc(1.125rem - 1px);
 		top: 2.25rem;
 		bottom: 0;
-		border-left: 2px solid var(--rule-strong);
+		border-left: 2px solid var(--rule);
 	}
 
 	.goals li.done:not(:last-child)::before {
@@ -217,7 +217,7 @@
 		place-items: center;
 		width: 2.25rem;
 		height: 2.25rem;
-		border: 2px solid var(--rule-strong);
+		border: 2px solid var(--control-border);
 		border-radius: 50%;
 		background: var(--sheet);
 		color: var(--ink-soft);

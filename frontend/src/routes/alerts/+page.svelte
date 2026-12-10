@@ -137,7 +137,7 @@
 		display: grid;
 		gap: var(--space-4) var(--space-6);
 		margin-top: 0;
-		border-left: 4px solid var(--rule-strong);
+		border-left: 4px solid var(--rule);
 	}
 
 	@media (min-width: 52rem) {

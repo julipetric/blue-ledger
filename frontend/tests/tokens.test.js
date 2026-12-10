@@ -91,22 +91,22 @@ test('both themes define the same tokens', () => {
 for (const theme of ['light', 'dark']) {
 	const column = theme === 'light' ? 1 : 2;
 
-	test(`spec values (${theme})`, { todo: 'palette lands in Task 2' }, () => {
+	test(`spec values (${theme})`, () => {
 		for (const row of PALETTE) assert.equal(themes[theme][row[0]], row[column], `${theme} ${row[0]}`);
 	});
 
-	test(`series (${theme})`, { todo: 'palette lands in Task 2' }, () => {
+	test(`series (${theme})`, () => {
 		assert.deepEqual(seriesOf(theme), SERIES[theme]);
 	});
 
-	test(`text pairs reach 4.5:1 (${theme})`, { todo: 'palette lands in Task 2' }, () => {
+	test(`text pairs reach 4.5:1 (${theme})`, () => {
 		for (const [fg, bg] of TEXT_PAIRS) {
 			const r = ratio(theme, fg, bg);
 			assert.ok(r >= 4.5, `${theme} ${fg} on ${bg} is ${r.toFixed(2)}:1`);
 		}
 	});
 
-	test(`marks reach 3:1 (${theme})`, { todo: 'palette lands in Task 2' }, () => {
+	test(`marks reach 3:1 (${theme})`, () => {
 		for (const [fg, bg] of MARK_PAIRS) {
 			const r = ratio(theme, fg, bg);
 			assert.ok(r >= 3, `${theme} ${fg} on ${bg} is ${r.toFixed(2)}:1`);

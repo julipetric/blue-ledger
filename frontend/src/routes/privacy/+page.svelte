@@ -448,7 +448,7 @@
 	}
 
 	.knob.off {
-		background: var(--rule-strong);
+		background: var(--control-border);
 	}
 
 	.knob.off::after {
@@ -488,7 +488,7 @@
 	}
 
 	.option:hover {
-		border-color: var(--rule-strong);
+		border-color: var(--control-border);
 	}
 
 	.option:has(input:checked) {
