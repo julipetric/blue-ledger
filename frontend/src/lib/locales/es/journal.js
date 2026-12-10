@@ -35,6 +35,10 @@ export default {
 	'journal.col.account': 'Cuenta',
 	'journal.col.amount': 'Monto',
 	'journal.col.costPrice': 'Costo y precio',
+	'journal.lots.one': '{count} lote',
+	'journal.lots.other': '{count} lotes',
+	'journal.gain.realized': 'Ganancia realizada',
+	'journal.gain.loss': 'Pérdida realizada',
 	'journal.loading': 'Cargando…',
 	'journal.older': 'Mostrar transacciones anteriores'
 };

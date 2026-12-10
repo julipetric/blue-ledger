@@ -35,6 +35,10 @@ export default {
 	'journal.col.account': 'Account',
 	'journal.col.amount': 'Amount',
 	'journal.col.costPrice': 'Cost and price',
+	'journal.lots.one': '{count} lot',
+	'journal.lots.other': '{count} lots',
+	'journal.gain.realized': 'Realized gain',
+	'journal.gain.loss': 'Realized loss',
 	'journal.loading': 'Loading…',
 	'journal.older': 'Show older transactions'
 };

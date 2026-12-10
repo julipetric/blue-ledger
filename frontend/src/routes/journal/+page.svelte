@@ -22,6 +22,7 @@
 	} from '$lib/account.svelte.js';
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import Status from '$lib/components/Status.svelte';
+	import { groupPostings, realizedKind } from '$lib/journalView.js';
 
 	const PAGE = 50;
 
@@ -189,6 +190,12 @@
 	const cost = (p) =>
 		p.cost == null ? '' : `{${p.cost} ${p.cost_currency ?? ''}${p.cost_date ? `, ${p.cost_date}` : ''}}`;
 	const price = (p) => (p.price == null ? '' : `@ ${p.price} ${p.price_currency ?? ''}`.trim());
+	const groupUnits = (g) => `${g.units} ${g.currency ?? ''}`.trim();
+	const groupPrice = (g) => price({ price: g.price, price_currency: g.price_currency });
+
+	// Expanded lot groups, keyed by transaction id and the group's position in its postings.
+	let open = $state({});
+	const toggle = (key) => (open[key] = !open[key]);
 </script>
 
 <svelte:head>
@@ -316,15 +323,47 @@
 								<thead>
 									<tr><th scope="col">{t('journal.col.account')}</th><th scope="col" class="num">{t('journal.col.amount')}</th><th scope="col">{t('journal.col.costPrice')}</th></tr>
 								</thead>
-								<tbody>
-									{#each txn.postings as p}
-										<tr>
-											<td>{p.account}</td>
-											<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>{units(p)}</td>
-											<td class="muted">{[cost(p), price(p)].filter(Boolean).join(' ')}</td>
-										</tr>
-									{/each}
-								</tbody>
+								{#each groupPostings(txn.postings) as row, i (i)}
+									{#if row.kind === 'group'}
+										{@const key = `${txn.id}:${i}`}
+										<tbody>
+											<tr class="group">
+												<td>
+													<button class="disclosure" type="button" aria-expanded={!!open[key]} aria-controls={`lots-${key}`} onclick={() => toggle(key)}>
+														<span class="chevron" aria-hidden="true">{open[key] ? '▾' : '▸'}</span>
+														{row.account}
+													</button>
+												</td>
+												<td class="num" class:neg={row.units.startsWith('-')}>{groupUnits(row)}</td>
+												<td class="muted">{[t('journal.lots', { count: row.count }), groupPrice(row)].filter(Boolean).join(' ')}</td>
+											</tr>
+										</tbody>
+										{#if open[key]}
+											<tbody id={`lots-${key}`} class="lots">
+												{#each row.lots as p}
+													<tr>
+														<td class="lot-account">{p.account}</td>
+														<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>{units(p)}</td>
+														<td class="muted">{[cost(p), price(p)].filter(Boolean).join(' ')}</td>
+													</tr>
+												{/each}
+											</tbody>
+										{/if}
+									{:else}
+										{@const p = row.posting}
+										{@const kind = realizedKind(p)}
+										<tbody>
+											<tr>
+												<td>{p.account}</td>
+												<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>
+													{#if kind}<span class={['realized', kind === 'gain' ? 'pos' : 'neg']}>{t(kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss')}</span>{/if}
+													{units(p)}
+												</td>
+												<td class="muted">{[cost(p), price(p)].filter(Boolean).join(' ')}</td>
+											</tr>
+										</tbody>
+									{/if}
+								{/each}
 							</table>
 						</div>
 					</li>
@@ -395,6 +434,38 @@
 		height: 1px;
 		overflow: hidden;
 		clip-path: inset(50%);
+	}
+
+	.disclosure {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.disclosure:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
+
+	.chevron {
+		width: 1em;
+	}
+
+	.lot-account {
+		padding-left: 1.5rem;
+		color: var(--ink-soft);
+	}
+
+	.realized {
+		margin-right: var(--space-2);
+		font-size: var(--step--1);
 	}
 
 	.more {
