@@ -1,11 +1,20 @@
 <script>
-	// Sign in, create an account, or try the app as a guest. The password is turned into keys in
-	// this browser (crypto.js); only a derived secret is sent to the sign-in service. Errors
-	// appear next to the form that caused them.
+	// Sign in, create an account, or open a sandbox. Errors appear next to the form that caused
+	// them.
 	import { goto } from '$app/navigation';
-	import { auth, isSignedIn, initAuth, WRONG_CREDENTIALS } from '$lib/auth.svelte.js';
-	import { vault, initVault, signIn, signUp, startGuest, warmEngine, messagesOf } from '$lib/vault.svelte.js';
-	import { passwordProblem, MIN_LENGTH, PASSWORD_HINT } from '$lib/password.js';
+	import {
+		auth,
+		isSandbox,
+		isSignedIn,
+		initAuth,
+		signIn,
+		signUp,
+		passwordProblem,
+		MIN_PASSWORD_LENGTH,
+		PASSWORD_HINT
+	} from '$lib/auth.svelte.js';
+	import { startSandbox, messagesOf } from '$lib/account.svelte.js';
+	import { leavesLogin } from '$lib/login.js';
 	import Status from '$lib/components/Status.svelte';
 
 	let email = $state('');
@@ -13,27 +22,33 @@
 	let newEmail = $state('');
 	let newPassword = $state('');
 	let confirm = $state('');
-	let acknowledged = $state(false);
 	let busy = $state(null);
 	let signInError = $state(null);
 	let signUpError = $state(null);
+	let sandboxError = $state(null);
 	let notice = $state(null);
 
 	$effect(() => {
 		initAuth();
-		initVault();
 	});
 
 	$effect(() => {
 		// An expired session still counts as signed in until a new one replaces it, so the form
-		// stays reachable from the "Sign in again" link. A failure after the sign-in service accepted the
-		// credentials (the account could not be read, say) keeps the form and its message on screen so
-		// the person can retry.
-		if (vault.ready && isSignedIn() && !auth.expired && busy === null && !signInError && !signUpError) goto('/');
+		// stays reachable from the "Sign in again" link, and a sandbox stays so its owner can
+		// create an account. A failure after the sign-in service accepted the credentials keeps
+		// the form and its message on screen so the person can retry.
+		const page = {
+			ready: auth.ready,
+			signedIn: isSignedIn(),
+			sandbox: isSandbox(),
+			expired: auth.expired,
+			busy: busy !== null,
+			error: !!(signInError || signUpError || sandboxError)
+		};
+		if (leavesLogin(page)) goto('/');
 	});
 
 	let mismatch = $derived(confirm !== '' && newPassword !== confirm);
-	let guestWaiting = $derived(vault.mode === 'guest' && vault.hasBook);
 
 	async function submitSignIn() {
 		busy = 'signin';
@@ -52,7 +67,7 @@
 	async function submitSignUp() {
 		signUpError = null;
 		notice = null;
-		const problem = passwordProblem(newPassword, newEmail);
+		const problem = passwordProblem(newPassword);
 		if (problem) return void (signUpError = problem);
 		if (mismatch) return void (signUpError = 'The passwords do not match.');
 		busy = 'signup';
@@ -68,9 +83,17 @@
 		}
 	}
 
-	function guest() {
-		startGuest();
-		goto('/');
+	async function sandbox() {
+		busy = 'sandbox';
+		sandboxError = null;
+		try {
+			await startSandbox();
+			goto('/');
+		} catch (e) {
+			sandboxError = messagesOf(e).join(' ');
+		} finally {
+			busy = null;
+		}
 	}
 </script>
 
@@ -80,7 +103,7 @@
 
 <div class="page-head">
 	<h1>Sign in</h1>
-	<p>Keep your own portfolio, encrypted so only you can read it. Everything on the other pages works without an account.</p>
+	<p>Keep your own portfolio and ask the assistant about it. Everything on the other pages works without an account.</p>
 </div>
 
 {#if !auth.ready}
@@ -96,11 +119,11 @@
 				</div>
 				<div class="field">
 					<label for="password">Password</label>
-					<input id="password" type="password" autocomplete="current-password" onfocus={warmEngine} bind:value={password} />
+					<input id="password" type="password" autocomplete="current-password" bind:value={password} />
 				</div>
 				<div class="actions">
 					<button class="btn primary" type="submit" disabled={busy !== null || !email || !password}>
-						{busy === 'signin' ? (vault.stage ? `${vault.stage}…` : 'Signing in…') : 'Sign in'}
+						{busy === 'signin' ? 'Signing in…' : 'Sign in'}
 					</button>
 					<a class="small" href="/login/forgot">Forgot password?</a>
 				</div>
@@ -115,53 +138,47 @@
 				</div>
 				<div class="field">
 					<label for="su-password">Password</label>
-					<input id="su-password" type="password" autocomplete="new-password" minlength={MIN_LENGTH} aria-describedby="su-hint" onfocus={warmEngine} bind:value={newPassword} />
+					<input id="su-password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} aria-describedby="su-hint" bind:value={newPassword} />
 					<p class="muted small" id="su-hint">{PASSWORD_HINT}</p>
 				</div>
 				<div class="field">
 					<label for="su-confirm">Repeat the password</label>
 					<input id="su-confirm" type="password" autocomplete="new-password" bind:value={confirm} />
 				</div>
-				<p class="notice" id="su-notice">
-					Your data is encrypted with your password before it leaves this browser. We cannot read it or reset it: if you
-					forget your password, your portfolio cannot be recovered.
-					<a href="/privacy">How this works</a>
+				<p class="muted small">
+					Your portfolio is stored encrypted on the server, which reads it to compute your pages. You can add a second
+					factor in the settings once you are signed in.
+					<a href="/privacy">Privacy</a>
 				</p>
-				<label class="check">
-					<input id="su-ack" type="checkbox" required aria-describedby="su-notice" bind:checked={acknowledged} />
-					I understand that a forgotten password cannot be recovered.
-				</label>
-				{#if guestWaiting}
-					<p class="muted small">Your guest portfolio from this browser is encrypted and moved into the new account.</p>
-				{/if}
 				<div class="actions">
 					<button
 						class="btn primary"
 						type="submit"
-						disabled={busy !== null || !newEmail || !newPassword || !confirm || !acknowledged}
+						disabled={busy !== null || !newEmail || !newPassword || !confirm}
 					>
-						{busy === 'signup' ? (vault.stage ? `${vault.stage}…` : 'Creating account…') : 'Create account'}
+						{busy === 'signup' ? 'Creating account…' : 'Create account'}
 					</button>
 				</div>
 				{#if signUpError}<p class="notice alert" role="alert">{signUpError}</p>{/if}
 				{#if notice}<p class="notice ok" role="status">{notice}</p>{/if}
 			</form>
-		{:else}
-			<p class="notice" role="status">Accounts are not available on this server. The demo and the guest portfolio work without one.</p>
-		{/if}
 
-		<section class="card" aria-labelledby="guest-h">
-			<h2 id="guest-h">Try it without an account</h2>
-			<p class="muted">
-				Get a portfolio of your own to edit. It is stored only in this browser: nothing is sent to the server, and
-				clearing this site's data deletes it.
-			</p>
-			<div>
-				<button class="btn" type="button" disabled={busy !== null} onclick={guest}>
-					{guestWaiting ? 'Open my guest portfolio' : 'Try it without an account'}
-				</button>
-			</div>
-		</section>
+			<section class="card" aria-labelledby="sandbox-h">
+				<h2 id="sandbox-h">Try it without an account</h2>
+				<p class="muted">
+					Open a sandbox: a temporary portfolio with the demo data that you can edit and ask the assistant about. It is
+					deleted 7 days after you last use it, and signing out leaves it behind.
+				</p>
+				<div>
+					<button class="btn" type="button" disabled={busy !== null} onclick={sandbox}>
+						{busy === 'sandbox' ? 'Opening…' : 'Try it without an account'}
+					</button>
+				</div>
+				{#if sandboxError}<p class="notice alert" role="alert">{sandboxError}</p>{/if}
+			</section>
+		{:else}
+			<p class="notice" role="status">Accounts are not available on this server. The demo works without one.</p>
+		{/if}
 	</div>
 {/if}
 
@@ -186,16 +203,5 @@
 	section {
 		display: grid;
 		gap: var(--space-4);
-	}
-
-	.check {
-		display: flex;
-		gap: var(--space-2);
-		align-items: flex-start;
-		font-size: var(--step--1);
-	}
-
-	.check input {
-		margin-top: 0.2em;
 	}
 </style>

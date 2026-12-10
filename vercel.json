@@ -5,23 +5,17 @@
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/build",
   "functions": {
-    "api/index.py": { "includeFiles": "{demo,scripts,backend}/**", "maxDuration": 60 }
+    "api/index.py": { "includeFiles": "{demo,scripts,backend,agent}/**", "maxDuration": 300 }
   },
   "headers": [
     {
       "source": "/(.*)",
       "headers": [{ "key": "Content-Security-Policy", "value": "frame-ancestors 'none'" }]
-    },
-    {
-      "source": "/(engine|_app/immutable/workers)/(.*)",
-      "headers": [
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
-        }
-      ]
     }
   ],
+  "schedules": {
+    "expire": { "schedule": "0 * * * *", "path": "/api/jobs/expire", "requestMethod": "POST" }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }

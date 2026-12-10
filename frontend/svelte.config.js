@@ -34,16 +34,14 @@ const config = {
 		}),
 		// Content-Security-Policy, delivered as a <meta> tag with a hash for SvelteKit's inline
 		// bootstrap script (its content changes every build, so a header cannot carry it).
-		// 'wasm-unsafe-eval' lets Pyodide compile WebAssembly; no 'unsafe-eval' is needed.
 		// connect-src admits the Supabase project's Auth API (the whole Supabase domain when the
-		// build does not know the project's URL); the engine worker itself talks to the origin only.
-		// form-action keeps a submitted form on this origin.
+		// build does not know the project's URL). img-src admits the data: URL of the QR code an
+		// authenticator app is enrolled with. form-action keeps a submitted form on this origin.
 		csp: {
 			mode: 'hash',
 			directives: {
 				'default-src': ['self'],
-				'script-src': ['self', 'wasm-unsafe-eval'],
-				'worker-src': ['self'],
+				'script-src': ['self'],
 				'connect-src': ['self', SUPABASE, ...LOCAL_AUTH],
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:'],

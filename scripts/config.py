@@ -25,10 +25,20 @@ process sees the environment as it is when the value is needed.
 | VALUATION_DATE    | DEMO_END for the demo, else today        | date every valuation uses         |
 | CONFIG_WRITABLE   | unset                                    | `1` lets the API save settings    |
 | DATABASE_URL      | POSTGRES_URL, else unset                 | Postgres connection string        |
+| DATABASE_URL (API) | no fallback                             | `api_database_url()`: the restricted role the API's transactions use |
+| DATABASE_ADMIN_URL | unset                                   | Postgres connection string of the owner role |
 | REDIS_URL         | KV_URL, else unset                       | Redis connection string           |
 | SUPABASE_URL      | NEXT_PUBLIC_SUPABASE_URL, else unset     | Supabase project URL              |
 | SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
 | SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
+| SUPABASE_SERVICE_ROLE_KEY | unset                            | key that deletes auth users on account deletion |
+| ANTHROPIC_API_KEY | unset                                    | key the assistant calls the API with |
+| CHAT_MODEL        | claude-opus-5-5                          | model the assistant uses          |
+| CHAT_DAILY_USD_CAP | unset                                   | USD the assistant may spend per UTC day |
+| CHAT_PRICE_INPUT  | unset                                    | USD per million input tokens of CHAT_MODEL |
+| CHAT_PRICE_OUTPUT | unset                                    | USD per million output tokens of CHAT_MODEL |
+| GUARD_PRICE_INPUT | 0.10                                     | USD per million input tokens of the guard model |
+| GUARD_PRICE_OUTPUT | 0.50                                    | USD per million output tokens of the guard model |
 """
 
 from __future__ import annotations
@@ -37,6 +47,7 @@ import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -126,6 +137,25 @@ def database_url() -> str | None:
     return _first_env("DATABASE_URL", "POSTGRES_URL")
 
 
+def api_database_url() -> str | None:
+    """Connection string of the restricted `bl_api` role: DATABASE_URL and nothing else.
+
+    POSTGRES_URL is the owner connection, which bypasses row-level security, so it is never
+    a substitute: without DATABASE_URL the API has no database.
+    """
+    return _first_env("DATABASE_URL")
+
+
+def database_admin_url() -> str | None:
+    """Connection string of the owner role; only account deletion and the expiry job use it."""
+    return _first_env("DATABASE_ADMIN_URL")
+
+
+def cron_secret() -> str | None:
+    """The bearer token the platform's scheduler sends to the job routes."""
+    return _first_env("CRON_SECRET")
+
+
 def redis_url() -> str | None:
     return _first_env("REDIS_URL", "KV_URL")
 
@@ -140,6 +170,81 @@ def supabase_anon_key() -> str | None:
 
 def supabase_jwt_secret() -> str | None:
     return _first_env("SUPABASE_JWT_SECRET")
+
+
+def supabase_service_role_key() -> str | None:
+    """The key of Supabase's admin API; only account deletion uses it."""
+    return _first_env("SUPABASE_SERVICE_ROLE_KEY")
+
+
+DEFAULT_CHAT_MODEL = "claude-opus-5-5"
+
+
+def anthropic_api_key() -> str | None:
+    return _first_env("ANTHROPIC_API_KEY")
+
+
+def chat_model() -> str:
+    return _first_env("CHAT_MODEL") or DEFAULT_CHAT_MODEL
+
+
+def _positive_decimal(name: str) -> Decimal | None:
+    """The variable as a finite number above zero, or None when it is unset or not one."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        return None
+    return value if value.is_finite() and value > 0 else None
+
+
+def chat_daily_usd_cap() -> Decimal | None:
+    return _positive_decimal("CHAT_DAILY_USD_CAP")
+
+
+def chat_price_input() -> Decimal | None:
+    return _positive_decimal("CHAT_PRICE_INPUT")
+
+
+def chat_price_output() -> Decimal | None:
+    return _positive_decimal("CHAT_PRICE_OUTPUT")
+
+
+# USD per million input and output tokens of the models the assistant and its guard run on.
+# The server prices its requests from the environment alone; the evals use this table for any
+# model other than the configured one.
+MODEL_PRICES: dict[str, tuple[Decimal, Decimal]] = {
+    "claude-opus-5-5": (Decimal(4), Decimal(20)),
+    "claude-sonnet-5-5": (Decimal(2), Decimal(10)),
+    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50")),
+}
+
+
+def model_prices(model: str) -> tuple[Decimal, Decimal] | None:
+    """`(input, output)` USD per million tokens of `model`, or None when it is not listed."""
+    return MODEL_PRICES.get(model)
+
+
+DEFAULT_GUARD_PRICE_INPUT = Decimal("0.10")
+DEFAULT_GUARD_PRICE_OUTPUT = Decimal("0.50")
+
+
+def guard_price_input() -> Decimal | None:
+    """USD per million input tokens of the guard model; the default when unset, None when set
+    to something that is not a positive number."""
+    if not os.environ.get("GUARD_PRICE_INPUT", "").strip():
+        return DEFAULT_GUARD_PRICE_INPUT
+    return _positive_decimal("GUARD_PRICE_INPUT")
+
+
+def guard_price_output() -> Decimal | None:
+    """USD per million output tokens of the guard model; the default when unset, None when set
+    to something that is not a positive number."""
+    if not os.environ.get("GUARD_PRICE_OUTPUT", "").strip():
+        return DEFAULT_GUARD_PRICE_OUTPUT
+    return _positive_decimal("GUARD_PRICE_OUTPUT")
 
 
 _valuation_override: ContextVar[str | None] = ContextVar("valuation_override", default=None)

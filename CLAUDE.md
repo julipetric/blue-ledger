@@ -34,8 +34,18 @@ generalized code.
 - Sells use `{}` FIFO lot selection with an amount-less `Income:Capital-Gains` posting, so
   beancount computes the realized gain.
 - Every append to a journal goes through a validation gate: `scripts/record.py` for journal
-  files, `scripts/vault.py` (`check_draft`, `append`) for browser books. Whole-book writes
-  (backup import, guest upload) store a book the engine loads behind the same parse-level
-  directive guard before computing anything from it.
-- Signed-in books are zero-knowledge: plaintext, passwords and keys never reach the server.
-  Any feature that would need them server-side is out of scope for accounts.
+  files, `scripts/vault.py` (`check_draft`, `append`) for stored books, with a
+  compare-and-set on the book version.
+- Stored data stays under the service's trust controls
+  (`docs/superpowers/specs/2026-12-05-server-assistant-and-trust-design.md`):
+  - User data is encrypted at rest per value (`backend/store.py`), and the API reaches the
+    database only as `bl_api` inside a per-user transaction under forced row-level security
+    (`backend/db.py`). A new table gets RLS, a policy and `bl_api` grants in its migration.
+  - Nothing reaches Anthropic for a person whose assistant is off or whose consent is
+    outdated. A new kind of data sent to the model gets a consent category and a new
+    `CONSENT_VERSION` (`backend/agent/categories.py`).
+  - The assistant only proposes; entries are written from the Record route, and the card
+    is built by the engine (`vault.describe`), never from the model's words.
+  - Every limit (guard, quotas, spend cap, missing configuration) fails closed.
+  - Activity descriptions name categories, never values. Export and deletion cover every
+    new kind of stored data.

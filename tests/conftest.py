@@ -133,3 +133,22 @@ def vault_db_url():
     finally:
         with psycopg.connect(server, autocommit=True) as admin:
             admin.execute(f'drop database "{name}" with (force)')
+
+
+BL_API_TEST_PASSWORD = "bl-api-test-password"
+
+
+@pytest.fixture(scope="module")
+def bl_api_url(vault_db_url):
+    """Connection URL of `vault_db_url`'s database as the restricted `bl_api` role.
+
+    The migrations create `bl_api` without login; roles belong to the cluster, so giving it a
+    password here is idempotent across the databases of one test server.
+    """
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+    import psycopg
+
+    with psycopg.connect(vault_db_url, autocommit=True) as conn:
+        conn.execute(f"alter role bl_api login password '{BL_API_TEST_PASSWORD}'")
+    params = conninfo_to_dict(vault_db_url)
+    return make_conninfo(**{**params, "user": "bl_api", "password": BL_API_TEST_PASSWORD})

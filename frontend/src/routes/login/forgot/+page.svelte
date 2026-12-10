@@ -1,8 +1,7 @@
 <script>
-	// Forgot password. The vault key is wrapped by a key only the password derives, so nobody
-	// can recover the data; the only way forward is a new password and an empty vault.
+	// Forgot password: email a link that opens the page where a new password is set.
 	import { sendRecoveryEmail } from '$lib/auth.svelte.js';
-	import { messagesOf } from '$lib/vault.svelte.js';
+	import { messagesOf } from '$lib/account.svelte.js';
 
 	let email = $state('');
 	let busy = $state(false);
@@ -29,23 +28,18 @@
 
 <div class="page-head">
 	<h1>Forgot your password?</h1>
-	<p>Your portfolio is encrypted with a key that only your password can open. Nobody can recover it, us included.</p>
+	<p>We email you a link to choose a new one. Your portfolio is not touched.</p>
 </div>
 
 <form class="card section" onsubmit={(e) => { e.preventDefault(); submit(); }} aria-labelledby="reset-h">
-	<h2 id="reset-h">Reset and start over</h2>
-	<p>
-		We can email you a link to set a new password for this account. The encrypted portfolio stored under the old
-		password is deleted and cannot be restored: you start again with an empty vault. If you have an encrypted
-		backup file, you can import it afterwards with the password it was made with.
-	</p>
+	<h2 id="reset-h">Reset your password</h2>
 	<div class="field">
 		<label for="email">Email</label>
 		<input id="email" type="email" autocomplete="email" required bind:value={email} />
 	</div>
 	<div class="actions">
-		<button class="btn danger" type="submit" disabled={busy || !email || sent}>
-			{busy ? 'Sending…' : 'Reset and start over'}
+		<button class="btn primary" type="submit" disabled={busy || !email || sent}>
+			{busy ? 'Sending…' : 'Send the link'}
 		</button>
 		<a href="/login">Back to sign in</a>
 	</div>

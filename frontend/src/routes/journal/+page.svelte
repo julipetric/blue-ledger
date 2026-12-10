@@ -1,23 +1,25 @@
 <script>
-	// Journal: the transactions of the open portfolio's book, newest first, and a panel to add
-	// entries. The book is read and written in this browser through the engine. Entries are
-	// beancount text; "Check" validates a draft against the whole book and "Record" stores it
-	// only when it validates, so the book never holds an unbalanced entry.
+	// Journal: the transactions of the account's book, newest first, and a panel to add
+	// entries. The book is read and written through the server. Entries are beancount text;
+	// "Check" validates a draft against the whole book and shows what it does in plain language,
+	// and the card that appears records it only when it validates, so the book never holds an
+	// unbalanced entry. A record names the book version the check was made against: when the
+	// book changed meanwhile it is refused and the entry has to be checked again.
 	// Funding model: instrument buys and sells settle against Equity:Funding:<Broker>; cash
 	// accounts are used only for FX, funds and dividends.
 	import { onMount } from 'svelte';
-	import { auth } from '$lib/auth.svelte.js';
+	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import {
-		vault,
-		initVault,
-		listTransactions,
+		account,
+		ApiError,
+		transactions as listTransactions,
 		loadSettings,
 		checkDraft,
 		recordDraft,
-		recompute,
-		BookConflict,
+		refresh,
 		messagesOf
-	} from '$lib/vault.svelte.js';
+	} from '$lib/account.svelte.js';
+	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import Status from '$lib/components/Status.svelte';
 
 	const PAGE = 50;
@@ -74,7 +76,7 @@
 
 	let text = $state('');
 	let busy = $state(null);
-	let check = $state(null); // {ok, errors} of the last Check
+	let check = $state(null); // {ok: false, errors} or {ok: true, entry, summary} of the last Check
 	let recorded = $state(null);
 	let recordErrors = $state([]);
 
@@ -119,9 +121,9 @@
 	}
 
 	onMount(async () => {
-		await initVault();
+		await initAuth();
 		ready = true;
-		if (!vault.open || !vault.hasBook) return;
+		if (!isSignedIn() || !account.book) return;
 		reload();
 		try {
 			accounts = (await loadSettings()).choices.accounts;
@@ -148,8 +150,8 @@
 		recorded = null;
 		recordErrors = [];
 		try {
-			const errors = await checkDraft(text);
-			check = { ok: errors.length === 0, errors };
+			const checked = await checkDraft(text);
+			check = checked.errors.length === 0 ? { ok: true, entry: checked.entry, summary: checked.summary } : { ok: false, errors: checked.errors };
 		} catch (e) {
 			check = { ok: false, errors: messagesOf(e) };
 		} finally {
@@ -159,21 +161,21 @@
 
 	async function record() {
 		busy = 'record';
-		check = null;
 		recorded = null;
 		recordErrors = [];
 		try {
 			await recordDraft(text);
+			check = null;
 			recorded = true;
 			text = '';
-			// The views are recomputed in the background; pages opened meanwhile wait for them.
-			recompute().catch(() => {});
 			await reload();
 		} catch (e) {
 			recordErrors = messagesOf(e);
-			// A conflict means the book was read again: the list shows the other session's entries.
-			if (e instanceof BookConflict) {
-				recompute().catch(() => {});
+			// A conflict means another session wrote first. The book's version is read again so
+			// that the next check and record are made against it; nothing is checked for the person.
+			if (e instanceof ApiError && e.status === 409) {
+				check = null;
+				await refresh().catch(() => {});
 				await reload();
 			}
 		} finally {
@@ -198,17 +200,17 @@
 
 {#if !ready}
 	<Status state="loading" lines={5} />
-{:else if !vault.open}
+{:else if !isSignedIn()}
 	<p class="notice section" role="status">
 		The journal belongs to your own portfolio.
-		<a href="/login">{auth.available ? 'Sign in or try it as a guest' : 'Try it as a guest'}</a> to see it.
+		{#if auth.available}<a href="/login">Sign in or open a sandbox</a> to see it.{/if}
 	</p>
-{:else if !vault.hasBook}
+{:else if !account.book}
 	<p class="notice section" role="status">Set up your portfolio first, then its journal appears here.</p>
 {:else}
 	<section class="section" aria-labelledby="add-h">
 		<h2 id="add-h">Add entries</h2>
-		<p>Write beancount entries or start from a template. Check them first; Record stores them only if they balance.</p>
+		<p>Write beancount entries or start from a template. Check them to read what they do; you record them from the card that appears, and only if they balance.</p>
 		<div class="card add">
 			<div class="actions" role="group" aria-label="Templates">
 				<span class="muted small">Start from</span>
@@ -233,15 +235,17 @@
 				</p>
 			</div>
 			<div class="actions">
-				<button class="btn" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
+				<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
 					{busy === 'check' ? 'Checking…' : 'Check'}
-				</button>
-				<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={record}>
-					{busy === 'record' ? 'Recording…' : 'Record'}
 				</button>
 			</div>
 			{#if check?.ok}
-				<p class="notice ok" role="status">The entries are valid. Record them to add them to your journal.</p>
+				<ConfirmCard
+					entry={check.entry}
+					summary={check.summary}
+					busy={busy !== null}
+					onDecide={(accept) => (accept ? record() : (check = null))}
+				/>
 			{:else if check}
 				<div class="notice alert" role="alert">
 					<p>The entries have problems:</p>

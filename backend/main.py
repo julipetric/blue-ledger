@@ -9,8 +9,10 @@ gate (scripts/record.py); no route writes a journal.
 live API serve the same names.
 
 Bind uvicorn to 127.0.0.1 when serving real books: the API exposes the whole portfolio.
-The signed-in routes (backend/me.py) and the settings routes (backend/compute.py) are registered before the generic GET routes, which
-share their paths. API routes are registered before the static mount, which is a catch-all for "/".
+The signed-in routes (backend/me.py), the assistant routes (backend/assistant.py), the job
+routes (backend/jobs.py) and the settings routes (backend/compute.py) are registered before
+the generic GET routes, which share their paths. API routes are registered before the static
+mount, which is a catch-all for "/".
 """
 
 from __future__ import annotations
@@ -22,13 +24,17 @@ from typing import Callable
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
+from backend.assistant import router as assistant_router
 from backend.compute import router as compute_router
+from backend.jobs import router as jobs_router
 from backend.me import router as me_router
 from scripts import views
 
 app = FastAPI(title="Blue Ledger API", version="0.1.0")
 
 app.include_router(me_router)
+app.include_router(assistant_router)
+app.include_router(jobs_router)
 app.include_router(compute_router)
 
 ROUTES: dict[str, Callable[[], object]] = {name: partial(views.route, name) for name in views.NAMES}

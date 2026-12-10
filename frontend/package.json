@@ -5,12 +5,9 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"predev": "node scripts/engine-assets.mjs",
-		"prebuild": "node scripts/engine-assets.mjs",
 		"build": "vite build",
 		"preview": "vite preview",
 		"test": "node --test \"tests/*.test.js\"",
-		"engine": "node scripts/engine-assets.mjs",
 		"prepare": "svelte-kit sync || echo ''"
 	},
 	"devDependencies": {
@@ -24,10 +21,7 @@
 		"@fontsource-variable/martian-mono": "^5.3.0",
 		"@supabase/supabase-js": "^2.120.0",
 		"@sveltejs/adapter-static": "^3.0.10",
-		"beancount-wasm": "0.3.2",
 		"echarts": "^5.6.0",
-		"hash-wasm": "4.13.0",
-		"pyodide": "0.29.5",
 		"svelte-echarts": "^1.0.0"
 	}
 }
