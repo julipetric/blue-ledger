@@ -53,42 +53,116 @@
 	<title>{t('login.reset.pageTitle')}</title>
 </svelte:head>
 
-<div class="page-head">
-	<h1>{t('login.reset.title')}</h1>
+<div class="gate">
+	<a class="mark" href="/">
+		<svg viewBox="0 0 32 32" aria-hidden="true">
+			<rect width="32" height="32" rx="7" />
+			<path class="ruling" d="M6 11h20M6 16h20M6 21h20" />
+			<path class="margin" d="M11 6v20" />
+		</svg>
+		Blue Ledger
+	</a>
+
+	<div class="panel sheet">
+		<header>
+			<h1>{t('login.reset.title')}</h1>
+			{#if auth.ready && auth.session && auth.recovery}<p>{auth.session.user.email}</p>{/if}
+		</header>
+
+		{#if !auth.ready}
+			<Status state="loading" lines={3} />
+		{:else if !auth.session || !auth.recovery}
+			{@const [before, after] = t('login.reset.invalid', { link: LINK }).split(LINK)}
+			<p class="notice alert" role="alert">
+				{before}<a href="/login/forgot">{t('login.reset.requestNew')}</a>{after}
+			</p>
+		{:else}
+			<form onsubmit={(e) => { e.preventDefault(); submit(); }} aria-label={t('login.reset.title')}>
+				<div class="field">
+					<label for="new-password">{t('login.reset.newPassword')}</label>
+					<input id="new-password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} required aria-describedby="new-hint" bind:value={password} />
+					<p class="muted small" id="new-hint">{t('login.passwordHint', { min: MIN_PASSWORD_LENGTH })}</p>
+				</div>
+				<div class="field">
+					<label for="new-confirm">{t('login.reset.repeat')}</label>
+					<input id="new-confirm" type="password" autocomplete="new-password" required bind:value={confirm} />
+				</div>
+				{#if error}<p class="notice alert" role="alert">{text(error)}</p>{/if}
+				<button class="btn primary wide" type="submit" disabled={busy || !password || !confirm}>
+					{busy ? t('login.reset.saving') : t('login.reset.save')}
+				</button>
+			</form>
+		{/if}
+	</div>
 </div>
 
-{#if !auth.ready}
-	<Status state="loading" lines={3} />
-{:else if !auth.session || !auth.recovery}
-	{@const [before, after] = t('login.reset.invalid', { link: LINK }).split(LINK)}
-	<p class="notice section" role="alert">
-		{before}<a href="/login/forgot">{t('login.reset.requestNew')}</a>{after}
-	</p>
-{:else}
-	<form class="card section" onsubmit={(e) => { e.preventDefault(); submit(); }} aria-labelledby="new-h">
-		<h2 id="new-h">{auth.session.user.email}</h2>
-		<div class="field">
-			<label for="new-password">{t('login.reset.newPassword')}</label>
-			<input id="new-password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} required aria-describedby="new-hint" bind:value={password} />
-			<p class="muted small" id="new-hint">{t('login.passwordHint', { min: MIN_PASSWORD_LENGTH })}</p>
-		</div>
-		<div class="field">
-			<label for="new-confirm">{t('login.reset.repeat')}</label>
-			<input id="new-confirm" type="password" autocomplete="new-password" required bind:value={confirm} />
-		</div>
-		<div class="actions">
-			<button class="btn primary" type="submit" disabled={busy || !password || !confirm}>
-				{busy ? t('login.reset.saving') : t('login.reset.save')}
-			</button>
-		</div>
-		{#if error}<p class="notice alert" role="alert">{text(error)}</p>{/if}
-	</form>
-{/if}
-
 <style>
+	/* The sign-in pages are the one place where content is centred on the paper: a single column
+	   with the wordmark above one panel. */
+	.gate {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-5);
+		max-width: 26rem;
+		margin: var(--space-4) auto 0;
+	}
+
+	.mark {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-3);
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: var(--step-2);
+		font-weight: 600;
+		letter-spacing: -0.015em;
+		text-decoration: none;
+	}
+
+	.mark svg {
+		width: 2.5rem;
+		height: 2.5rem;
+	}
+
+	.mark rect {
+		fill: var(--brand);
+	}
+
+	.mark .ruling {
+		stroke: var(--brand-ruling);
+		stroke-width: 1.6;
+		opacity: 0.8;
+	}
+
+	.mark .margin {
+		stroke: var(--brand-margin);
+		stroke-width: 1.6;
+	}
+
+	.sheet {
+		display: grid;
+		gap: var(--space-5);
+		width: 100%;
+		margin: 0;
+	}
+
+	header p {
+		margin-top: var(--space-2);
+		color: var(--ink-soft);
+	}
+
 	form {
 		display: grid;
 		gap: var(--space-4);
-		max-width: 36rem;
+	}
+
+	/* Touch targets are at least 44px tall. */
+	form input,
+	.wide {
+		min-height: 2.75rem;
+	}
+
+	.wide {
+		width: 100%;
 	}
 </style>

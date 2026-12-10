@@ -24,11 +24,10 @@
 	}
 </script>
 
-<div class="card stack" aria-labelledby="del-h">
+<section class="panel zone" aria-labelledby="del-h">
 	<h3 id="del-h">{t('account.delete.title')}</h3>
 	<p>{t('account.delete.text')}</p>
 	<form
-		class="stack"
 		onsubmit={(e) => {
 			e.preventDefault();
 			erase();
@@ -45,20 +44,43 @@
 		</div>
 	</form>
 	{#if error}<p class="notice alert" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
-</div>
+</section>
 
 <style>
-	.stack {
+	/* The destructive area is set apart from the other panels by red ink on its border and title. */
+	.zone {
 		display: grid;
 		gap: var(--space-3);
 		justify-items: start;
+		border-color: var(--red);
 	}
 
-	h3 {
-		font-size: var(--step-0);
+	.zone h3 {
+		color: var(--red);
+		font-family: var(--font-display);
+		font-size: var(--step-1);
+		font-weight: 600;
+	}
+
+	form {
+		display: grid;
+		gap: var(--space-3);
+		justify-items: start;
+		width: 100%;
 	}
 
 	.narrow {
-		max-width: 16rem;
+		width: 100%;
+		max-width: 18rem;
+	}
+
+	.btn.danger {
+		min-height: 2.75rem;
+	}
+
+	@media (max-width: 36rem) {
+		.btn.danger {
+			width: 100%;
+		}
 	}
 </style>
