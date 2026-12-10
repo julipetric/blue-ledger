@@ -36,7 +36,7 @@
 	}
 </script>
 
-<section class="card" aria-labelledby="code-h">
+<section class="panel" aria-labelledby="code-h">
 	<h1 id="code-h">{t('account.factor.title')}</h1>
 	<p class="muted">
 		{t('account.factor.text', { who: auth.session?.user?.email ?? t('account.factor.thisAccount') })}
@@ -51,6 +51,7 @@
 			<label for="totp-code">{t('account.factor.code')}</label>
 			<input
 				id="totp-code"
+				class="code"
 				type="text"
 				inputmode="numeric"
 				autocomplete="one-time-code"
@@ -60,13 +61,13 @@
 				bind:value={code}
 			/>
 		</div>
+		{#if error}<p class="notice alert" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
 		<div class="actions">
 			<button class="btn primary" type="submit" disabled={busy || code.trim().length !== 6}>
 				{busy ? t('account.factor.checking') : t('account.factor.continue')}
 			</button>
 			<button class="btn" type="button" disabled={busy} onclick={leave}>{t('account.factor.signOut')}</button>
 		</div>
-		{#if error}<p class="notice alert" role="alert">{error.map((m) => tm(m)).join(' ')}</p>{/if}
 	</form>
 </section>
 
@@ -81,5 +82,20 @@
 	form {
 		display: grid;
 		gap: var(--space-4);
+	}
+
+	/* The six digits are set large with even tracking so each one can be checked at a glance. */
+	.code {
+		min-height: 3.5rem;
+		font-family: var(--font-figure);
+		font-size: var(--step-2);
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.5em;
+		text-align: center;
+		text-indent: 0.5em;
+	}
+
+	.actions .btn {
+		min-height: 2.75rem;
 	}
 </style>

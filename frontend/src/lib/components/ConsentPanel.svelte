@@ -28,7 +28,7 @@
 	}
 </script>
 
-<section class="consent card" aria-labelledby="consent-h">
+<section class="consent" aria-labelledby="consent-h">
 	<svelte:element this={`h${level}`} id="consent-h">{t('assistant.consent.heading')}</svelte:element>
 	<p>{t('assistant.consent.intro')}</p>
 	<ul aria-label={t('assistant.consent.categories')}>
@@ -44,19 +44,44 @@
 </section>
 
 <style>
+	/* The consent text sits inside whatever panel the page gives it. */
 	.consent {
 		display: grid;
 		gap: var(--space-3);
 		max-width: 40rem;
-		margin-top: var(--space-5);
-		padding: var(--space-4) var(--space-5);
 	}
 
+	/* The kinds of data that can be sent: one quiet row each, marked by an accent dot. */
 	.consent ul {
 		display: grid;
-		gap: var(--space-1);
+		gap: 0;
 		margin: 0;
-		padding-left: var(--space-5);
-		color: var(--ink-soft);
+		padding: 0;
+		list-style: none;
+		border: var(--rule-width) solid var(--rule);
+		border-radius: var(--radius-control);
+		background: var(--band);
+	}
+
+	.consent li {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-4);
+		color: var(--ink);
+	}
+
+	.consent li + li {
+		border-top: var(--rule-width) solid var(--rule);
+	}
+
+	.consent li::before {
+		content: '';
+		flex: none;
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 50%;
+		background: var(--accent);
+		transform: translateY(-0.1em);
 	}
 </style>

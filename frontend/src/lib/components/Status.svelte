@@ -1,6 +1,8 @@
 <script>
-	// Loading, error and empty states. A load shows ruled placeholder lines where the content
-	// will appear; an error says what failed and where the data is expected to come from.
+	// Loading, error and empty states, drawn to sit inside a panel. A load shows rounded
+	// placeholder lines where the content will appear; an error says what failed, where the data
+	// is expected to come from and offers to try again; an empty state is a dashed frame around
+	// the sentence that says what is missing and what to do.
 	import { DATA_MODE } from '$lib/api.js';
 	import { t } from '$lib/i18n.svelte.js';
 
@@ -25,23 +27,24 @@
 				{before}<code>uv run python scripts/export_static.py</code>{after}
 			{/if}
 		</p>
+		<button class="btn small retry" type="button" onclick={() => location.reload()}>{t('status.retry')}</button>
 	</div>
 {:else if state === 'empty'}
-	<p class="empty muted">{message}</p>
+	<p class="empty">{message}</p>
 {/if}
 
 <style>
 	.loading {
 		display: grid;
 		gap: var(--space-4);
-		padding: var(--space-4) 0;
+		padding: var(--space-2) 0;
 	}
 
 	.loading span {
 		display: block;
 		height: 0.75rem;
-		border-radius: var(--radius);
-		background: var(--rule);
+		border-radius: 999px;
+		background: var(--band);
 		animation: pulse 1.4s ease-in-out infinite alternate;
 	}
 
@@ -56,19 +59,30 @@
 
 	.error {
 		display: grid;
+		justify-items: start;
 		gap: var(--space-2);
 		padding: var(--space-4);
 		border-left: 3px solid var(--red);
+		border-radius: 0 var(--radius-control) var(--radius-control) 0;
 		background: var(--red-wash);
 	}
 
+	.retry {
+		margin-top: var(--space-2);
+	}
+
 	.empty {
-		padding: var(--space-4) 0;
-		border-top: var(--rule-width) solid var(--rule);
-		border-bottom: var(--rule-width) solid var(--rule);
+		max-width: none;
+		padding: var(--space-5) var(--space-4);
+		border: var(--rule-width) dashed var(--rule-strong);
+		border-radius: var(--radius-control);
+		color: var(--ink-soft);
+		text-align: center;
+		text-wrap: balance;
 	}
 
 	code {
 		font-size: 0.9em;
+		overflow-wrap: anywhere;
 	}
 </style>

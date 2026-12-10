@@ -22,7 +22,7 @@
 	}
 </script>
 
-<section class="card" aria-labelledby="onboard-h">
+<section class="panel" aria-labelledby="onboard-h">
 	<h2 id="onboard-h">{t('account.onboarding.title')}</h2>
 	<p class="muted">{t('account.onboarding.text')}</p>
 	<div class="actions">
@@ -40,6 +40,15 @@
 	section {
 		display: grid;
 		gap: var(--space-4);
-		margin-bottom: var(--space-6);
+		max-width: 40rem;
+		margin: 0 0 var(--space-5);
+	}
+
+	section h2 {
+		margin: 0;
+	}
+
+	section p {
+		margin: 0;
 	}
 </style>

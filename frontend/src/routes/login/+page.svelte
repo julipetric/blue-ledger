@@ -30,6 +30,8 @@
 	let sandboxError = $state(null);
 	/** Catalog key of the notice shown after creating an account. */
 	let notice = $state(null);
+	/** Which of the two forms the panel shows. */
+	let mode = $state('signin');
 
 	$effect(() => {
 		initAuth();
@@ -105,103 +107,150 @@
 	<title>{t('login.pageTitle')}</title>
 </svelte:head>
 
-<div class="page-head">
-	<h1>{t('login.title')}</h1>
-	<p>{t('login.intro')}</p>
-</div>
+<div class="gate">
+	<div class="panel sheet">
+		{#if !auth.ready}
+			<Status state="loading" lines={3} />
+		{:else if !auth.available}
+			<h1 id="gate-h">{t('login.title')}</h1>
+			<p class="notice" role="status">{t('login.unavailable')}</p>
+		{:else}
+			<header>
+				<h1 id="gate-h">{mode === 'signin' ? t('login.title') : t('login.create.title')}</h1>
+				<p>{t('login.intro')}</p>
+			</header>
 
-{#if !auth.ready}
-	<Status state="loading" lines={3} />
-{:else}
-	<div class="columns section">
-		{#if auth.available}
-			<form class="card" onsubmit={(e) => { e.preventDefault(); submitSignIn(); }} aria-labelledby="signin-h">
-				<h2 id="signin-h">{t('login.title')}</h2>
-				<div class="field">
-					<label for="email">{t('login.email')}</label>
-					<input id="email" type="email" autocomplete="email" required bind:value={email} />
-				</div>
-				<div class="field">
-					<label for="password">{t('login.password')}</label>
-					<input id="password" type="password" autocomplete="current-password" bind:value={password} />
-				</div>
-				<div class="actions">
-					<button class="btn primary" type="submit" disabled={busy !== null || !email || !password}>
+			<div class="segmented modes" role="group" aria-labelledby="gate-h">
+				<button type="button" aria-pressed={mode === 'signin'} onclick={() => (mode = 'signin')}>
+					{t('login.title')}
+				</button>
+				<button type="button" aria-pressed={mode === 'signup'} onclick={() => (mode = 'signup')}>
+					{t('login.create.title')}
+				</button>
+			</div>
+
+			{#if mode === 'signin'}
+				<form onsubmit={(e) => { e.preventDefault(); submitSignIn(); }} aria-labelledby="gate-h">
+					<div class="field">
+						<label for="email">{t('login.email')}</label>
+						<input id="email" type="email" autocomplete="email" required bind:value={email} />
+					</div>
+					<div class="field">
+						<label for="password">{t('login.password')}</label>
+						<input id="password" type="password" autocomplete="current-password" bind:value={password} />
+					</div>
+					{#if signInError}<p class="notice alert" role="alert">{text(signInError)}</p>{/if}
+					<button class="btn primary wide" type="submit" disabled={busy !== null || !email || !password}>
 						{busy === 'signin' ? t('login.signingIn') : t('login.signIn')}
 					</button>
-					<a class="small" href="/login/forgot">{t('login.forgotLink')}</a>
-				</div>
-				{#if signInError}<p class="notice alert" role="alert">{text(signInError)}</p>{/if}
-			</form>
-
-			<form class="card" onsubmit={(e) => { e.preventDefault(); submitSignUp(); }} aria-labelledby="signup-h">
-				<h2 id="signup-h">{t('login.create.title')}</h2>
-				<div class="field">
-					<label for="su-email">{t('login.email')}</label>
-					<input id="su-email" type="email" autocomplete="email" required bind:value={newEmail} />
-				</div>
-				<div class="field">
-					<label for="su-password">{t('login.password')}</label>
-					<input id="su-password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} aria-describedby="su-hint" bind:value={newPassword} />
-					<p class="muted small" id="su-hint">{t('login.passwordHint', { min: MIN_PASSWORD_LENGTH })}</p>
-				</div>
-				<div class="field">
-					<label for="su-confirm">{t('login.passwordRepeat')}</label>
-					<input id="su-confirm" type="password" autocomplete="new-password" bind:value={confirm} />
-				</div>
-				<p class="muted small">
-					{t('login.create.note')}
-					<a href="/privacy">{t('login.create.privacy')}</a>
-				</p>
-				<div class="actions">
+					<a class="forgot" href="/login/forgot">{t('login.forgotLink')}</a>
+				</form>
+			{:else}
+				<form onsubmit={(e) => { e.preventDefault(); submitSignUp(); }} aria-labelledby="gate-h">
+					<div class="field">
+						<label for="su-email">{t('login.email')}</label>
+						<input id="su-email" type="email" autocomplete="email" required bind:value={newEmail} />
+					</div>
+					<div class="field">
+						<label for="su-password">{t('login.password')}</label>
+						<input id="su-password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} aria-describedby="su-hint" bind:value={newPassword} />
+						<p class="muted small" id="su-hint">{t('login.passwordHint', { min: MIN_PASSWORD_LENGTH })}</p>
+					</div>
+					<div class="field">
+						<label for="su-confirm">{t('login.passwordRepeat')}</label>
+						<input id="su-confirm" type="password" autocomplete="new-password" bind:value={confirm} />
+					</div>
+					<p class="muted small">
+						{t('login.create.note')}
+						<a href="/privacy">{t('login.create.privacy')}</a>
+					</p>
+					{#if signUpError}<p class="notice alert" role="alert">{text(signUpError)}</p>{/if}
+					{#if notice}<p class="notice ok" role="status">{t(notice)}</p>{/if}
 					<button
-						class="btn primary"
+						class="btn primary wide"
 						type="submit"
 						disabled={busy !== null || !newEmail || !newPassword || !confirm}
 					>
 						{busy === 'signup' ? t('login.create.creating') : t('login.create.button')}
 					</button>
-				</div>
-				{#if signUpError}<p class="notice alert" role="alert">{text(signUpError)}</p>{/if}
-				{#if notice}<p class="notice ok" role="status">{t(notice)}</p>{/if}
-			</form>
+				</form>
+			{/if}
 
-			<section class="card" aria-labelledby="sandbox-h">
+			<section class="sandbox" aria-labelledby="sandbox-h">
 				<h2 id="sandbox-h">{t('login.sandbox.title')}</h2>
-				<p class="muted">{t('login.sandbox.text')}</p>
-				<div>
-					<button class="btn" type="button" disabled={busy !== null} onclick={sandbox}>
-						{busy === 'sandbox' ? t('login.sandbox.opening') : t('login.sandbox.title')}
-					</button>
-				</div>
+				<p class="muted small">{t('login.sandbox.text')}</p>
 				{#if sandboxError}<p class="notice alert" role="alert">{text(sandboxError)}</p>{/if}
+				<button class="btn wide" type="button" disabled={busy !== null} onclick={sandbox}>
+					{busy === 'sandbox' ? t('login.sandbox.opening') : t('login.sandbox.title')}
+				</button>
 			</section>
-		{:else}
-			<p class="notice" role="status">{t('login.unavailable')}</p>
 		{/if}
 	</div>
-{/if}
+</div>
 
 <style>
-	.columns {
+	/* The sign-in pages are the one place where content is centred on the paper: a single column
+	   holding one panel. */
+	.gate {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-5);
+		max-width: 26rem;
+		margin: var(--space-4) auto 0;
+	}
+
+	.sheet {
 		display: grid;
 		gap: var(--space-5);
-		align-items: start;
+		width: 100%;
+		margin: 0;
 	}
 
-	@media (min-width: 52rem) {
-		.columns {
-			grid-template-columns: 1fr 1fr;
-		}
-
-		.columns > section {
-			grid-column: 1 / -1;
-		}
+	header p {
+		margin-top: var(--space-2);
+		color: var(--ink-soft);
 	}
 
-	form,
-	section {
+	.modes {
+		display: grid;
+	}
+
+	.modes button {
+		min-height: 2.5rem;
+	}
+
+	form {
 		display: grid;
 		gap: var(--space-4);
+	}
+
+	/* Touch targets are at least 44px tall. */
+	form input,
+	.wide {
+		min-height: 2.75rem;
+	}
+
+	.wide {
+		width: 100%;
+	}
+
+	.forgot {
+		justify-self: center;
+		padding: var(--space-2);
+		font-size: var(--step--1);
+	}
+
+	.sandbox {
+		display: grid;
+		gap: var(--space-3);
+		padding-top: var(--space-5);
+		border-top: var(--rule-width) solid var(--rule);
+	}
+
+	.sandbox h2 {
+		font-family: var(--font-ui);
+		font-size: var(--step-0);
+		font-weight: 650;
+		letter-spacing: 0;
 	}
 </style>

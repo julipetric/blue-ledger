@@ -73,9 +73,9 @@
 </svelte:head>
 
 {#if error}
-	<Status state="error" message={error} />
+	<div class="panel"><Status state="error" message={error} /></div>
 {:else if !d}
-	<Status state="loading" lines={7} />
+	<div class="panel"><Status state="loading" lines={7} /></div>
 {:else}
 	<div class="page-head">
 		<h1>{t('allocation.head.title')}</h1>
@@ -94,94 +94,118 @@
 		</p>
 	</div>
 
-	<section class="section" aria-labelledby="bucket-h">
-		<header>
+	<section class="panel" aria-labelledby="bucket-h">
+		<div class="panel-head">
 			<div>
 				<h2 id="bucket-h">{t('allocation.bucket.title')}</h2>
 				<p>{t('allocation.bucket.lead')}</p>
 			</div>
-		</header>
+		</div>
 
-		<div class="scale" role="table" aria-label={t('allocation.bucket.label')}>
-			<div class="axis" aria-hidden="true">
-				{#each ticks as tick}
-					<span style="left: {at(tick)}">{tick}%</span>
-				{/each}
-			</div>
-			{#each buckets as b (b.id)}
-				<div class="bucket" role="row">
-					<div class="who" role="rowheader">
-						<span class="swatch" style="background: {b.color ?? 'var(--accent)'}"></span>
-						<span class="name">{b.label}</span>
-					</div>
-					<div class="figures" role="cell">
-						<strong>{pct(b.pct)}</strong>
-						<span class="muted">{money(b.value, lens)}</span>
-					</div>
-					<div class="bar-cell" role="cell">
-						<div class="lane">
-							{#each ticks as tick}
-								<span class="grid" style="left: {at(tick)}"></span>
-							{/each}
-							<span class="bar" style="width: {at(b.pct)}; background: {b.color ?? 'var(--accent)'}"></span>
+		{#if buckets.length === 0}
+			<Status state="empty" message={t('allocation.bucket.empty')} />
+		{:else}
+			<div class="scale" role="table" aria-label={t('allocation.bucket.label')}>
+				<div class="axis" aria-hidden="true">
+					{#each ticks as tick}
+						<span
+							class:minor={tick % 20 !== 0}
+							class:first={tick === 0}
+							class:last={tick === scaleMax}
+							style="left: {at(tick)}">{tick}%</span
+						>
+					{/each}
+				</div>
+				{#each buckets as b (b.id)}
+					<div class="bucket" role="row">
+						<div class="who" role="rowheader">
+							<span class="label">
+								<span class="swatch" style="background: {b.color ?? 'var(--accent)'}"></span>
+								<span class="name">{b.label}</span>
+							</span>
 							{#each b.rules as r (r.rule)}
-								{#if r.kind === 'pct_range'}
-									<span
-										class="band"
-										style="left: {at(r.target_low)}; width: {at(r.target_high - r.target_low)}"
-									></span>
-								{:else if r.kind === 'max_pct'}
-									{#if b.pct > r.threshold_pct}
+								{@const s = ruleState(r)}
+								<span class="tag {s.key}">{driftText(r) ? t('allocation.rule.state', { state: tm(s.word), drift: driftText(r) }) : tm(s.word)}</span>
+							{/each}
+						</div>
+						<div class="figures" role="cell">
+							<strong>{pct(b.pct)}</strong>
+							<span class="muted">{money(b.value, lens)}</span>
+						</div>
+						<div class="bar-cell" role="cell">
+							<div class="lane">
+								{#each ticks as tick}
+									<span class="grid" style="left: {at(tick)}"></span>
+								{/each}
+								<span class="track-bg"></span>
+								<span class="bar" style="width: {at(b.pct)}; background: {b.color ?? 'var(--accent)'}"></span>
+								{#each b.rules as r (r.rule)}
+									{#if r.kind === 'pct_range'}
 										<span
-											class="excess"
-											style="left: {at(r.threshold_pct)}; width: {at(b.pct - r.threshold_pct)}"
+											class="band"
+											style="left: {at(r.target_low)}; width: {at(r.target_high - r.target_low)}"
 										></span>
+									{:else if r.kind === 'max_pct'}
+										{#if b.pct > r.threshold_pct}
+											<span
+												class="excess"
+												style="left: {at(r.threshold_pct)}; width: {at(b.pct - r.threshold_pct)}"
+											></span>
+										{/if}
+										<span class="cap" style="left: {at(r.threshold_pct)}"></span>
 									{/if}
-									<span class="cap" style="left: {at(r.threshold_pct)}"></span>
-								{/if}
+								{/each}
+							</div>
+						</div>
+						<div class="rule" role="cell">
+							{#each b.rules as r (r.rule)}
+								<span>{ruleText(r)}</span>
+							{:else}
+								<span class="muted">{t('allocation.rule.none')}</span>
 							{/each}
 						</div>
 					</div>
-					<div class="rule" role="cell">
-						{#each b.rules as r (r.rule)}
-							{@const s = ruleState(r)}
-							<span>{ruleText(r)}</span>
-							<span class="tag {s.key}">{driftText(r) ? t('allocation.rule.state', { state: tm(s.word), drift: driftText(r) }) : tm(s.word)}</span>
-						{:else}
-							<span class="muted">{t('allocation.rule.none')}</span>
-						{/each}
-					</div>
-				</div>
-			{/each}
-		</div>
+				{/each}
+			</div>
+		{/if}
 	</section>
 
-	<section class="section brokers" aria-labelledby="broker-h">
-		<h2 id="broker-h">{t('allocation.broker.title')}</h2>
-		<p class="muted">{t('allocation.broker.lead')}</p>
-		<table class="ledger">
-			<thead>
-				<tr><th>{t('allocation.broker.broker')}</th><th class="num">{lens.symbol}</th><th class="num">{t('allocation.broker.share')}</th><th class="bar-col"><span class="sr-only">{t('allocation.broker.bar')}</span></th></tr>
-			</thead>
-			<tbody>
-				{#each brokers as [name, b] (name)}
-					{@const share = (b.value / brokerTotal) * 100}
-					<tr>
-						<td>{name}</td>
-						<td class="num">{amount(b.value)}</td>
-						<td class="num">{pct(share)}</td>
-						<td class="bar-col"><div class="track"><div class="fill" style="width: {share}%"></div></div></td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+	<section class="panel" aria-labelledby="broker-h">
+		<div class="panel-head">
+			<div>
+				<h2 id="broker-h">{t('allocation.broker.title')}</h2>
+				<p>{t('allocation.broker.lead')}</p>
+			</div>
+		</div>
+		{#if brokers.length === 0}
+			<Status state="empty" message={t('allocation.broker.empty')} />
+		{:else}
+			<div class="table-scroll">
+				<table class="ledger">
+					<thead>
+						<tr><th>{t('allocation.broker.broker')}</th><th class="num">{lens.symbol}</th><th class="num">{t('allocation.broker.share')}</th><th class="bar-col"><span class="sr-only">{t('allocation.broker.bar')}</span></th></tr>
+					</thead>
+					<tbody>
+						{#each brokers as [name, b] (name)}
+							{@const share = (b.value / brokerTotal) * 100}
+							<tr>
+								<td>{name}</td>
+								<td class="num">{amount(b.value)}</td>
+								<td class="num">{pct(share)}</td>
+								<td class="bar-col"><div class="track"><div class="fill" style="width: {share}%"></div></div></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
 	</section>
 {/if}
 
 <style>
 	.scale {
+		--label-w: 0px;
 		display: grid;
-		gap: 0;
 	}
 
 	.axis {
@@ -197,9 +221,25 @@
 		transform: translateX(-50%);
 	}
 
+	/* Alternate tick labels drop out on narrow screens, where the lane is too short for all, and
+	   the labels at the two ends of the track hang inward so they stay inside the panel. */
+	@media (max-width: 40rem) {
+		.axis .minor {
+			display: none;
+		}
+
+		.axis .first {
+			transform: none;
+		}
+
+		.axis .last {
+			transform: translateX(-100%);
+		}
+	}
+
 	.bucket {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas:
 			'who figures'
 			'bar bar'
@@ -209,29 +249,35 @@
 		border-bottom: var(--rule-width) solid var(--rule);
 	}
 
-	.scale {
-		--label-w: 0px;
+
+	.bucket:last-child {
+		border-bottom: 0;
+		padding-bottom: 0;
 	}
 
 	@media (min-width: 56rem) {
 		.scale {
 			/* The two label columns plus their gaps, so the axis lines up with the lanes. */
-			--label-w: 24rem;
+			--label-w: 26rem;
 		}
 
 		.bucket {
-			grid-template-columns: 13rem 9rem 1fr;
+			grid-template-columns: 15rem 9rem 1fr;
 			grid-template-areas:
 				'who figures bar'
 				'. . rule';
-			column-gap: var(--space-4);
 			align-items: center;
 		}
-
 	}
 
 	.who {
 		grid-area: who;
+		display: grid;
+		justify-items: start;
+		gap: var(--space-1);
+	}
+
+	.label {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
@@ -241,7 +287,7 @@
 	.swatch {
 		width: 0.75rem;
 		height: 0.75rem;
-		border-radius: 2px;
+		border-radius: 50%;
 		flex: none;
 	}
 
@@ -257,9 +303,10 @@
 		grid-area: bar;
 	}
 
+	/* The lane is taller than the track so a band or a cap marker can stand proud of it. */
 	.lane {
 		position: relative;
-		height: 1.5rem;
+		height: 2rem;
 	}
 
 	.grid {
@@ -269,39 +316,53 @@
 		border-left: var(--rule-width) dashed var(--rule);
 	}
 
-	/* Drawn over the bar, translucent, so the bar shows through the target range. */
-	.band {
+	.track-bg,
+	.bar {
 		position: absolute;
-		top: -0.25rem;
-		bottom: -0.25rem;
-		background: color-mix(in srgb, var(--accent) 16%, transparent);
-		border-left: 2px solid var(--accent);
-		border-right: 2px solid var(--accent);
+		top: 0.5rem;
+		bottom: 0.5rem;
+		border-radius: 999px;
 	}
 
-	/* The part of the share above a cap, hatched in red ink. */
-	.excess {
-		position: absolute;
-		top: 0.3rem;
-		bottom: 0.3rem;
-		background: repeating-linear-gradient(-45deg, var(--red) 0 2px, var(--red-wash) 2px 5px);
+	.track-bg {
+		inset-inline: 0;
+		background: var(--band);
+		box-shadow: inset 0 0 0 1px var(--rule);
 	}
 
 	.bar {
-		position: absolute;
 		left: 0;
-		top: 0.3rem;
-		bottom: 0.3rem;
-		border-radius: 0 2px 2px 0;
+		min-width: 0.5rem;
+	}
+
+	/* The target range, over the bar and translucent so the bar shows through. */
+	.band {
+		position: absolute;
+		top: 0.125rem;
+		bottom: 0.125rem;
+		background: color-mix(in srgb, var(--accent) 18%, transparent);
+		border: 2px solid var(--accent);
+		border-radius: 6px;
+	}
+
+	/* The part of the share above a cap, hatched in red ink so it reads without colour. */
+	.excess {
+		position: absolute;
+		top: 0.5rem;
+		bottom: 0.5rem;
+		border-radius: 0 999px 999px 0;
+		background: repeating-linear-gradient(-45deg, var(--red) 0 2px, var(--red-wash) 2px 5px);
 	}
 
 	.cap {
 		position: absolute;
-		top: -0.4rem;
-		bottom: -0.4rem;
-		width: 3px;
-		margin-left: -1px;
+		top: 0;
+		bottom: 0;
+		width: 4px;
+		margin-left: -2px;
+		border-radius: 2px;
 		background: var(--red);
+		box-shadow: 0 0 0 2px var(--sheet);
 	}
 
 	.rule {
@@ -309,32 +370,42 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: var(--space-2) var(--space-3);
+		gap: var(--space-1) var(--space-3);
 		font-size: var(--step--1);
-	}
-
-	.brokers {
-		max-width: 40rem;
-	}
-
-	.brokers > p {
-		margin: var(--space-1) 0 var(--space-4);
+		color: var(--ink-soft);
 	}
 
 	.bar-col {
 		width: 40%;
+		min-width: 6rem;
 	}
 
 	.bar-col .track {
-		height: 0.4rem;
+		height: 0.625rem;
 	}
 
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		white-space: nowrap;
+	/* On a phone the name and its state tags take a line, the share and amount the next, then
+	   the bar spans the full width. */
+	@media (max-width: 30rem) {
+		.bucket {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'who'
+				'figures'
+				'bar'
+				'rule';
+		}
+
+		.who {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-1) var(--space-2);
+		}
+
+		.figures {
+			flex-wrap: wrap;
+			justify-content: start;
+		}
 	}
 </style>

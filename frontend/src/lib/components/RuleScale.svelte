@@ -46,9 +46,11 @@
 
 <div class="scale" aria-hidden="true">
 	<div class="lane">
-		{#each model.zones as z}
-			<span class="zone {z.cls}" style="left: {at(z.from)}; width: calc({at(z.to)} - {at(z.from)})"></span>
-		{/each}
+		<div class="zones">
+			{#each model.zones as z}
+				<span class="zone {z.cls}" style="left: {at(z.from)}; width: calc({at(z.to)} - {at(z.from)})"></span>
+			{/each}
+		</div>
 		<span class="marker" class:breach={rule.state === 'alert' || rule.state === 'warn'} style="left: {at(model.actual)}">
 			<span class="value">{model.fmt(model.actual)}</span>
 		</span>
@@ -63,14 +65,23 @@
 
 <style>
 	.scale {
-		padding-top: 1.6rem;
+		padding-top: 1.75rem;
 	}
 
+	/* A round track; the zones are clipped to it and the marker stands proud of it. */
 	.lane {
 		position: relative;
-		height: 0.6rem;
-		background: var(--rule);
-		border-radius: 2px;
+		height: 0.875rem;
+		border-radius: 999px;
+		background: var(--band);
+		box-shadow: inset 0 0 0 1px var(--rule);
+	}
+
+	.zones {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		border-radius: 999px;
 	}
 
 	.zone {
@@ -80,33 +91,32 @@
 	}
 
 	.zone.in {
-		background: color-mix(in srgb, var(--green) 28%, transparent);
-		box-shadow: inset 0 -2px 0 var(--green);
+		background: color-mix(in srgb, var(--green) 38%, transparent);
 	}
 
 	.zone.target {
-		background: color-mix(in srgb, var(--accent) 28%, transparent);
-		box-shadow: inset 0 -2px 0 var(--accent);
+		background: color-mix(in srgb, var(--accent) 38%, transparent);
+		box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent);
 	}
 
 	.zone.low {
-		background: color-mix(in srgb, var(--amber) 28%, transparent);
-		box-shadow: inset 0 -2px 0 var(--amber);
+		background: color-mix(in srgb, var(--amber) 38%, transparent);
 	}
 
 	.zone.high {
-		background: color-mix(in srgb, var(--red) 28%, transparent);
-		box-shadow: inset 0 -2px 0 var(--red);
+		background: color-mix(in srgb, var(--red) 38%, transparent);
 	}
 
+	/* The actual value: an ink bar ringed in the sheet colour so it separates from any zone. */
 	.marker {
 		position: absolute;
-		top: -0.45rem;
-		bottom: -0.45rem;
-		width: 3px;
-		margin-left: -1.5px;
+		top: -0.375rem;
+		bottom: -0.375rem;
+		width: 5px;
+		margin-left: -2.5px;
 		background: var(--ink);
-		border-radius: 1px;
+		border-radius: 3px;
+		box-shadow: 0 0 0 2px var(--sheet);
 	}
 
 	.marker.breach {
@@ -115,7 +125,7 @@
 
 	.value {
 		position: absolute;
-		bottom: calc(100% + 0.15rem);
+		bottom: calc(100% + 0.25rem);
 		left: 50%;
 		transform: translateX(-50%);
 		font-size: var(--step--1);
@@ -126,7 +136,7 @@
 	.ticks {
 		position: relative;
 		height: 1.4rem;
-		margin-top: 0.35rem;
+		margin-top: 0.5rem;
 		font-size: var(--step--1);
 		color: var(--ink-soft);
 	}

@@ -4,6 +4,7 @@ export default {
 	'alerts.intro.one': '{count} rule in the plan: {summary}',
 	'alerts.intro.other': '{count} rules in the plan: {summary}',
 	'alerts.empty': 'The plan has no rules. Add caps, target ranges or amount bands under `rules` in plan.yaml.',
+	'alerts.clear': 'No rule is breached.',
 	'alerts.summary.alert.one': '{count} rule over its cap',
 	'alerts.summary.alert.other': '{count} rules over their caps',
 	'alerts.summary.warn.one': '{count} below its floor',

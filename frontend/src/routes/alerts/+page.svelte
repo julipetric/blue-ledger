@@ -75,9 +75,9 @@
 </svelte:head>
 
 {#if error}
-	<Status state="error" message={error} />
+	<div class="panel"><Status state="error" message={error} /></div>
 {:else if !d}
-	<Status state="loading" lines={6} />
+	<div class="panel"><Status state="loading" lines={6} /></div>
 {:else}
 	<div class="page-head">
 		<h1>{t('alerts.heading')}</h1>
@@ -87,22 +87,28 @@
 	</div>
 
 	{#if d.drift.length === 0}
-		<div class="section">
-			<Status state="empty" message={t('alerts.empty')} />
-		</div>
+		<section class="panel empty" aria-labelledby="clear-h">
+			<h2 id="clear-h">{t('alerts.clear')}</h2>
+			<p>{t('alerts.empty')}</p>
+		</section>
 	{:else}
+		{#if counts.alert === 0 && counts.warn === 0}
+			<p class="notice ok clear" role="status">{t('alerts.clear')}</p>
+		{/if}
 		<ol class="rules">
 			{#each d.drift as r (r.rule)}
 				{@const s = ruleState(r)}
-				<li class="rule {s.key}">
-					<div class="head">
-						<h2>{bucketLabel(d.display, r.bucket, r.rule)}</h2>
-						<span class="tag {s.key}">{tm(s.word)}</span>
+				<li class="panel rule {s.key}">
+					<div class="text">
+						<div class="head">
+							<h2>{bucketLabel(d.display, r.bucket, r.rule)}</h2>
+							<span class="tag {s.key}">{tm(s.word)}</span>
+						</div>
+						<p class="sentence">{sentence(r)}</p>
+						{#if guidance(r)}
+							<p class="todo">{guidance(r)}</p>
+						{/if}
 					</div>
-					<p class="sentence">{sentence(r)}</p>
-					{#if guidance(r)}
-						<p class="muted small">{guidance(r)}</p>
-					{/if}
 					{#if !r.suspended}
 						<div class="scale-wrap"><RuleScale rule={r} {lens} /></div>
 					{/if}
@@ -113,25 +119,32 @@
 {/if}
 
 <style>
+	.clear {
+		margin-bottom: var(--space-5);
+	}
+
 	.rules {
 		display: grid;
-		gap: 0;
-		margin: var(--space-6) 0 0;
+		gap: var(--space-4);
+		margin: 0;
 		padding: 0;
 		list-style: none;
-		max-width: 48rem;
 	}
 
+	/* A rule is one panel row: the rule, its state and what to do on the left, its scale on the
+	   right; the scale drops below on narrow screens. A coloured edge repeats the state. */
 	.rule {
 		display: grid;
-		gap: var(--space-2);
-		padding: var(--space-5) 0 var(--space-5) var(--space-5);
-		border-top: var(--rule-width) solid var(--rule);
-		border-left: 3px solid var(--rule-strong);
+		gap: var(--space-4) var(--space-6);
+		margin-top: 0;
+		border-left: 4px solid var(--rule-strong);
 	}
 
-	.rule:last-child {
-		border-bottom: var(--rule-width) solid var(--rule);
+	@media (min-width: 52rem) {
+		.rule {
+			grid-template-columns: minmax(0, 1fr) minmax(15rem, 24rem);
+			align-items: center;
+		}
 	}
 
 	.rule.alert {
@@ -147,10 +160,16 @@
 		border-left-color: var(--green);
 	}
 
+	.text {
+		display: grid;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+
 	.head {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--space-2) var(--space-3);
 	}
 
@@ -158,8 +177,21 @@
 		font-size: var(--step-0);
 	}
 
+	/* What to do about the state. */
+	.todo {
+		justify-self: start;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-control);
+		background: var(--band);
+		color: var(--ink);
+		font-size: var(--step--1);
+	}
+
 	.scale-wrap {
-		max-width: 34rem;
-		margin-top: var(--space-1);
+		min-width: 0;
+	}
+
+	.empty h2 + p {
+		margin-top: var(--space-2);
 	}
 </style>

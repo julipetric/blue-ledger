@@ -16,5 +16,7 @@ export default {
 	'allocation.broker.lead': 'Every account at each broker, cash included.',
 	'allocation.broker.broker': 'Broker',
 	'allocation.broker.share': 'Share',
-	'allocation.broker.bar': 'Share bar'
+	'allocation.broker.bar': 'Share bar',
+	'allocation.bucket.empty': 'No buckets yet. Add a bucket in the plan to see its share here.',
+	'allocation.broker.empty': 'No broker holds a balance yet. Record a deposit or a buy to see the split here.'
 };
