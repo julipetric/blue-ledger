@@ -40,6 +40,17 @@ def test_prompt_pins_the_reply_language_across_tool_use():
         assert needle in text, needle
 
 
+def test_prompt_keeps_bookkeeping_vocabulary_out_of_replies():
+    text = " ".join((ROOT / "agent" / "system.md").read_text(encoding="utf-8").split())
+    for needle in ["Talk to the person in their own terms",
+                   "Do not say beancount, posting, directive, FIFO or `{}`",
+                   "do not write account paths such as `Assets:Broker:Alpha:WRLD` or `Equity:Funding:Alpha` in a reply",
+                   "\"your Alpha cash in USD\"",
+                   "when the person used it first or asks how the books are stored",
+                   "stay beancount"]:
+        assert needle in text, needle
+
+
 def test_every_template_of_the_prompt_passes_the_gate():
     """Each ```beancount block of the prompt is a draft the demo book accepts."""
     text = (ROOT / "agent" / "system.md").read_text(encoding="utf-8")

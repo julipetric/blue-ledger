@@ -8,7 +8,7 @@ export default {
 	'layout.tab.assistant': 'Assistant',
 	'layout.tab.settings': 'Settings',
 	'layout.tab.privacy': 'Privacy & data',
-	'layout.tab.journal': 'Journal',
+	'layout.tab.journal': "Activity",
 	'layout.theme.light': 'Light theme',
 	'layout.theme.dark': 'Dark theme',
 	'layout.demoBanner':
@@ -29,6 +29,6 @@ export default {
 		'Sandbox. A temporary portfolio that is deleted 7 days after you last use it.',
 	'layout.sandbox.create': '{link} to keep a portfolio.',
 	'layout.sandbox.createLink': 'Create an account',
-	'layout.footer': 'Plain-text books kept with beancount, valued in the currencies you choose.',
+	'layout.footer': "Your portfolio, kept as plain-text records and valued in the currencies you choose.",
 	'layout.footer.privacy': 'Privacy & data'
 };

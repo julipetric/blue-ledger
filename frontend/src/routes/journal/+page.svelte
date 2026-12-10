@@ -1,9 +1,10 @@
 <script>
 	// Journal: the transactions of the account's book, newest first, and a panel to add
-	// entries. The book is read and written through the server. Entries are beancount text;
-	// "Check" validates a draft against the whole book and shows what it does in plain language,
-	// and the card that appears records it only when it validates, so the book never holds an
-	// unbalanced entry. A record names the book version the check was made against: when the
+	// transactions. The book is read and written through the server. Each transaction is shown as
+	// a plain-language headline with its accounting detail behind a disclosure. A new transaction
+	// is written as ledger text; "Check" validates a draft against the whole book and shows what
+	// it does in plain language, and the card that appears records it only when it validates, so
+	// the book never holds an unbalanced entry. A record names the book version the check was made against: when the
 	// book changed meanwhile it is refused and the entry has to be checked again.
 	// Funding model: instrument buys and sells settle against Equity:Funding:<Broker>; cash
 	// accounts are used only for FX, funds and dividends.
@@ -22,7 +23,8 @@
 	} from '$lib/account.svelte.js';
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import Status from '$lib/components/Status.svelte';
-	import { groupPostings, realizedKind } from '$lib/journalView.js';
+	import { groupPostings, realizedKind, describeTransaction } from '$lib/journalView.js';
+	import { describeAccount, brokersOf, brokerPrefix } from '$lib/accountLabel.js';
 
 	const PAGE = 50;
 
@@ -31,7 +33,7 @@
 	const today = () => new Date().toLocaleDateString('en-CA');
 
 	// Each template is a starting point to edit: names and amounts are examples.
-	// `label` is a message key; `text` is beancount and stays as written.
+	// `label` is a message key; `text` is ledger text and stays as written.
 	const TEMPLATES = [
 		{
 			id: 'contribution',
@@ -71,13 +73,14 @@
 	let ready = $state(false);
 	let items = $state([]);
 	let next = $state(null);
-	let filter = $state('');
+	let broker = $state('');
 	let applied = $state('');
 	let accounts = $state([]);
 	let loading = $state(false);
 	let loadError = $state(null);
 
 	let text = $state('');
+	let advancedOpen = $state(false);
 	let busy = $state(null);
 	let check = $state(null); // {ok: false, errors} or {ok: true, entry, summary} of the last Check
 	let recorded = $state(null);
@@ -113,15 +116,14 @@
 		}
 	}
 
+	// Selecting a broker lists the transactions with a posting on any of its asset accounts.
 	function applyFilter() {
-		applied = filter.trim();
+		applied = broker ? brokerPrefix(broker) : '';
 		reload();
 	}
 
-	function clearFilter() {
-		filter = '';
-		applyFilter();
-	}
+	// Brokers of the book's accounts, plus the broker being filtered on.
+	const brokers = $derived(brokersOf([...accounts, ...(broker ? [brokerPrefix(broker)] : [])]));
 
 	onMount(async () => {
 		await initAuth();
@@ -131,12 +133,13 @@
 		try {
 			accounts = (await loadSettings()).choices.accounts;
 		} catch {
-			// The filter still accepts typed prefixes without the suggestions.
+			// The broker filter has no choices while the account list is unavailable.
 		}
 	});
 
 	function useTemplate(template) {
 		text = template.text();
+		advancedOpen = true;
 		check = null;
 		recorded = null;
 		recordErrors = [];
@@ -188,8 +191,21 @@
 
 	const units = (p) => (p.units == null ? '' : `${p.units} ${p.currency ?? ''}`.trim());
 	const cost = (p) =>
-		p.cost == null ? '' : `{${p.cost} ${p.cost_currency ?? ''}${p.cost_date ? `, ${p.cost_date}` : ''}}`;
-	const price = (p) => (p.price == null ? '' : `@ ${p.price} ${p.price_currency ?? ''}`.trim());
+		p.cost == null
+			? ''
+			: t(p.cost_date ? 'journal.cost.dated' : 'journal.cost', {
+					value: `${p.cost} ${p.cost_currency ?? ''}`.trim(),
+					date: p.cost_date
+				});
+	const price = (p) => (p.price == null ? '' : t('journal.price', { value: `${p.price} ${p.price_currency ?? ''}`.trim() }));
+	const label = (path) => {
+		const d = describeAccount(path);
+		return t(d.key, d.params);
+	};
+	const headline = (txn) => {
+		const h = describeTransaction(txn.postings);
+		return { ...h, title: t(`journal.headline.${h.kind}`, h.params) };
+	};
 	const groupUnits = (g) => `${g.units} ${g.currency ?? ''}`.trim();
 	const groupPrice = (g) => price({ price: g.price, price_currency: g.price_currency });
 
@@ -227,30 +243,28 @@
 					<button class="btn small" type="button" onclick={() => useTemplate(template)}>{t(template.label)}</button>
 				{/each}
 			</div>
-			<div class="field">
-				<label for="entries">{t('journal.entries')}</label>
-				<textarea
-					id="entries"
-					rows="9"
-					spellcheck="false"
-					autocapitalize="off"
-					bind:value={text}
-					oninput={edited}
-					aria-describedby="entries-help"
-				></textarea>
-				<p id="entries-help" class="muted small">
-					{t('journal.entries.help', {
-						funding: 'Equity:Funding:<Broker>',
-						lots: '{}',
-						gains: 'Income:Capital-Gains'
-					})}
-				</p>
-			</div>
-			<div class="actions">
-				<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
-					{busy === 'check' ? t('journal.checking') : t('journal.check')}
-				</button>
-			</div>
+			<details class="advanced" bind:open={advancedOpen}>
+				<summary>{t('journal.advanced')}</summary>
+				<p class="muted small">{t('journal.advanced.intro')}</p>
+				<div class="field">
+					<label for="entries">{t('journal.entries')}</label>
+					<textarea
+						id="entries"
+						rows="9"
+						spellcheck="false"
+						autocapitalize="off"
+						bind:value={text}
+						oninput={edited}
+						aria-describedby="entries-help"
+					></textarea>
+					<p id="entries-help" class="muted small">{t('journal.entries.help')}</p>
+				</div>
+				<div class="actions">
+					<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
+						{busy === 'check' ? t('journal.checking') : t('journal.check')}
+					</button>
+				</div>
+			</details>
 			{#if check?.ok}
 				<ConfirmCard
 					entry={check.entry}
@@ -281,23 +295,15 @@
 			<div>
 				<h2 id="list-h">{t('journal.transactions')}</h2>
 			</div>
-			<form
-				class="filter"
-				onsubmit={(e) => {
-					e.preventDefault();
-					applyFilter();
-				}}
-			>
+			<div class="filter">
 				<div class="field">
-					<label for="account-filter">{t('journal.filter.label')}</label>
-					<input id="account-filter" type="text" list="account-options" placeholder={t('journal.filter.placeholder')} bind:value={filter} />
-					<datalist id="account-options">
-						{#each accounts as a (a)}<option value={a}></option>{/each}
-					</datalist>
+					<label for="broker-filter">{t('journal.filter.label')}</label>
+					<select id="broker-filter" bind:value={broker} onchange={applyFilter}>
+						<option value="">{t('journal.filter.all')}</option>
+						{#each brokers as b (b)}<option value={b}>{b}</option>{/each}
+					</select>
 				</div>
-				<button class="btn small" type="submit">{t('journal.filter.apply')}</button>
-				{#if applied}<button class="btn small" type="button" onclick={clearFilter}>{t('journal.filter.clear')}</button>{/if}
-			</form>
+			</div>
 		</header>
 
 		{#if loadError}
@@ -306,66 +312,79 @@
 		{#if loading && items.length === 0}
 			<Status state="loading" lines={5} />
 		{:else if items.length === 0 && !loadError}
-			<Status state="empty" message={applied ? t('journal.empty.filtered', { prefix: applied }) : t('journal.empty')} />
+			<Status state="empty" message={applied ? t('journal.empty.filtered', { broker }) : t('journal.empty')} />
 		{:else}
 			<ol class="txns">
 				{#each items as txn (txn.id)}
+					{@const h = headline(txn)}
 					<li class="card">
 						<div class="head">
 							<time datetime={txn.date}>{txn.date}</time>
 							<span class="flag" title={txn.flag === '!' ? t('journal.flag.pending') : t('journal.flag.cleared')}>{txn.flag}</span>
-							<strong>{[txn.payee, txn.narration].filter(Boolean).join(' · ') || t('journal.untitled')}</strong>
+							<strong>{h.kind === 'other' ? [txn.payee, txn.narration].filter(Boolean).join(' · ') || t('journal.untitled') : h.title}</strong>
+							{#if h.amount}<span class="headline-amount">{h.amount}</span>{/if}
+							{#if h.realized}
+								<span class={['realized', h.realized.kind === 'gain' ? 'pos' : 'neg']}>
+									{t('journal.gain.amount', { kind: t(h.realized.kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss'), amount: h.realized.amount })}
+								</span>
+							{/if}
 							{#each txn.tags ?? [] as tag}<span class="tag">{tag}</span>{/each}
 						</div>
-						<div class="table-scroll">
-							<table class="ledger">
-								<caption class="sr">{t('journal.postings.caption', { date: txn.date })}</caption>
-								<thead>
-									<tr><th scope="col">{t('journal.col.account')}</th><th scope="col" class="num">{t('journal.col.amount')}</th><th scope="col">{t('journal.col.costPrice')}</th></tr>
-								</thead>
-								{#each groupPostings(txn.postings) as row, i (i)}
-									{#if row.kind === 'group'}
-										{@const key = `${txn.id}:${i}`}
-										<tbody>
-											<tr class="group">
-												<td>
-													<button class="disclosure" type="button" aria-expanded={!!open[key]} aria-controls={`lots-${key}`} onclick={() => toggle(key)}>
-														<span class="chevron" aria-hidden="true">{open[key] ? '▾' : '▸'}</span>
-														{row.account}
-													</button>
-												</td>
-												<td class="num" class:neg={row.units.startsWith('-')}>{groupUnits(row)}</td>
-												<td class="muted">{[t('journal.lots', { count: row.count }), groupPrice(row)].filter(Boolean).join(' ')}</td>
-											</tr>
-										</tbody>
-										{#if open[key]}
-											<tbody id={`lots-${key}`} class="lots">
-												{#each row.lots as p}
-													<tr>
-														<td class="lot-account">{p.account}</td>
-														<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>{units(p)}</td>
-														<td class="muted">{[cost(p), price(p)].filter(Boolean).join(' ')}</td>
-													</tr>
-												{/each}
+						{#if h.kind !== 'other' && (txn.payee || txn.narration)}
+							<p class="muted small note">{[txn.payee, txn.narration].filter(Boolean).join(' · ')}</p>
+						{/if}
+						<details class="detail">
+							<summary>{t('journal.detail.show')}</summary>
+							<div class="table-scroll">
+								<table class="ledger">
+									<caption class="sr">{t('journal.postings.caption', { date: txn.date })}</caption>
+									<thead>
+										<tr><th scope="col">{t('journal.col.account')}</th><th scope="col" class="num">{t('journal.col.amount')}</th><th scope="col">{t('journal.col.costPrice')}</th></tr>
+									</thead>
+									{#each groupPostings(txn.postings) as row, i (i)}
+										{#if row.kind === 'group'}
+											{@const key = `${txn.id}:${i}`}
+											<tbody>
+												<tr class="group">
+													<td>
+														<button class="disclosure" type="button" aria-expanded={!!open[key]} aria-controls={`lots-${key}`} title={row.account} onclick={() => toggle(key)}>
+															<span class="chevron" aria-hidden="true">{open[key] ? '▾' : '▸'}</span>
+															{label(row.account)}
+														</button>
+													</td>
+													<td class="num" class:neg={row.units.startsWith('-')}>{groupUnits(row)}</td>
+													<td class="muted">{[t('journal.lots', { count: row.count }), groupPrice(row)].filter(Boolean).join(', ')}</td>
+												</tr>
+											</tbody>
+											{#if open[key]}
+												<tbody id={`lots-${key}`} class="lots">
+													{#each row.lots as p}
+														<tr>
+															<td class="lot-account" title={p.account}>{label(p.account)}</td>
+															<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>{units(p)}</td>
+															<td class="muted">{[cost(p), price(p)].filter(Boolean).join(', ')}</td>
+														</tr>
+													{/each}
+												</tbody>
+											{/if}
+										{:else}
+											{@const p = row.posting}
+											{@const kind = realizedKind(p)}
+											<tbody>
+												<tr>
+													<td title={p.account}>{label(p.account)}</td>
+													<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>
+														{#if kind}<span class={['realized', kind === 'gain' ? 'pos' : 'neg']}>{t(kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss')}</span>{/if}
+														{units(p)}
+													</td>
+													<td class="muted">{[cost(p), price(p)].filter(Boolean).join(', ')}</td>
+												</tr>
 											</tbody>
 										{/if}
-									{:else}
-										{@const p = row.posting}
-										{@const kind = realizedKind(p)}
-										<tbody>
-											<tr>
-												<td>{p.account}</td>
-												<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>
-													{#if kind}<span class={['realized', kind === 'gain' ? 'pos' : 'neg']}>{t(kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss')}</span>{/if}
-													{units(p)}
-												</td>
-												<td class="muted">{[cost(p), price(p)].filter(Boolean).join(' ')}</td>
-											</tr>
-										</tbody>
-									{/if}
-								{/each}
-							</table>
-						</div>
+									{/each}
+								</table>
+							</div>
+						</details>
 					</li>
 				{/each}
 			</ol>
@@ -394,7 +413,28 @@
 	}
 
 	.filter .field {
-		min-width: 16rem;
+		min-width: 12rem;
+	}
+
+	.advanced > summary,
+	.detail > summary {
+		cursor: pointer;
+	}
+
+	.advanced[open] > summary {
+		margin-bottom: var(--space-2);
+	}
+
+	.detail {
+		margin-top: var(--space-2);
+	}
+
+	.note {
+		margin: 0;
+	}
+
+	.headline-amount {
+		font-family: var(--font-figure);
 	}
 
 	.txns {

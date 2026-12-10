@@ -133,7 +133,7 @@ def test_open_and_price_alone():
 def test_open_and_price_ahead_of_a_transaction_add_lines():
     booked = vault.preview(vault.seed("demo"), BLOCKS[-1])["entry"]
     lines = vault.describe(booked)["lines"]
-    assert "Opens account Assets:Broker:Alpha:EMKT" in lines
+    assert "Opens EMKT position at Alpha" in lines
     assert "Price EMKT 41.20 USD" in lines
 
 
@@ -145,8 +145,8 @@ def test_unknown_shape_is_other_and_lists_postings():
     )
     summary = vault.describe(entry)
     assert summary["kind"] == "other"
-    assert "Assets:Bank:Checking: -50.00 USD" in summary["lines"]
-    assert "Expenses:Food: 50.00 USD" in summary["lines"]
+    assert "Bank Checking: -50.00 USD" in summary["lines"]
+    assert "Food: 50.00 USD" in summary["lines"]
 
 
 def test_text_that_is_not_beancount_is_rejected():
@@ -195,7 +195,8 @@ def _entry(body: str) -> str:
 def _lists_every_posting(summary: dict, accounts: list[str]):
     assert summary["kind"] == "other", summary
     for account in accounts:
-        assert any(line.startswith(f"{account}:") for line in summary["lines"]), (account, summary)
+        phrase = vault._account_phrase(account)
+        assert any(line.startswith(f"{phrase}:") for line in summary["lines"]), (account, summary)
 
 
 def test_buy_with_a_hidden_cash_leg_is_other():
@@ -268,3 +269,37 @@ def test_contribution_with_unrelated_legs_is_other():
 def test_text_with_nothing_to_confirm_is_rejected(text):
     with pytest.raises(vault.DraftRejected):
         vault.describe(text)
+
+
+@pytest.mark.parametrize("account, phrase", [
+    ("Assets:Broker:Alpha:WRLD", "WRLD position at Alpha"),
+    ("Assets:Broker:Alpha:Cash:USD", "USD cash at Alpha"),
+    ("Assets:Broker:Gamma:FixedTerm:USD", "USD fixed-term deposit at Gamma"),
+    ("Equity:Funding:Alpha", "Alpha contributions"),
+    ("Expenses:Commissions", "Commissions"),
+    ("Income:Capital-Gains", "Capital gains"),
+    ("Assets:Bank:Checking", "Bank Checking"),
+])
+def test_accounts_are_named_in_plain_words(account, phrase):
+    assert vault._account_phrase(account) == phrase
+
+
+def test_open_of_a_cash_account_reads_as_cash_at_the_broker():
+    summary = vault.describe("2026-11-30 open Assets:Broker:Alpha:Cash:USD USD\n")
+    assert summary["kind"] == "open"
+    assert summary["title"] == "Open USD cash at Alpha"
+    assert summary["lines"] == ["Opens USD cash at Alpha"]
+
+
+def test_contribution_lines_name_the_destination_in_plain_words():
+    funding = vault.describe(_entry("  Equity:Funding:Alpha   300.00 USD\n  Income:Contributions  -300.00 USD\n"))
+    assert "Credited to Alpha contributions" in funding["lines"]
+    cash = vault.describe(_entry("  Assets:Broker:Alpha:Cash:USD   300.00 USD\n  Income:Contributions  -300.00 USD\n"))
+    assert "Credited to USD cash at Alpha" in cash["lines"]
+
+
+def test_no_card_shows_an_account_path():
+    for block in BLOCKS:
+        booked = vault.preview(vault.seed("demo"), block)["entry"]
+        card = vault.describe(booked)
+        assert not re.search(r"\b(Assets|Equity|Income|Expenses|Liabilities):", json.dumps(card)), card

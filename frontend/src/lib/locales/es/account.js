@@ -58,7 +58,7 @@ export default {
 
 	'account.picker.none': 'Ninguna seleccionada',
 	'account.picker.selected': '{count} seleccionadas',
-	'account.picker.empty': 'El libro mayor todavía no tiene cuentas de activo.',
+	'account.picker.empty': "Todavía no hay cuentas para elegir.",
 
 	'account.delete.title': 'Eliminar cuenta',
 	'account.delete.text':
@@ -77,7 +77,7 @@ export default {
 
 	'account.onboarding.title': 'Configurá tu portafolio',
 	'account.onboarding.text':
-		'Empezá con el portafolio de demostración para recorrer cada página con tenencias de ejemplo que podés editar, o empezá vacío y registrá tus propios asientos en el diario.',
+		"Empezá con el portafolio de demostración para recorrer cada página con tenencias de ejemplo que podés editar, o empezá vacío y registrá tus propias compras, ventas y aportes.",
 	'account.onboarding.creating': 'Creando…',
 	'account.onboarding.demo': 'Empezar con el portafolio de demostración',
 	'account.onboarding.empty': 'Empezar vacío'

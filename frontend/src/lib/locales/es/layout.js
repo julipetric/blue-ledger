@@ -8,7 +8,7 @@ export default {
 	'layout.tab.assistant': 'Asistente',
 	'layout.tab.settings': 'Ajustes',
 	'layout.tab.privacy': 'Privacidad y datos',
-	'layout.tab.journal': 'Diario',
+	'layout.tab.journal': "Movimientos",
 	'layout.theme.light': 'Tema claro',
 	'layout.theme.dark': 'Tema oscuro',
 	'layout.demoBanner':
@@ -29,6 +29,6 @@ export default {
 		'Entorno de prueba. Un portafolio temporal que se borra 7 días después de tu último uso.',
 	'layout.sandbox.create': '{link} para conservar un portafolio.',
 	'layout.sandbox.createLink': 'Crear una cuenta',
-	'layout.footer': 'Libros en texto plano llevados con beancount, valuados en las monedas que elegiste.',
+	'layout.footer': "Tu portafolio, guardado como registros en texto plano y valuado en las monedas que elegiste.",
 	'layout.footer.privacy': 'Privacidad y datos'
 };

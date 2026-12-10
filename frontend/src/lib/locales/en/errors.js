@@ -13,7 +13,7 @@ export default {
 	"errors.dataChanged": "The data changed in another session. Reload and try again.",
 	"errors.tooLarge": "That is larger than the server accepts.",
 	"errors.requestFailed": "The request failed.",
-	"errors.bookChanged": "The portfolio changed since this entry was prepared. Check it again.",
+	"errors.bookChanged": "The portfolio changed since this was prepared. Check it again.",
 	"errors.deletionIncomplete": "The account could not be deleted completely. Try again to finish.",
 	"errors.accountsNotAvailable": "Accounts are not available on this server.",
 	"errors.setUpPortfolio": "Set up your portfolio first.",

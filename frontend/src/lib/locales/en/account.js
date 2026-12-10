@@ -58,7 +58,7 @@ export default {
 
 	'account.picker.none': 'None selected',
 	'account.picker.selected': '{count} selected',
-	'account.picker.empty': 'The ledger has no asset accounts yet.',
+	'account.picker.empty': "There are no accounts to choose from yet.",
 
 	'account.delete.title': 'Delete account',
 	'account.delete.text':
@@ -77,7 +77,7 @@ export default {
 
 	'account.onboarding.title': 'Set up your portfolio',
 	'account.onboarding.text':
-		'Begin with the demo portfolio to explore every page with sample holdings you can edit, or start empty and record your own entries in the journal.',
+		"Begin with the demo portfolio to explore every page with sample holdings you can edit, or start empty and record your own buys, sells and contributions.",
 	'account.onboarding.creating': 'Creating…',
 	'account.onboarding.demo': 'Start with the demo portfolio',
 	'account.onboarding.empty': 'Start empty'

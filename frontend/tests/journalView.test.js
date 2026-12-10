@@ -68,3 +68,59 @@ test('realizedKind reads the beancount sign of capital gains', () => {
 	assert.equal(realizedKind({ account: 'Income:Capital-Gains:Alpha', units: '-1' }), 'gain');
 	assert.equal(realizedKind({ account: 'Income:Dividends', units: '-1' }), null);
 });
+
+import { describeTransaction } from '../src/lib/journalView.js';
+
+const post = (account, units, currency, extra = {}) => ({ account, units, currency, ...extra });
+
+test('describeTransaction: a buy settled on the funding account', () => {
+	const d = describeTransaction([
+		post('Assets:Broker:Alpha:WRLD', '10', 'WRLD', { cost: '107.08', cost_currency: 'USD' }),
+		{ account: 'Equity:Funding:Alpha', units: null }
+	]);
+	assert.deepEqual(d, { kind: 'buy', params: { units: '10', instrument: 'WRLD', broker: 'Alpha' }, amount: '1070.80 USD', realized: null });
+});
+
+test('describeTransaction: a FIFO sale with its realized result', () => {
+	const d = describeTransaction([
+		post('Assets:Broker:Alpha:WRLD', '-3', 'WRLD', { cost: '100', cost_currency: 'USD', price: '109.01', price_currency: 'USD' }),
+		post('Assets:Broker:Alpha:WRLD', '-1', 'WRLD', { cost: '110', cost_currency: 'USD', price: '109.01', price_currency: 'USD' }),
+		post('Equity:Funding:Alpha', '436.04', 'USD'),
+		post('Income:Capital-Gains', '-36.04', 'USD')
+	]);
+	assert.equal(d.kind, 'sell');
+	assert.deepEqual(d.params, { units: '4', instrument: 'WRLD', broker: 'Alpha' });
+	assert.equal(d.amount, '436.04 USD');
+	assert.deepEqual(d.realized, { kind: 'gain', amount: '36.04 USD' });
+});
+
+test('describeTransaction: a fund subscription pays from cash', () => {
+	const d = describeTransaction([
+		post('Assets:Broker:Gamma:MMUSD', '5', 'MMUSD', { cost: '1', cost_currency: 'USD' }),
+		post('Assets:Broker:Gamma:Cash:USD', '-5', 'USD')
+	]);
+	assert.equal(d.kind, 'subscription');
+	assert.equal(d.amount, '5 USD');
+});
+
+test('describeTransaction: dividends, interest, contributions, withdrawals', () => {
+	assert.equal(describeTransaction([post('Assets:Broker:Alpha:Cash:USD', '3.20', 'USD'), { account: 'Income:Dividends', units: null }]).kind, 'dividend');
+	const interest = describeTransaction([post('Assets:Broker:Gamma:FixedTerm:USD', '0.67', 'USD'), { account: 'Income:Yield', units: null }]);
+	assert.deepEqual([interest.kind, interest.amount], ['interest', '0.67 USD']);
+	const c = describeTransaction([post('Equity:Funding:Alpha', '500.00', 'USD'), { account: 'Income:Contributions', units: null }]);
+	assert.deepEqual([c.kind, c.amount, c.params.broker], ['contribution', '500.00 USD', 'Alpha']);
+	assert.equal(describeTransaction([post('Equity:Funding:Alpha', '-500.00', 'USD'), { account: 'Income:Contributions', units: null }]).kind, 'withdrawal');
+});
+
+test('describeTransaction: currency exchange and money moved between a broker\'s accounts', () => {
+	const fx = describeTransaction([post('Assets:Broker:Beta:Cash:USD', '-100', 'USD'), post('Assets:Broker:Beta:Cash:EUR', '90', 'EUR')]);
+	assert.deepEqual([fx.kind, fx.amount], ['fx', '100 USD → 90 EUR']);
+	const move = describeTransaction([post('Assets:Broker:Gamma:Cash:USD', '-200', 'USD'), post('Assets:Broker:Gamma:FixedTerm:USD', '200', 'USD')]);
+	assert.deepEqual([move.kind, move.amount], ['transfer', '200 USD']);
+});
+
+test('describeTransaction: anything unrecognized is other', () => {
+	assert.equal(describeTransaction([post('Liabilities:Loan', '-5', 'USD'), post('Assets:Broker:Alpha:Cash:USD', '5', 'USD')]).kind, 'other');
+	assert.equal(describeTransaction([]).kind, 'other');
+	assert.equal(describeTransaction([post('Assets:Broker:Alpha:WRLD', '1', 'WRLD'), post('Assets:Broker:Beta:Cash:USD', '-1', 'USD')]).kind, 'other');
+});

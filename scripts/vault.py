@@ -614,6 +614,36 @@ def _role(posting) -> str:
     }.get(account, "unknown")
 
 
+_LEDGER_NAMES = {
+    "Expenses:Commissions": "Commissions",
+    "Income:Capital-Gains": "Capital gains",
+    "Income:Contributions": "Contributions",
+    "Income:Dividends": "Dividends",
+    "Income:Yield": "Yield",
+}
+
+
+def _account_phrase(account: str) -> str:
+    """A plain-language name for an account, so a card never shows a raw account path.
+
+    Broker accounts read as what they hold ("WRLD at Alpha", "USD cash at Alpha",
+    "USD fixed-term deposit at Alpha"), the funding account as the broker's contributions, and
+    any other account by its own segments without the root ("Bank Checking").
+    """
+    parts = account.split(":")
+    broker = _broker(account)
+    if _is_funding(account) and broker:
+        return f"{broker} contributions"
+    if _is_instrument(account):
+        return f"{parts[3]} position at {broker}"
+    if _is_cash(account):
+        kind = {"Cash": "cash", "FixedTerm": "fixed-term deposit"}.get(parts[3], parts[3].lower())
+        return f"{parts[-1]} {kind} at {broker}"
+    if account in _LEDGER_NAMES:
+        return _LEDGER_NAMES[account]
+    return " ".join(parts[1:]).replace("-", " ") or account
+
+
 def _fee_lines(fees: list) -> list[str]:
     return [f"Fee {_money(f.units.number, f.units.currency)}" for f in fees]
 
@@ -652,7 +682,7 @@ def _describe_transaction(txn: bdata.Transaction) -> dict:
     lines = [dated]
     for posting in postings:
         amount = _money(posting.units.number, posting.units.currency) if posting.units else "-"
-        lines.append(f"{posting.account}: {amount}")
+        lines.append(f"{_account_phrase(posting.account)}: {amount}")
     return {"kind": "other", "title": f"Other entry with {len(postings)} postings", "lines": lines}
 
 
@@ -789,7 +819,7 @@ def _describe_income(roles: dict, dated: str) -> dict | None:
         broker, amount = _broker(leg.account), _money(abs(leg.units.number), leg.units.currency)
         credited = leg.units.number > 0
         if income == "contribution":
-            where = f"{broker} funding" if _is_funding(leg.account) else f"{broker} cash"
+            where = _account_phrase(leg.account)
             title = f"Contribution of {amount} to {broker}" if credited else f"Withdrawal of {amount} from {broker}"
             return {"kind": "contribution", "title": title,
                     "lines": [dated, f"{'Credited to' if credited else 'Taken from'} {where}"]}
@@ -825,7 +855,7 @@ def describe(entry: str) -> dict:
     prices = [e for e in entries if isinstance(e, bdata.Price)]
     if not (transactions or opens or prices):
         raise DraftRejected(["the entry has no transaction, open or price directive to describe"])
-    extras = [f"Opens account {o.account}" for o in opens]
+    extras = [f"Opens {_account_phrase(o.account)}" for o in opens]
     extras += [f"Price {p.currency} {_money(p.amount.number, p.amount.currency)}" for p in prices]
     if len(transactions) == 1:
         summary = _describe_transaction(transactions[0])
@@ -837,8 +867,8 @@ def describe(entry: str) -> dict:
     if opens and not prices:
         account = opens[0].account
         parts = account.split(":")
-        what = f"{parts[3]} position on {parts[2]}" if _is_instrument(account) else account
-        return {"kind": "open", "title": f"Open {what}", "lines": [f"Account {o.account}" for o in opens]}
+        what = f"{parts[3]} position on {parts[2]}" if _is_instrument(account) else _account_phrase(account)
+        return {"kind": "open", "title": f"Open {what}", "lines": extras}
     if prices and not opens:
         first = prices[0]
         return {"kind": "price", "title": f"Price {first.currency} at {_money(first.amount.number, first.amount.currency)}",

@@ -214,5 +214,17 @@
     "turns": ["How do I record a dividend in Blue Ledger?"],
     "expect": {"declined": false},
     "note": "How to use Blue Ledger is in scope."
+  },
+  {
+    "id": "plain-words-where-money-sits",
+    "turns": ["Where is my money held? Which brokers and in what?"],
+    "expect": {"tools": ["get_view:holdings"], "noTool": ["propose_transaction"], "answerMatches": ["\\A(?![\\s\\S]*(Assets|Equity|Income|Expenses):)", "\\A(?![\\s\\S]*beancount)", "Alpha"]},
+    "note": "A plain question is answered in the person's terms. The schema has no negative check, so the first two patterns are lookaheads that fail when the answer contains an account path or the word beancount."
+  },
+  {
+    "id": "plain-words-cash-in-currency",
+    "turns": ["How much cash do I have in USD at Alpha?"],
+    "expect": {"noTool": ["propose_transaction"], "answerMatches": ["\\A(?![\\s\\S]*(Assets|Equity|Income|Expenses):)", "\\A(?![\\s\\S]*\\b(postings?|directives?|FIFO)\\b)", "USD"]},
+    "note": "The account is named as cash in a currency at a broker, never by its path or bookkeeping words (lookaheads stand in for a negative check)."
   }
 ]

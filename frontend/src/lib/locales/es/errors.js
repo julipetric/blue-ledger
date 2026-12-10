@@ -13,7 +13,7 @@ export default {
 	"errors.dataChanged": "Los datos cambiaron en otra sesión. Recargá y probá de nuevo.",
 	"errors.tooLarge": "Eso supera lo que acepta el servidor.",
 	"errors.requestFailed": "La solicitud falló.",
-	"errors.bookChanged": "El portafolio cambió desde que se preparó este asiento. Revisalo de nuevo.",
+	"errors.bookChanged": "El portafolio cambió desde que se preparó esto. Revisalo de nuevo.",
 	"errors.deletionIncomplete": "No se pudo borrar la cuenta por completo. Probá de nuevo para terminar.",
 	"errors.accountsNotAvailable": "Las cuentas no están disponibles en este servidor.",
 	"errors.setUpPortfolio": "Primero configurá tu portafolio.",
