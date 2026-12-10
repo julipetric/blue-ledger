@@ -5,6 +5,8 @@ export default {
 	'goals.sequence.heading': 'Goal sequence',
 	'goals.empty': 'No goals are set. Add them under `goals` in plan.yaml.',
 	'goals.reached': 'Reached',
+	'goals.state.current': 'Funding now',
+	'goals.state.waiting': 'Waiting',
 	'goals.of': 'of {amount}',
 	'goals.eta.one': 'about {count} month',
 	'goals.eta.other': 'about {count} months',

@@ -16,7 +16,7 @@
 	import AccountControls from '$lib/components/AccountControls.svelte';
 	import AccountPicker from '$lib/components/AccountPicker.svelte';
 	import Status from '$lib/components/Status.svelte';
-	import { t } from '$lib/i18n.svelte.js';
+	import { t, tm } from '$lib/i18n.svelte.js';
 
 	// Labels are message keys, translated where they are rendered.
 	const PHASES = [
@@ -68,7 +68,7 @@
 				draft = clone(savedDocument() ?? base.settings);
 			}
 		} catch (e) {
-			loadError = messagesOf(e).join(' ');
+			loadError = messagesOf(e).map(tm).join(' ');
 		}
 	}
 
@@ -261,9 +261,9 @@
 </svelte:head>
 
 {#if loadError}
-	<Status state="error" message={loadError} />
+	<div class="panel"><Status state="error" message={loadError} /></div>
 {:else if !draft || !choices}
-	<Status state="loading" lines={8} />
+	<div class="panel"><Status state="loading" lines={8} /></div>
 {:else}
 	<div class="page-head">
 		<h1>{t('settings.heading')}</h1>
@@ -286,10 +286,10 @@
 		oninput={touched}
 		onchange={touched}
 	>
-		<section class="section" aria-labelledby="cur-h">
+		<section class="panel" aria-labelledby="cur-h">
 			<h2 id="cur-h">{t('settings.currencies.heading')}</h2>
 			<p>{t('settings.currencies.intro')}</p>
-			<div class="card stack">
+			<div class="grid">
 				<fieldset>
 					<legend class="label">{t('settings.currencies.show')}</legend>
 					<div class="checks">
@@ -306,7 +306,7 @@
 						{/each}
 					</div>
 				</fieldset>
-				<div class="field narrow">
+				<div class="field">
 					<label for="planning">{t('settings.currencies.plan')}</label>
 					<select id="planning" bind:value={draft.planning_lens}>
 						{#each enabledLenses as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
@@ -315,18 +315,18 @@
 			</div>
 		</section>
 
-		<section class="section" aria-labelledby="sav-h">
+		<section class="panel" aria-labelledby="sav-h">
 			<h2 id="sav-h">{t('settings.savings.heading')}</h2>
 			<p>{t('settings.savings.intro')}</p>
-			<div class="card">
-				<div class="field narrow">
+			<div class="grid">
+				<div class="field">
 					<label for="savings">{t('settings.savings.label')}</label>
 					<input id="savings" type="number" min="0" step="any" bind:value={draft.savings_per_month} />
 				</div>
 			</div>
 		</section>
 
-		<section class="section" aria-labelledby="goals-h">
+		<section class="panel" aria-labelledby="goals-h">
 			<header>
 				<div>
 					<h2 id="goals-h">{t('settings.goals.heading')}</h2>
@@ -336,7 +336,7 @@
 			</header>
 			<div class="stack">
 				{#each draft.goals as g, i (g.id)}
-					<div class="card item" role="group" aria-label={t('settings.goal.aria', { n: i + 1, name: g.name })}>
+					<div class="item" role="group" aria-label={t('settings.goal.aria', { n: i + 1, name: g.name })}>
 						<div class="grid">
 							<div class="field">
 								<label for="goal-name-{g.id}">{t('settings.field.name')}</label>
@@ -368,12 +368,15 @@
 						</div>
 					</div>
 				{:else}
-					<p class="muted">{t('settings.goals.empty')}</p>
+					<p class="empty">
+							{t('settings.goals.empty')}
+							<button class="btn small" type="button" onclick={addGoal}>{t('settings.goals.add')}</button>
+						</p>
 				{/each}
 			</div>
 		</section>
 
-		<section class="section" aria-labelledby="rules-h">
+		<section class="panel" aria-labelledby="rules-h">
 			<header>
 				<div>
 					<h2 id="rules-h">{t('settings.rules.heading')}</h2>
@@ -383,7 +386,7 @@
 			</header>
 			<div class="stack">
 				{#each draft.rules as r, i (r.id)}
-					<div class="card item" role="group" aria-label={t('settings.rule.aria', { n: i + 1, name: r.label || r.id })}>
+					<div class="item" role="group" aria-label={t('settings.rule.aria', { n: i + 1, name: r.label || r.id })}>
 						<div class="grid">
 							<div class="field">
 								<label for="rule-label-{r.id}">{t('settings.field.label')}</label>
@@ -441,12 +444,15 @@
 						</div>
 					</div>
 				{:else}
-					<p class="muted">{t('settings.rules.empty')}</p>
+					<p class="empty">
+							{t('settings.rules.empty')}
+							<button class="btn small" type="button" disabled={bucketIds.length === 0} onclick={addRule}>{t('settings.rules.add')}</button>
+						</p>
 				{/each}
 			</div>
 		</section>
 
-		<section class="section" aria-labelledby="dir-h">
+		<section class="panel" aria-labelledby="dir-h">
 			<header>
 				<div>
 					<h2 id="dir-h">{t('settings.direction.heading')}</h2>
@@ -471,7 +477,7 @@
 			<div class="stack">
 				{#each Object.keys(draft.targets) as b (b)}
 					{@const tg = draft.targets[b]}
-					<div class="card item" role="group" aria-label={t('settings.direction.aria', { name: bucketLabel(b) })}>
+					<div class="item" role="group" aria-label={t('settings.direction.aria', { name: bucketLabel(b) })}>
 						<h3>{bucketLabel(b)}</h3>
 						<div class="grid">
 							<div class="field">
@@ -510,12 +516,12 @@
 						</div>
 					</div>
 				{:else}
-					<p class="muted">{t('settings.direction.empty')}</p>
+					<p class="empty">{t('settings.direction.empty')}</p>
 				{/each}
 			</div>
 		</section>
 
-		<section class="section" aria-labelledby="buckets-h">
+		<section class="panel" aria-labelledby="buckets-h">
 			<header>
 				<div>
 					<h2 id="buckets-h">{t('settings.buckets.heading')}</h2>
@@ -526,7 +532,7 @@
 			<div class="stack">
 				{#each bucketIds as b (b)}
 					{@const bucket = draft.buckets[b]}
-					<div class="card item" role="group" aria-label={t('settings.bucket.aria', { name: bucket.label })}>
+					<div class="item" role="group" aria-label={t('settings.bucket.aria', { name: bucket.label })}>
 						<div class="grid">
 							<div class="field">
 								<label for="b-label-{b}">{t('settings.field.label')}</label>
@@ -547,16 +553,19 @@
 						</div>
 					</div>
 				{:else}
-					<p class="muted">{t('settings.buckets.empty')}</p>
+					<p class="empty">
+							{t('settings.buckets.empty')}
+							<button class="btn small" type="button" onclick={addBucket}>{t('settings.buckets.add')}</button>
+						</p>
 				{/each}
 			</div>
 		</section>
 
-		<section class="section" aria-labelledby="bench-h">
+		<section class="panel" aria-labelledby="bench-h">
 			<h2 id="bench-h">{t('settings.benchmark.heading')}</h2>
 			<p>{t('settings.benchmark.intro')}</p>
-			<div class="card">
-				<div class="field narrow">
+			<div class="grid">
+				<div class="field">
 					<label for="benchmark">{t('settings.benchmark.label')}</label>
 					<select id="benchmark" bind:value={draft.benchmark}>
 						{#each choices.benchmarks as b (b.id)}<option value={b.id}>{b.label}</option>{/each}
@@ -565,18 +574,20 @@
 			</div>
 		</section>
 
-		<div class="section bar">
-			{#if messages.length > 0}
-				<div class="notice alert" role="alert">
-					<p>{t('settings.errors.heading')}</p>
-					<ul>
-						{#each messages as m}<li>{m}</li>{/each}
-					</ul>
-				</div>
-			{/if}
-			<p class="notice ok" role="status" hidden={!(applied || outcome)}>
-				{applied ? (own ? t('settings.applied.own') : t('settings.applied.local')) : outcome ? t(outcome) : ''}
-			</p>
+		<div class="bar">
+			<div class="feedback">
+				{#if messages.length > 0}
+					<div class="notice alert" role="alert">
+						<p>{t('settings.errors.heading')}</p>
+						<ul>
+							{#each messages as m}<li>{tm(m)}</li>{/each}
+						</ul>
+					</div>
+				{/if}
+				<p class="notice ok" role="status" hidden={!(applied || outcome)}>
+					{applied ? (own ? t('settings.applied.own') : t('settings.applied.local')) : outcome ? t(outcome) : ''}
+				</p>
+			</div>
 			<div class="actions">
 				<button class="btn primary" type="submit" disabled={busy !== null}>
 					{busy === 'apply' ? t('settings.apply.busy') : applied ? t('settings.apply.done') : t('settings.apply')}
@@ -606,22 +617,41 @@
 		gap: var(--space-4);
 	}
 
+	/* A goal, rule, direction or bucket is a flat tile inside its panel. */
 	.item {
 		display: grid;
 		gap: var(--space-4);
+		padding: var(--space-4);
+		border: var(--rule-width) solid var(--rule);
+		border-radius: var(--radius-control);
+		background: var(--band);
 	}
 
+	.item h3 {
+		font-family: var(--font-display);
+		font-size: var(--step-1);
+		font-weight: 600;
+	}
+
+	/* Two columns of fields; one column below 40rem. */
 	.grid {
 		display: grid;
 		gap: var(--space-4);
-		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
-	.narrow {
-		max-width: 20rem;
+	.grid > fieldset {
+		grid-column: 1 / -1;
+	}
+
+	@media (max-width: 40rem) {
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	fieldset {
+		min-width: 0;
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -638,7 +668,7 @@
 	.checks {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-5);
+		gap: var(--space-2) var(--space-3);
 	}
 
 	.checks label,
@@ -648,16 +678,79 @@
 		gap: var(--space-2);
 	}
 
+	/* A currency is a toggle chip: its border and tint show whether it is on. */
+	.checks label {
+		min-height: var(--control-height);
+		padding: 0 var(--space-3);
+		border: var(--rule-width) solid var(--rule-strong);
+		border-radius: var(--radius-control);
+		background: var(--sheet);
+		cursor: pointer;
+	}
+
+	.checks label:has(input:checked) {
+		border-color: var(--accent);
+		background: var(--accent-wash);
+	}
+
+	.checks label:has(input:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	.item .actions .danger {
+		margin-left: auto;
+	}
+
 	.add-target {
 		min-width: 14rem;
 	}
 
+	.empty {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		padding: var(--space-4);
+		border: var(--rule-width) dashed var(--rule-strong);
+		border-radius: var(--radius-control);
+		color: var(--ink-soft);
+	}
+
+	/* The action bar stays at the foot of the window while the form scrolls, so applying is
+	   always one click away; the outcome of the last action shows inside it. */
 	.bar {
+		position: sticky;
+		bottom: var(--space-3);
+		z-index: 5;
 		display: grid;
-		gap: var(--space-4);
+		gap: var(--space-3);
+		margin-top: var(--space-5);
+		padding: var(--space-3) var(--space-4);
+		border: var(--rule-width) solid var(--rule);
+		border-radius: var(--radius-panel);
+		background: var(--sheet);
+		box-shadow: var(--shadow-panel);
+	}
+
+	.feedback {
+		display: grid;
+		gap: var(--space-2);
+		max-height: 40vh;
+		overflow-y: auto;
+	}
+
+	.feedback:not(:has(> :not([hidden]))) {
+		display: none;
 	}
 
 	.bar [hidden] {
 		display: none;
+	}
+
+	@media (max-width: 30rem) {
+		.bar .actions .btn {
+			flex: 1 1 auto;
+		}
 	}
 </style>

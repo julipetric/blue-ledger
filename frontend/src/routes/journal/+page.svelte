@@ -224,19 +224,23 @@
 </div>
 
 {#if !ready}
-	<Status state="loading" lines={5} />
+	<div class="panel"><Status state="loading" lines={5} /></div>
 {:else if !isSignedIn()}
-	<p class="notice section" role="status">
-		{t('journal.signedOut')}
-		{#if auth.available}<a href="/login">{t('journal.signIn.link')}</a> {t('journal.signIn.after')}{/if}
-	</p>
+	<section class="panel notice-panel" role="status">
+		<p>
+			{t('journal.signedOut')}
+			{#if auth.available}<a href="/login">{t('journal.signIn.link')}</a> {t('journal.signIn.after')}{/if}
+		</p>
+	</section>
 {:else if !account.book}
-	<p class="notice section" role="status">{t('journal.noBook')}</p>
+	<section class="panel notice-panel" role="status">
+		<p>{t('journal.noBook')}</p>
+	</section>
 {:else}
-	<section class="section" aria-labelledby="add-h">
+	<section class="panel" aria-labelledby="add-h">
 		<h2 id="add-h">{t('journal.add.heading')}</h2>
 		<p>{t('journal.add.intro')}</p>
-		<div class="card add">
+		<div class="add">
 			<div class="actions" role="group" aria-label={t('journal.templates')}>
 				<span class="muted small">{t('journal.startFrom')}</span>
 				{#each TEMPLATES as template (template.id)}
@@ -245,24 +249,26 @@
 			</div>
 			<details class="advanced" bind:open={advancedOpen}>
 				<summary>{t('journal.advanced')}</summary>
-				<p class="muted small">{t('journal.advanced.intro')}</p>
-				<div class="field">
-					<label for="entries">{t('journal.entries')}</label>
-					<textarea
-						id="entries"
-						rows="9"
-						spellcheck="false"
-						autocapitalize="off"
-						bind:value={text}
-						oninput={edited}
-						aria-describedby="entries-help"
-					></textarea>
-					<p id="entries-help" class="muted small">{t('journal.entries.help')}</p>
-				</div>
-				<div class="actions">
-					<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
-						{busy === 'check' ? t('journal.checking') : t('journal.check')}
-					</button>
+				<div class="advanced-body">
+					<p class="muted small">{t('journal.advanced.intro')}</p>
+					<div class="field">
+						<label for="entries">{t('journal.entries')}</label>
+						<textarea
+							id="entries"
+							rows="9"
+							spellcheck="false"
+							autocapitalize="off"
+							bind:value={text}
+							oninput={edited}
+							aria-describedby="entries-help"
+						></textarea>
+						<p id="entries-help" class="muted small">{t('journal.entries.help')}</p>
+					</div>
+					<div class="actions">
+						<button class="btn primary" type="button" disabled={busy !== null || !text.trim()} onclick={preview}>
+							{busy === 'check' ? t('journal.checking') : t('journal.check')}
+						</button>
+					</div>
 				</div>
 			</details>
 			{#if check?.ok}
@@ -290,11 +296,9 @@
 		</div>
 	</section>
 
-	<section class="section" aria-labelledby="list-h">
+	<section class="panel" aria-labelledby="list-h">
 		<header>
-			<div>
-				<h2 id="list-h">{t('journal.transactions')}</h2>
-			</div>
+			<h2 id="list-h">{t('journal.transactions')}</h2>
 			<div class="filter">
 				<div class="field">
 					<label for="broker-filter">{t('journal.filter.label')}</label>
@@ -317,27 +321,33 @@
 			<ol class="txns">
 				{#each items as txn (txn.id)}
 					{@const h = headline(txn)}
-					<li class="card">
+					<li class="txn">
 						<div class="head">
 							<time datetime={txn.date}>{txn.date}</time>
-							<span class="flag" title={txn.flag === '!' ? t('journal.flag.pending') : t('journal.flag.cleared')}>{txn.flag}</span>
-							<strong>{h.kind === 'other' ? [txn.payee, txn.narration].filter(Boolean).join(' · ') || t('journal.untitled') : h.title}</strong>
-							{#if h.amount}<span class="headline-amount">{h.amount}</span>{/if}
-							{#if h.realized}
-								<span class={['realized', h.realized.kind === 'gain' ? 'pos' : 'neg']}>
-									{t('journal.gain.amount', { kind: t(h.realized.kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss'), amount: h.realized.amount })}
-								</span>
-							{/if}
-							{#each txn.tags ?? [] as tag}<span class="tag">{tag}</span>{/each}
+							<div class="what">
+								<p class="title">
+									<strong>{h.kind === 'other' ? [txn.payee, txn.narration].filter(Boolean).join(' · ') || t('journal.untitled') : h.title}</strong>
+									<span class="flag" title={txn.flag === '!' ? t('journal.flag.pending') : t('journal.flag.cleared')}>{txn.flag}</span>
+									{#each txn.tags ?? [] as tag}<span class="tag">{tag}</span>{/each}
+								</p>
+								{#if h.kind !== 'other' && (txn.payee || txn.narration)}
+									<p class="muted small note">{[txn.payee, txn.narration].filter(Boolean).join(' · ')}</p>
+								{/if}
+							</div>
+							<div class="figure">
+								{#if h.amount}<span class="headline-amount">{h.amount}</span>{/if}
+								{#if h.realized}
+									<span class={['realized', h.realized.kind === 'gain' ? 'pos' : 'neg']}>
+										{t('journal.gain.amount', { kind: t(h.realized.kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss'), amount: h.realized.amount })}
+									</span>
+								{/if}
+							</div>
 						</div>
-						{#if h.kind !== 'other' && (txn.payee || txn.narration)}
-							<p class="muted small note">{[txn.payee, txn.narration].filter(Boolean).join(' · ')}</p>
-						{/if}
 						<details class="detail">
 							<summary>{t('journal.detail.show')}</summary>
 							<div class="table-scroll">
-								<table class="ledger">
-									<caption class="sr">{t('journal.postings.caption', { date: txn.date })}</caption>
+								<table class="ledger postings">
+									<caption class="sr-only">{t('journal.postings.caption', { date: txn.date })}</caption>
 									<thead>
 										<tr><th scope="col">{t('journal.col.account')}</th><th scope="col" class="num">{t('journal.col.amount')}</th><th scope="col">{t('journal.col.costPrice')}</th></tr>
 									</thead>
@@ -371,7 +381,7 @@
 											{@const p = row.posting}
 											{@const kind = realizedKind(p)}
 											<tbody>
-												<tr>
+												<tr class={kind ? ['gain-row', kind === 'gain' ? 'gain' : 'loss'] : ''}>
 													<td title={p.account}>{label(p.account)}</td>
 													<td class="num" class:neg={String(p.units ?? '').startsWith('-')}>
 														{#if kind}<span class={['realized', kind === 'gain' ? 'pos' : 'neg']}>{t(kind === 'gain' ? 'journal.gain.realized' : 'journal.gain.loss')}</span>{/if}
@@ -400,80 +410,208 @@
 {/if}
 
 <style>
+	.notice-panel a {
+		font-weight: 600;
+	}
+
 	.add {
 		display: grid;
 		gap: var(--space-4);
-	}
-
-	.filter {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		gap: var(--space-3);
 	}
 
 	.filter .field {
 		min-width: 12rem;
 	}
 
+	/* The text editor: a tile holding the ledger text in the monospace face, with a visible
+	   focus ring on the field. */
+	.advanced {
+		border: var(--rule-width) solid var(--rule);
+		border-radius: var(--radius-control);
+		background: var(--band);
+	}
+
 	.advanced > summary,
 	.detail > summary {
 		cursor: pointer;
+		color: var(--ink-soft);
+		font-weight: 600;
 	}
 
-	.advanced[open] > summary {
-		margin-bottom: var(--space-2);
+	.advanced > summary {
+		padding: var(--space-3) var(--space-4);
 	}
 
-	.detail {
-		margin-top: var(--space-2);
+	.advanced > summary:hover,
+	.detail > summary:hover {
+		color: var(--ink);
 	}
 
-	.note {
-		margin: 0;
-	}
-
-	.headline-amount {
-		font-family: var(--font-figure);
-	}
-
-	.txns {
+	.advanced-body {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
+		padding: 0 var(--space-4) var(--space-4);
+	}
+
+	.advanced textarea {
+		min-height: 12rem;
+		padding: var(--space-3) var(--space-4);
+		font-family: var(--font-figure);
+		font-size: var(--step--1);
+		line-height: 1.7;
+		tab-size: 2;
+	}
+
+	.advanced textarea:focus-visible {
+		border-color: var(--accent);
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	/* The ledger: entries are ruled lines, newest first. Each is a date, what happened with its
+	   figures at the right, and the postings behind a disclosure. */
+	.txns {
 		margin: 0;
 		padding: 0;
 		list-style: none;
+		border-top: var(--rule-width) solid var(--rule);
 	}
 
-	.txns .card {
-		padding: var(--space-4);
+	.txn {
+		padding: var(--space-4) 0;
+		border-bottom: var(--rule-width) solid var(--rule);
 	}
 
 	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-2) var(--space-3);
-		margin-bottom: var(--space-2);
+		display: grid;
+		grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+		align-items: start;
+		gap: var(--space-1) var(--space-4);
 	}
 
 	.head time {
 		color: var(--ink-soft);
 		font-family: var(--font-figure);
 		font-size: var(--step--1);
+		line-height: 1.7;
+	}
+
+	.what {
+		display: grid;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-1) var(--space-2);
+		max-width: none;
+	}
+
+	.note {
+		max-width: none;
 	}
 
 	.flag {
 		color: var(--ink-soft);
+		font-family: var(--font-figure);
+		font-size: var(--step--1);
 	}
 
-	.sr {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
+	.figure {
+		display: grid;
+		justify-items: end;
+		gap: var(--space-1);
+		text-align: right;
+	}
+
+	.headline-amount {
+		font-family: var(--font-figure);
+		font-size: var(--step--1);
+		font-weight: 600;
+		line-height: 1.7;
+		white-space: nowrap;
+	}
+
+	/* Realized gains and losses are worked out by the book, not entered: they carry a tinted
+	   label so they read apart from the amounts that move. */
+	.realized {
+		display: inline-block;
+		padding: 0 var(--space-2);
+		border-radius: 999px;
+		font-size: var(--step--1);
+		font-weight: 600;
+		line-height: 1.6;
+	}
+
+	.realized.pos {
+		background: var(--green-wash);
+	}
+
+	.realized.neg {
+		background: var(--red-wash);
+	}
+
+	.figure .realized {
+		white-space: nowrap;
+	}
+
+	.detail {
+		margin: var(--space-2) 0 0 calc(6.5rem + var(--space-4));
+	}
+
+	.detail[open] > summary {
+		margin-bottom: var(--space-2);
+	}
+
+	.postings {
+		min-width: 38rem;
+	}
+
+	.postings th:first-child,
+	.postings td:first-child {
+		min-width: 11rem;
+	}
+
+	.postings td.muted {
+		min-width: 13rem;
+	}
+
+	/* Figures and cost lines are set in the monospace face; account names stay in the interface
+	   face. */
+	.postings td.num,
+	.postings td.muted {
+		font-family: var(--font-figure);
+		font-size: var(--step--1);
+	}
+
+	.postings tr.gain-row > td {
+		background: var(--band);
+	}
+
+	/* Capital-gains postings are booked with the opposite sign to the result, so the amount takes
+	   the colour of the result it stands for. */
+	.postings tr.gain > td:first-child {
+		box-shadow: inset 3px 0 0 var(--green);
+	}
+
+	.postings tr.gain > td.num {
+		color: var(--green);
+	}
+
+	.postings tr.loss > td:first-child {
+		box-shadow: inset 3px 0 0 var(--red);
+	}
+
+	.postings tr.loss > td.num {
+		color: var(--red);
+	}
+
+	.postings .realized {
+		margin-right: var(--space-2);
+		font-family: var(--font-ui);
 	}
 
 	.disclosure {
@@ -489,11 +627,6 @@
 		cursor: pointer;
 	}
 
-	.disclosure:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 2px;
-	}
-
 	.chevron {
 		width: 1em;
 	}
@@ -503,12 +636,22 @@
 		color: var(--ink-soft);
 	}
 
-	.realized {
-		margin-right: var(--space-2);
-		font-size: var(--step--1);
-	}
-
 	.more {
 		margin-top: var(--space-4);
+	}
+
+	@media (max-width: 40rem) {
+		.head {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.head time {
+			grid-column: 1 / -1;
+			line-height: 1.4;
+		}
+
+		.detail {
+			margin-left: 0;
+		}
 	}
 </style>
