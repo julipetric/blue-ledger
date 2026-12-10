@@ -11,7 +11,7 @@
 	import { auth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account } from '$lib/account.svelte.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
-	import { money, signedMoney, signedPct, longDate, compact, bucketLabel, ruleState, planningLens } from '$lib/format.js';
+	import { money, signedMoney, signedPct, pct, longDate, compact, bucketLabel, ruleState, planningLens } from '$lib/format.js';
 	import LensBoard from '$lib/components/LensBoard.svelte';
 	import ChartBox from '$lib/components/ChartBox.svelte';
 	import Status from '$lib/components/Status.svelte';
@@ -80,101 +80,96 @@
 </svelte:head>
 
 {#if error}
-	<Status state="error" message={error} />
+	<div class="panel"><Status state="error" message={error} /></div>
 {:else if !d}
-	<Status state="loading" lines={6} />
+	<div class="panel"><Status state="loading" lines={6} /></div>
 {:else}
 	<div class="page-head">
 		<h1>{t('home.head.title', { date: longDate(summary.valuation_date) })}</h1>
 		<p>{t('home.head.lead', { lenses: d.display.lenses.map((l) => l.label).join(', ') })}</p>
 	</div>
 
-	{#if askAssistant}
-		<aside class="ask" aria-labelledby="ask-h">
-			<div>
-				<h2 id="ask-h">{t('spotlight.home.title')}</h2>
-				<p class="muted">{t('spotlight.home.lead')}</p>
-			</div>
-			<ul>
-				{#each QUESTIONS as q}
-					<li><a class="btn" href={`/assistant?q=${encodeURIComponent(t(q))}`}>{t(q)}</a></li>
-				{/each}
-			</ul>
-		</aside>
-	{/if}
+	<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} />
 
-	<div class="opening">
-		<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} />
-
-		<section class="result" aria-labelledby="result-h">
+	<div class="row result-row">
+		<section class="panel result" aria-labelledby="result-h">
 			<h2 id="result-h">{t('home.result.title')}</h2>
-			<table class="ledger">
-				<tbody>
-					<tr><td>{t('home.result.invested')}</td><td class="num">{money(summary.invested, lens)}</td></tr>
-					<tr><td>{t('home.result.current')}</td><td class="num">{money(summary.current, lens)}</td></tr>
-				</tbody>
-				<tfoot>
-					<tr>
-						<td>{t('home.result.gain')}</td>
-						<td class="num" class:pos={summary.gain >= 0} class:neg={summary.gain < 0}>
-							{signedMoney(summary.gain, lens)} <span class="muted">({signedPct(summary.gain_pct)})</span>
-						</td>
-					</tr>
-				</tfoot>
-			</table>
-			{#if lastBench}
-				<p class="versus">
-					{t('home.result.versus', { benchmark: benchLabel })}
-					<strong class:pos={lastBench.gap >= 0} class:neg={lastBench.gap < 0}>
-						{signedMoney(lastBench.gap, lens)}
-					</strong>.
-				</p>
-			{/if}
+			<div class="gain">
+				<span class="gain-label">{t('home.result.gain')}</span>
+				<span class="gain-figure" class:pos={summary.gain >= 0} class:neg={summary.gain < 0}>
+					{signedMoney(summary.gain, lens)}
+				</span>
+				<span class="gain-pct" class:pos={summary.gain >= 0} class:neg={summary.gain < 0}>
+					{signedPct(summary.gain_pct)}
+				</span>
+			</div>
+			<dl class="support">
+				<div>
+					<dt>{t('home.result.invested')}</dt>
+					<dd>{money(summary.invested, lens)}</dd>
+				</div>
+				<div>
+					<dt>{t('home.result.current')}</dt>
+					<dd>{money(summary.current, lens)}</dd>
+				</div>
+				{#if lastBench}
+					<div>
+						<dt>{t('home.result.versus', { benchmark: benchLabel })}</dt>
+						<dd class:pos={lastBench.gap >= 0} class:neg={lastBench.gap < 0}>
+							{signedMoney(lastBench.gap, lens)}
+						</dd>
+					</div>
+				{/if}
+			</dl>
 			<p class="muted small">{t('home.result.amountsIn', { lens: lens.label })}</p>
+		</section>
+
+		<section class="panel" aria-labelledby="bench-h">
+			<div class="panel-head">
+				<div>
+					<h2 id="bench-h">{t('home.bench.title', { benchmark: benchLabel })}</h2>
+					<p>{t('home.bench.lead', { benchmark: benchLabel })}</p>
+				</div>
+			</div>
+			{#if chartOptions}
+				<ChartBox
+					options={chartOptions}
+					height={340}
+					label={t('home.bench.label', { benchmark: benchLabel, lens: lens.label })}
+				/>
+			{:else}
+				<Status state="empty" message={t('home.bench.empty')} />
+			{/if}
 		</section>
 	</div>
 
-	<section class="section" aria-labelledby="bench-h">
-		<header>
-			<div>
-				<h2 id="bench-h">{t('home.bench.title', { benchmark: benchLabel })}</h2>
-				<p>{t('home.bench.lead', { benchmark: benchLabel })}</p>
-			</div>
-		</header>
-		{#if chartOptions}
-			<ChartBox
-				options={chartOptions}
-				height={360}
-				label={t('home.bench.label', { benchmark: benchLabel, lens: lens.label })}
-			/>
-		{:else}
-			<Status state="empty" message={t('home.bench.empty')} />
-		{/if}
-	</section>
-
-	<div class="section split">
-		<section aria-labelledby="flag-h">
+	<div class="row pair">
+		<section class="panel stack" aria-labelledby="flag-h">
 			<h2 id="flag-h">{t('home.flags.title')}</h2>
 			{#if flagged.length === 0}
-				<p class="muted lead-gap">{t('home.flags.none')}</p>
+				<p class="muted">{t('home.flags.none')}</p>
 			{:else}
 				<ul class="flags">
 					{#each flagged as rule (rule.rule)}
 						{@const s = ruleState(rule)}
 						<li>
-							<span class="tag {s.key}">{tm(s.word)}</span>
 							<span>{bucketLabel(d.display, rule.bucket, rule.rule)}</span>
+							<span class="tag {s.key}">{tm(s.word)}</span>
 						</li>
 					{/each}
 				</ul>
 			{/if}
-			<a href="/alerts">{t('home.flags.review')}</a>
+			<a class="more" href="/alerts">{t('home.flags.review')}</a>
 		</section>
 
-		<section aria-labelledby="next-h">
+		<section class="panel stack" aria-labelledby="next-h">
 			<h2 id="next-h">{t('home.goal.title')}</h2>
 			{#if nextGoal}
-				<p class="goal-name">{nextGoal.name}</p>
+				<p class="goal-name serif">{nextGoal.name}</p>
+				<div class="goal-progress">
+					<div class="track" aria-hidden="true"><div class="fill" style="width: {Math.min(100, nextGoal.pct_filled)}%"></div></div>
+					<span class="small">{pct(nextGoal.pct_filled)}</span>
+				</div>
 				<p class="muted">
 					{#if nextGoal.eta_months != null}
 						{t('home.goal.gapEta', {
@@ -188,29 +183,175 @@
 					{/if}
 				</p>
 			{:else if goals?.goals.length}
-				<p class="muted lead-gap">{t('home.goal.allDone')}</p>
+				<p class="muted">{t('home.goal.allDone')}</p>
 			{:else}
-				<p class="muted lead-gap">{t('home.goal.none')}</p>
+				<p class="muted">{t('home.goal.none')}</p>
 			{/if}
-			<a href="/goals">{t('home.goal.see')}</a>
+			<a class="more" href="/goals">{t('home.goal.see')}</a>
 		</section>
 	</div>
+
+	{#if askAssistant}
+		<aside class="panel ask" aria-labelledby="ask-h">
+			<div>
+				<h2 id="ask-h">{t('spotlight.home.title')}</h2>
+				<p class="muted">{t('spotlight.home.lead')}</p>
+			</div>
+			<ul>
+				{#each QUESTIONS as q}
+					<li><a class="btn" href={`/assistant?q=${encodeURIComponent(t(q))}`}>{t(q)}</a></li>
+				{/each}
+			</ul>
+		</aside>
+	{/if}
 {/if}
 
 <style>
-	.ask {
+	/* A row of panels under the board: they stack on narrow screens and split the column on wide
+	   ones. */
+	.row {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-5);
 		margin-top: var(--space-5);
-		padding: var(--space-4);
-		border: var(--rule-width) solid var(--rule);
-		border-left: 3px solid var(--accent);
-		border-radius: var(--radius);
-		background: var(--accent-wash);
 	}
 
-	.ask h2 {
-		font-size: var(--step-0);
+	.row > .panel {
+		margin-top: 0;
+	}
+
+	@media (min-width: 48rem) {
+		.pair {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+	}
+
+	@media (min-width: 64rem) {
+		.result-row {
+			grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+			align-items: stretch;
+		}
+	}
+
+	.result {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+
+	/* The gain is the figure of the panel; everything else supports it. */
+	.gain {
+		display: grid;
+		gap: var(--space-1);
+	}
+
+	.gain-label {
+		font-size: var(--step--1);
+		font-weight: 600;
+		color: var(--ink-soft);
+	}
+
+	.gain-figure {
+		font-size: var(--step-4);
+		font-weight: 650;
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		overflow-wrap: anywhere;
+	}
+
+	.gain-pct {
+		font-size: var(--step-1);
+		font-weight: 600;
+	}
+
+	.support {
+		display: grid;
+		gap: 0;
+		margin: 0;
+		border-top: var(--rule-width) solid var(--rule);
+	}
+
+	.support > div {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-3) 0;
+		border-bottom: var(--rule-width) solid var(--rule);
+	}
+
+	.support dt {
+		color: var(--ink-soft);
+	}
+
+	.support dd {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	.result .small {
+		margin-top: auto;
+	}
+
+	.stack {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-3);
+	}
+
+	.stack > h2:first-child {
+		margin-bottom: 0;
+	}
+
+	.more {
+		margin-top: auto;
+		padding-top: var(--space-2);
+		font-weight: 600;
+	}
+
+	.flags {
+		display: grid;
+		align-self: stretch;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.flags li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		padding: var(--space-2) 0;
+		border-bottom: var(--rule-width) solid var(--rule);
+	}
+
+	.goal-name {
+		color: var(--ink);
+		font-size: var(--step-2);
+		font-weight: 600;
+		line-height: 1.2;
+	}
+
+	.goal-progress {
+		display: flex;
+		align-items: center;
+		align-self: stretch;
+		gap: var(--space-3);
+	}
+
+	.goal-progress .track {
+		flex: 1;
+		height: 0.625rem;
+	}
+
+	.ask {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		margin-top: var(--space-5);
 	}
 
 	.ask ul {
@@ -220,70 +361,5 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-
-	.opening {
-		display: grid;
-		gap: var(--space-6);
-		margin-top: var(--space-5);
-	}
-
-	@media (min-width: 60rem) {
-		.opening {
-			grid-template-columns: 3fr 2fr;
-			align-items: start;
-		}
-	}
-
-	.result {
-		display: grid;
-		gap: var(--space-3);
-		align-content: start;
-	}
-
-	.versus {
-		margin-top: var(--space-2);
-	}
-
-	.split {
-		display: grid;
-		gap: var(--space-6);
-	}
-
-	@media (min-width: 48rem) {
-		.split {
-			grid-template-columns: 1fr 1fr;
-		}
-	}
-
-	.split section {
-		display: grid;
-		gap: var(--space-3);
-		align-content: start;
-		padding-top: var(--space-4);
-		border-top: 2px solid var(--ink);
-	}
-
-	.split a {
-		justify-self: start;
-	}
-
-	.flags {
-		display: grid;
-		gap: var(--space-2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.flags li {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-3);
-	}
-
-	.goal-name {
-		font-size: var(--step-1);
-		font-weight: 600;
 	}
 </style>
