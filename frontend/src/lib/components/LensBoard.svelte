@@ -201,6 +201,7 @@
 		.card.hero,
 		.card.hero:only-child {
 			flex: 1 1 100%;
+			max-width: none;
 		}
 
 		.card.hero {
