@@ -9,13 +9,15 @@
 </script>
 
 <script>
-	// The portfolio's value in each configured lens, set like an exchange-house board. Rows
-	// follow display.lenses, which lists the planning lens first; its row is the lead, set large
-	// on the left, and the other lenses stack beside it (below it on narrow screens).
+	// The portfolio's value in each configured lens, one card per lens. display.lenses lists the
+	// planning lens first; its card is the lead: solid blue, wider, carrying the gain since the
+	// first contribution. The other lenses are white cards with a chip tinted by position.
 	import { onMount } from 'svelte';
-	import { money } from '$lib/format.js';
+	import { money, signedPct } from '$lib/format.js';
+	import { lensTone } from '$lib/lensTone.js';
+	import { t } from '$lib/i18n.svelte.js';
 
-	let { totals, lenses } = $props();
+	let { totals, lenses, gainPct = null } = $props();
 
 	// 0..1 progress of the opening roll; 1 is the settled board.
 	let progress = $state(1);
@@ -40,128 +42,171 @@
 	let rows = $derived(
 		lenses
 			.filter((l) => totals[l.id] != null)
-			.map((l) => ({ lens: l.id, def: l, name: l.label, note: l.note, total: totals[l.id] }))
+			.map((l, i) => ({ lens: l.id, def: l, name: l.label, note: l.note, total: totals[l.id], tone: lensTone(i) }))
 	);
 </script>
 
 <dl class="board">
 	{#each rows as row, i (row.lens)}
-		<div class="row" class:lead={i === 0}>
-			<dt>
-				<span class="name">{row.name}</span>
-				<span class="note">{row.note}</span>
+		<div class="card" class:hero={i === 0}>
+			<dt class="chip" style:background={i === 0 ? null : row.tone.bg} style:color={i === 0 ? null : row.tone.fg}>
+				{row.name}
 			</dt>
-			<dd>{money(shown(row.total), row.def, 2)}</dd>
+			<dd class="figure">{money(shown(row.total), row.def, 2)}</dd>
+			{#if i === 0 && gainPct != null}
+				<dd class="pill" class:loss={gainPct < 0}>
+					<strong>{signedPct(gainPct)}</strong>
+					{t('home.board.sinceFirst')}
+				</dd>
+			{/if}
+			<dd class="note">{row.note}</dd>
 		</div>
 	{/each}
 </dl>
 
 <style>
 	.board {
-		position: relative;
-		display: grid;
-		gap: 0 var(--space-6);
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4);
 		margin: 0;
-		padding: var(--space-5) var(--space-5) var(--space-5) var(--space-6);
-		overflow: hidden;
-		background: var(--hero);
-		color: var(--on-hero);
-		border-radius: var(--radius-panel);
 	}
 
-	/* A sun rule down the left edge. */
-	.board::before {
+	.card {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		flex: 1 1 12rem;
+		max-width: 24rem;
+		min-width: 0;
+		padding: var(--space-5);
+		overflow: hidden;
+		background: var(--sheet);
+		border: var(--rule-width) solid var(--rule);
+		border-radius: var(--radius-panel);
+		box-shadow: var(--shadow-panel);
+		container-type: inline-size;
+	}
+
+	.card.hero {
+		flex: 1.45 1 22rem;
+		max-width: none;
+		background: var(--hero);
+		border-color: var(--hero);
+		color: var(--on-hero);
+	}
+
+	/* A lead lens on its own does not stretch across the whole row. */
+	.card.hero:only-child {
+		flex-grow: 0;
+		flex-basis: 36rem;
+	}
+
+	/* The sun disc crops the top-right corner. The chip is kept clear of it, and the gap under
+	   the chip (--chip-gap) puts the figure below its lower edge: white text on the sun colour
+	   does not reach 3:1. */
+	.card.hero {
+		--disc-size: 8rem;
+		--disc-offset: 2.5rem;
+		--disc-reach: calc(var(--disc-size) - var(--disc-offset));
+		--chip-gap: 3rem;
+	}
+
+	.card.hero::after {
 		content: '';
 		position: absolute;
-		inset: 0 auto 0 var(--space-4);
-		width: 2px;
+		inset-block-start: calc(-1 * var(--disc-offset));
+		inset-inline-end: calc(-1 * var(--disc-offset));
+		width: var(--disc-size);
+		height: var(--disc-size);
+		border-radius: 50%;
 		background: var(--sun);
-		opacity: 0.85;
 	}
 
-	.row {
-		container-type: inline-size;
-		display: grid;
-		align-content: start;
-		gap: var(--space-2);
-		min-width: 0;
-		padding: var(--space-4) 0;
+	.card.hero > * {
+		position: relative;
+		z-index: 1;
 	}
 
-	.row + .row {
-		border-top: var(--rule-width) solid color-mix(in srgb, var(--on-hero) 24%, transparent);
-	}
-
-	dt {
-		display: grid;
-		gap: 0.15rem;
-	}
-
-	.name {
-		font-family: var(--font-display);
-		font-size: var(--step-1);
-		font-weight: 650;
-		letter-spacing: -0.02em;
-		line-height: 1.2;
-	}
-
-	.note {
-		color: color-mix(in srgb, var(--on-hero) 85%, transparent);
+	.chip {
+		display: inline-block;
+		max-width: calc(100% - var(--disc-reach, 0px));
+		padding: 0.25rem 0.75rem;
+		border-radius: 999px;
 		font-size: var(--step--1);
+		font-weight: 650;
+		line-height: 1.3;
+		text-wrap: balance;
 	}
 
-	/* Figures scale with their row's width so a long amount stays on one line. */
-	dd {
-		margin: 0;
+	/* White at 12% over the hero keeps the chip text above 4.5:1. */
+	.hero .chip {
+		background: color-mix(in srgb, var(--on-hero) 12%, var(--hero));
+		color: var(--on-hero);
+		margin-block-end: var(--chip-gap);
+	}
+
+	/* A figure scales with its card's width so a long amount stays on one line: a 16-character
+	   amount such as "$ 123.456.789,00" is about 7.4em wide in Funnel Display, which these
+	   coefficients keep inside the card's content box. */
+	.figure {
+		margin: var(--space-4) 0 0;
 		font-family: var(--font-display);
 		font-weight: 700;
-		font-size: min(var(--step-3), 11cqi);
+		font-size: clamp(1rem, 13cqi, 2rem);
 		letter-spacing: -0.03em;
 		line-height: 1.1;
 		white-space: nowrap;
 	}
 
-	.lead .name {
-		font-size: var(--step-2);
+	.hero .figure {
+		margin-block-start: 0;
+		font-size: clamp(1.75rem, 12cqi, 3.5rem);
 	}
 
-	.lead dd {
-		font-size: min(var(--step-board), 12.5cqi);
-		font-weight: 500;
+	.pill {
+		display: inline-block;
+		margin: var(--space-4) 0 0;
+		padding: 0.25rem 0.75rem;
+		border-radius: 999px;
+		background: var(--green-wash);
+		color: var(--green);
+		font-size: var(--step--1);
+		line-height: 1.3;
 	}
 
-	@media (min-width: 48rem) {
-		.board {
-			grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-			grid-auto-flow: row;
-			padding-block: var(--space-4);
-		}
-
-		.lead {
-			grid-row: 1 / span 6;
-			align-content: center;
-			gap: var(--space-3);
-			padding: var(--space-5) 0;
-		}
-
-		.lead + .row {
-			border-top: 0;
-		}
-
-		.row:not(.lead) {
-			grid-column: 2;
-			padding-left: var(--space-5);
-			border-left: var(--rule-width) solid color-mix(in srgb, var(--on-hero) 24%, transparent);
-		}
+	.pill strong {
+		font-weight: 700;
 	}
 
-	@media (max-width: 36rem) {
-		.board {
-			padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+	.pill.loss {
+		background: var(--red-wash);
+		color: var(--red);
+	}
+
+	.note {
+		margin: var(--space-2) 0 0;
+		color: var(--ink-soft);
+		font-size: var(--step--1);
+	}
+
+	.hero .note {
+		color: color-mix(in srgb, var(--on-hero) 90%, transparent);
+	}
+
+	/* Below 48rem every card takes its own row. */
+	@media (max-width: 47.999rem) {
+		.card,
+		.card.hero,
+		.card.hero:only-child {
+			flex: 1 1 100%;
 		}
 
-		.board::before {
-			inset-inline-start: var(--space-3);
+		.card.hero {
+			--disc-size: 6rem;
+			--disc-offset: 2rem;
+			--chip-gap: 1.5rem;
 		}
 	}
 </style>

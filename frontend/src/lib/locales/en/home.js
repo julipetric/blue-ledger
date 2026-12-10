@@ -2,6 +2,7 @@ export default {
 	'home.title': 'Dashboard | Blue Ledger',
 	'home.head.title': 'Portfolio on {date}',
 	'home.head.lead': 'The same holdings priced in {lenses}.',
+	'home.board.sinceFirst': 'since the first contribution',
 	'home.result.title': 'Since the first contribution',
 	'home.result.invested': 'Invested, at cost',
 	'home.result.current': 'Value now',

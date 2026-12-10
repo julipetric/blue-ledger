@@ -89,7 +89,7 @@
 		<p>{t('home.head.lead', { lenses: d.display.lenses.map((l) => l.label).join(', ') })}</p>
 	</div>
 
-	<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} />
+	<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} gainPct={summary.gain_pct} />
 
 	<div class="row result-row">
 		<section class="panel result" aria-labelledby="result-h">
