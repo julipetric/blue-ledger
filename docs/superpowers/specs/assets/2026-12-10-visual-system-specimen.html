@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blue Ledger — canon, a little more fun</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Gabarito:wght@500..900&family=Funnel+Display:wght@400..800&family=Hanken+Grotesk:wght@400..750&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f5f8;--surface:#fff;--sunken:#eef0f4;--line:#e3e6ec;--line-strong:#c9ced8;
+  --ink:#0f1729;--soft:#5a6377;--primary:#2b55e6;--primary-wash:#eef1ff;--on-primary:#fff;
+  --sun:#ffc83d;--sun-wash:#fff4cc;--sun-ink:#6b4e00;--violet:#5b3fd0;--violet-wash:#f1edff;
+  --green:#11845b;--green-wash:#e2f5ec;--red:#cf3a2c;--amber:#a86500;
+  --ui:'Hanken Grotesk',system-ui,sans-serif;--display:'Bricolage Grotesque',sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#d9dce3;font-family:var(--ui);color:var(--ink);font-variant-numeric:tabular-nums;padding:32px;display:flex;flex-direction:column;align-items:center;gap:32px}
+.cap{font-size:13px;color:#3d4556;max-width:1440px;width:100%;font-weight:600;letter-spacing:.02em}
+.frame{width:1440px;height:900px;overflow:hidden;background:var(--bg);display:grid;grid-template-columns:232px 1fr;border-radius:10px;box-shadow:0 10px 40px rgb(0 0 0/.15)}
+.rail{background:var(--surface);border-right:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:3px}
+.mark{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:750;font-size:20px;letter-spacing:-.02em;padding:0 8px 22px}
+.mark svg{flex:none}
+.ask{display:flex;align-items:center;gap:8px;background:var(--primary);color:var(--on-primary);font-weight:650;font-size:15px;padding:10px 14px;border-radius:10px;margin-bottom:14px}
+.ask i{width:8px;height:8px;border-radius:50%;background:var(--sun);font-style:normal}
+.nav a{display:block;color:#384156;text-decoration:none;font-size:15px;padding:9px 12px;border-radius:9px}
+.nav a.on{background:var(--primary-wash);color:var(--primary);font-weight:650}
+.rail .foot{margin-top:auto;font-size:13px;color:var(--soft);padding:0 12px}
+main{padding:0 48px}
+.banner{margin:0 -48px;background:var(--sun-wash);color:var(--sun-ink);font-size:13px;text-align:center;padding:8px;font-weight:500}
+h1{font-family:var(--display);font-weight:700;font-size:36px;letter-spacing:-.025em;margin:30px 0 4px}
+.lede{color:var(--soft);font-size:15px;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:0 1px 2px rgb(15 23 41/.04)}
+.hero{background:var(--primary);border-color:var(--primary);color:var(--on-primary);position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-40px;top:-40px;width:170px;height:170px;border-radius:50%;background:var(--sun);opacity:.95}
+
+.hero>*{position:relative;z-index:1}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;padding:4px 10px;border-radius:99px}
+.chip.b{background:rgb(255 255 255/.16);color:#fff}.chip.s{background:var(--sun-wash);color:var(--sun-ink)}.chip.v{background:var(--violet-wash);color:var(--violet)}
+.src{font-size:13px;margin-top:8px;color:var(--soft)}.hero .src{color:#d5ddff}
+.v{font-family:var(--display);font-weight:700;letter-spacing:-.03em;margin-top:14px;line-height:1}
+.big{font-size:56px}.mid{font-size:32px}
+.delta{display:inline-block;margin-top:14px;font-size:13px;font-weight:650;color:#0b3d2a;background:#bff0d6;padding:4px 10px;border-radius:99px}
+.row{display:grid;grid-template-columns:1fr 1.6fr;gap:16px;margin-top:16px}
+h2{font-family:var(--display);font-size:19px;font-weight:650;letter-spacing:-.015em;margin-bottom:14px}
+.gain{font-family:var(--display);font-size:34px;font-weight:700;color:var(--green);letter-spacing:-.02em;margin-bottom:12px}
+.kv{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:11px 0;font-size:15px}
+.kv span:last-child{font-weight:600}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--soft);margin-bottom:8px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+svg.chart{display:block;width:100%}
+/* type comparison */
+.types{width:1440px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.t{background:var(--surface);border-radius:14px;padding:26px 28px}
+.t .name{font:600 12px var(--ui);letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin-bottom:16px}
+.t .h1{font-size:38px;font-weight:700;letter-spacing:-.025em;line-height:1.1}
+.t .h2{font-size:20px;font-weight:650;margin-top:14px}
+.t .num{font-size:52px;font-weight:700;letter-spacing:-.03em;margin-top:12px;color:var(--primary)}
+.t p{font:15px/1.5 var(--ui);color:var(--soft);margin-top:12px}
+.empty{width:1440px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.e{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:36px;display:flex;gap:28px;align-items:center}
+.e h3{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:-.02em}
+.e p{color:var(--soft);font-size:15px;margin:8px 0 16px;max-width:42ch;line-height:1.5}
+.btn{display:inline-block;background:var(--primary);color:#fff;font-weight:650;font-size:14px;padding:9px 16px;border-radius:10px}
+</style>
+</head>
+<body>
+<div class="cap">1 · The dashboard in the new system (titles and figures in Bricolage Grotesque, interface in Hanken Grotesk)</div>
+<div class="frame">
+  <aside class="rail">
+    <div class="mark"><svg width="28" height="28" viewBox="0 0 28 28"><rect width="28" height="28" rx="8" fill="#2b55e6"/><rect x="7" y="8" width="14" height="2.4" rx="1.2" fill="#fff"/><rect x="7" y="13" width="14" height="2.4" rx="1.2" fill="#fff"/><rect x="7" y="18" width="9" height="2.4" rx="1.2" fill="#ffc83d"/></svg>Blue Ledger</div>
+    <div class="ask"><i></i>Assistant</div>
+    <nav class="nav"><a class="on">Dashboard</a><a>Holdings</a><a>Allocation</a><a>Alerts</a><a>Goals</a><a>Journal</a><a>Settings</a><a>Privacy &amp; data</a></nav>
+    <div class="foot">English · Light</div>
+  </aside>
+  <main>
+    <div class="banner">Synthetic demo data. Every broker, instrument and amount on these pages is fictional.</div>
+    <h1>Portfolio on 30 Nov 2026</h1>
+    <p class="lede">The same holdings priced in US dollars, euros and dollars of Jan 2023.</p>
+    <div class="grid">
+      <div class="card hero"><span class="chip b">US dollars · base</span><div class="v big">$49,398.62</div><span class="delta">▲ +8.6% since the first contribution</span><div class="src">Nominal dollars at the valuation date.</div></div>
+      <div class="card"><span class="chip s">Euros</span><div class="v mid">€48,687.78</div><div class="src">European Central Bank reference rate.</div></div>
+      <div class="card"><span class="chip v">Dollars of Jan 2023</span><div class="v mid">$43,740.80</div><div class="src">Adjusted for US consumer price inflation.</div></div>
+    </div>
+    <div class="row">
+      <div class="card"><h2>Since the first contribution</h2><div class="gain">+$3,930</div>
+        <div class="kv"><span>Invested, at cost</span><span>$45,468</span></div>
+        <div class="kv"><span>Value now</span><span>$49,399</span></div>
+        <div class="kv"><span>Against US inflation</span><span style="color:var(--green)">+$2,921</span></div></div>
+      <div class="card"><h2>Portfolio against US inflation</h2>
+        <div class="legend"><span style="--c:#2b55e6">Portfolio</span><span style="--c:#ffc83d">US inflation</span></div>
+        <svg class="chart" viewBox="0 0 600 170" height="170">
+        <g stroke="#e3e6ec"><line x1="0" y1="40" x2="600" y2="40"/><line x1="0" y1="90" x2="600" y2="90"/><line x1="0" y1="140" x2="600" y2="140"/></g>
+        <path d="M0 165 L60 150 L120 138 L180 126 L240 112 L300 99 L360 84 L420 67 L480 50 L540 34 L600 18" fill="none" stroke="#e0a800" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <path d="M0 166 L60 148 L120 136 L180 120 L240 108 L300 94 L360 78 L420 60 L480 44 L540 26 L600 8 L600 170 L0 170Z" fill="#2b55e6" fill-opacity=".1"/>
+        <path d="M0 166 L60 148 L120 136 L180 120 L240 108 L300 94 L360 78 L420 60 L480 44 L540 26 L600 8" fill="none" stroke="#2b55e6" stroke-width="3" stroke-linejoin="round"/></svg></div>
+    </div>
+  </main>
+</div>
+
+<div class="cap">2 · Title face: three candidates with character (interface stays Hanken Grotesk)</div>
+<div class="types">
+  <div class="t" style="font-family:'Bricolage Grotesque'"><div class="name">A · Bricolage Grotesque</div><div class="h1">Portfolio on 30 Nov 2026</div><div class="h2">Since the first contribution</div><div class="num">$49,398.62</div><p>Ink traps and a slightly condensed cut: lively at large sizes, calm at panel-title sizes.</p></div>
+  <div class="t" style="font-family:'Gabarito'"><div class="name">B · Gabarito</div><div class="h1">Portfolio on 30 Nov 2026</div><div class="h2">Since the first contribution</div><div class="num">$49,398.62</div><p>Round and sturdy, friendly geometry; the closest to Wise’s warmth.</p></div>
+  <div class="t" style="font-family:'Funnel Display'"><div class="name">C · Funnel Display</div><div class="h1">Portfolio on 30 Nov 2026</div><div class="h2">Since the first contribution</div><div class="num">$49,398.62</div><p>Geometric with quirky terminals; crisp like Stripe, a touch more playful.</p></div>
+</div>
+
+<div class="cap">3 · Empty states with a spot illustration (blue + sun, flat shapes)</div>
+<div class="empty">
+  <div class="e">
+    <svg width="150" height="120" viewBox="0 0 150 120"><rect x="18" y="22" width="92" height="80" rx="10" fill="#eef1ff"/><rect x="28" y="14" width="92" height="80" rx="10" fill="#fff" stroke="#2b55e6" stroke-width="3"/><rect x="42" y="34" width="52" height="5" rx="2.5" fill="#c9d4ff"/><rect x="42" y="48" width="64" height="5" rx="2.5" fill="#c9d4ff"/><rect x="42" y="62" width="40" height="5" rx="2.5" fill="#c9d4ff"/><path d="M96 14 v30 l8 -6 l8 6 v-30z" fill="#ffc83d"/><circle cx="122" cy="96" r="16" fill="#ffc83d"/><circle cx="122" cy="96" r="9" fill="none" stroke="#6b4e00" stroke-width="2.5"/></svg>
+    <div><h3>No entries yet</h3><p>Tell the assistant what you bought, sold or received. It prepares the entry and nothing is written until you press Record.</p><span class="btn">Open the assistant</span></div>
+  </div>
+  <div class="e">
+    <svg width="150" height="120" viewBox="0 0 150 120"><circle cx="70" cy="62" r="44" fill="#fff4cc"/><circle cx="70" cy="62" r="30" fill="none" stroke="#2b55e6" stroke-width="3"/><circle cx="70" cy="62" r="14" fill="none" stroke="#2b55e6" stroke-width="3"/><circle cx="70" cy="62" r="4" fill="#2b55e6"/><path d="M70 62 L118 22" stroke="#0f1729" stroke-width="3" stroke-linecap="round"/><path d="M110 18 l12 0 l-4 10z" fill="#ffc83d" stroke="#0f1729" stroke-width="2" stroke-linejoin="round"/></svg>
+    <div><h3>No goals yet</h3><p>A goal sets a target amount in one of your lenses. Blue Ledger tracks how much is funded and when you will get there.</p><span class="btn">Add a goal</span></div>
+  </div>
+</div>
+</body>
+</html>
