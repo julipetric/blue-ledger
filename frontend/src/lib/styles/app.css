@@ -22,13 +22,13 @@
 
 @import '@fontsource-variable/hanken-grotesk/index.css';
 @import '@fontsource-variable/martian-mono/standard.css';
-@import '@fontsource-variable/newsreader/opsz.css';
+@import '@fontsource-variable/funnel-display/index.css';
 
 :root {
-	/* Newsreader (optical size follows the rendered size) for page titles, panel titles and the
-	   board's lens names; Hanken Grotesk for interface, tables and body; Martian Mono for board
-	   figures and journal text. */
-	--font-display: 'Newsreader Variable', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+	/* Funnel Display for page titles, panel titles and figures; Hanken Grotesk for interface,
+	   tables and body; Martian Mono for code only (journal text, the beancount detail of a
+	   proposal and the second-factor setup key). */
+	--font-display: 'Funnel Display Variable', system-ui, sans-serif;
 	--font-ui: 'Hanken Grotesk Variable', system-ui, sans-serif;
 	--font-figure: 'Martian Mono Variable', ui-monospace, monospace;
 
@@ -174,18 +174,19 @@ h3 {
 h1,
 h2 {
 	font-family: var(--font-display);
-	letter-spacing: -0.012em;
 }
 
 h1 {
 	font-size: clamp(var(--step-3), 4.2vw, var(--step-4));
-	font-weight: 500;
+	font-weight: 700;
+	letter-spacing: -0.03em;
 	line-height: 1.15;
 }
 
 h2 {
 	font-size: var(--step-1);
-	font-weight: 600;
+	font-weight: 650;
+	letter-spacing: -0.02em;
 	line-height: 1.25;
 }
 
@@ -214,12 +215,6 @@ a:hover {
 	outline-offset: 2px;
 }
 
-/* Newsreader running text. */
-.serif {
-	font-family: var(--font-display);
-	line-height: 1.6;
-}
-
 .sr-only {
 	position: absolute;
 	width: 1px;
@@ -231,7 +226,7 @@ a:hover {
 
 /* ─── Shared building blocks ───────────────────────────────────────────── */
 
-/* The title block at the top of a page: serif h1 and a lead sentence in secondary ink. */
+/* The title block at the top of a page: display h1 and a lead sentence in secondary ink. */
 .page-head {
 	margin-bottom: var(--space-5);
 }
@@ -586,7 +581,6 @@ input[type='color'] {
 }
 
 textarea {
-	font-family: var(--font-figure);
 	font-size: var(--step--1);
 	line-height: 1.6;
 	resize: vertical;

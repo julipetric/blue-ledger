@@ -165,7 +165,7 @@
 		<section class="panel stack" aria-labelledby="next-h">
 			<h2 id="next-h">{t('home.goal.title')}</h2>
 			{#if nextGoal}
-				<p class="goal-name serif">{nextGoal.name}</p>
+				<p class="goal-name">{nextGoal.name}</p>
 				<div class="goal-progress">
 					<div class="track" aria-hidden="true"><div class="fill" style="width: {Math.min(100, nextGoal.pct_filled)}%"></div></div>
 					<span class="small">{pct(nextGoal.pct_filled)}</span>
@@ -328,8 +328,10 @@
 
 	.goal-name {
 		color: var(--ink);
+		font-family: var(--font-display);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 		line-height: 1.2;
 	}
 

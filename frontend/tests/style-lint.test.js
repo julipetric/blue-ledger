@@ -75,3 +75,29 @@ test('no retired tokens', () => {
 	}
 	assert.deepEqual(found, []);
 });
+
+test('Newsreader is gone', () => {
+	const found = [];
+	for (const [path, text] of files) if (/newsreader/i.test(text)) found.push(path);
+	if (/newsreader/i.test(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))) {
+		found.push('package.json');
+	}
+	assert.deepEqual(found, []);
+});
+
+// Martian Mono is the code face: journal text, the beancount detail of a proposal, and the
+// second-factor setup key.
+const MONO_ALLOWED = new Set([
+	'routes/journal/+page.svelte',
+	'lib/components/ConfirmCard.svelte',
+	'routes/assistant/+page.svelte',
+	'lib/components/SecondFactor.svelte'
+]);
+
+test('Martian Mono only for code', () => {
+	const found = [];
+	for (const [path, text] of files) {
+		if (!MONO_ALLOWED.has(path) && /var\(--font-figure\)/.test(text)) found.push(path);
+	}
+	assert.deepEqual(found, []);
+});

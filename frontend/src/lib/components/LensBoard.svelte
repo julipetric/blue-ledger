@@ -100,8 +100,8 @@
 	.name {
 		font-family: var(--font-display);
 		font-size: var(--step-1);
-		font-weight: 500;
-		letter-spacing: -0.01em;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 		line-height: 1.2;
 	}
 
@@ -113,9 +113,8 @@
 	/* Figures scale with their row's width so a long amount stays on one line. */
 	dd {
 		margin: 0;
-		font-family: var(--font-figure);
-		font-stretch: 87.5%;
-		font-weight: 450;
+		font-family: var(--font-display);
+		font-weight: 700;
 		font-size: min(var(--step-3), 11cqi);
 		letter-spacing: -0.03em;
 		line-height: 1.1;

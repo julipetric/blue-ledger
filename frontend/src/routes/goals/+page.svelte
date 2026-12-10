@@ -167,7 +167,7 @@
 	{#if notes.length > 0}
 		<section class="panel notes" aria-labelledby="notes-h">
 			<h2 id="notes-h">{t('goals.notes.heading')}</h2>
-			<div class="serif">
+			<div class="note-list">
 				{#each notes as n}
 					<p>{#if n.title}<strong>{n.title}.</strong> {/if}{n.text}</p>
 				{/each}
@@ -255,7 +255,8 @@
 	.title h3 {
 		font-family: var(--font-display);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 	}
 
 	.waiting .title h3 {
@@ -367,7 +368,7 @@
 		box-shadow: none;
 	}
 
-	.notes .serif {
+	.notes .note-list {
 		display: grid;
 		gap: var(--space-3);
 		color: var(--ink);

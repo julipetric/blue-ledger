@@ -631,7 +631,8 @@
 	.item h3 {
 		font-family: var(--font-display);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 	}
 
 	/* Two columns of fields; one column below 40rem. */
