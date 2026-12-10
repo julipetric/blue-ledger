@@ -108,15 +108,6 @@
 </svelte:head>
 
 <div class="gate">
-	<a class="mark" href="/">
-		<svg viewBox="0 0 32 32" aria-hidden="true">
-			<rect width="32" height="32" rx="7" />
-			<path class="ruling" d="M6 11h20M6 16h20M6 21h20" />
-			<path class="margin" d="M11 6v20" />
-		</svg>
-		Blue Ledger
-	</a>
-
 	<div class="panel sheet">
 		{#if !auth.ready}
 			<Status state="loading" lines={3} />
@@ -199,45 +190,13 @@
 
 <style>
 	/* The sign-in pages are the one place where content is centred on the paper: a single column
-	   with the wordmark above one panel. */
+	   holding one panel. */
 	.gate {
 		display: grid;
 		justify-items: center;
 		gap: var(--space-5);
 		max-width: 26rem;
 		margin: var(--space-4) auto 0;
-	}
-
-	.mark {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-3);
-		color: var(--ink);
-		font-family: var(--font-display);
-		font-size: var(--step-2);
-		font-weight: 600;
-		letter-spacing: -0.015em;
-		text-decoration: none;
-	}
-
-	.mark svg {
-		width: 2.5rem;
-		height: 2.5rem;
-	}
-
-	.mark rect {
-		fill: var(--brand);
-	}
-
-	.mark .ruling {
-		stroke: var(--brand-ruling);
-		stroke-width: 1.6;
-		opacity: 0.8;
-	}
-
-	.mark .margin {
-		stroke: var(--brand-margin);
-		stroke-width: 1.6;
 	}
 
 	.sheet {
