@@ -146,10 +146,7 @@
 
 <div class="page-head">
 	<h1>{t('privacy.heading')}</h1>
-	<p>
-		What the assistant may do with your portfolio, how long conversations are kept, what has been sent to Anthropic, and
-		how to take your data out or delete it. The last section says what the service stores and who processes it.
-	</p>
+	<p>{t('privacy.intro')}</p>
 </div>
 
 {#if loading}

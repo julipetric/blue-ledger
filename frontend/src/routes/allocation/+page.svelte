@@ -108,7 +108,12 @@
 			<div class="scale" role="table" aria-label={t('allocation.bucket.label')}>
 				<div class="axis" aria-hidden="true">
 					{#each ticks as tick}
-						<span class:minor={tick % 20 !== 0} style="left: {at(tick)}">{tick}%</span>
+						<span
+							class:minor={tick % 20 !== 0}
+							class:first={tick === 0}
+							class:last={tick === scaleMax}
+							style="left: {at(tick)}">{tick}%</span
+						>
 					{/each}
 				</div>
 				{#each buckets as b (b.id)}
@@ -216,16 +221,25 @@
 		transform: translateX(-50%);
 	}
 
-	/* Alternate tick labels drop out on narrow screens, where the lane is too short for all. */
+	/* Alternate tick labels drop out on narrow screens, where the lane is too short for all, and
+	   the labels at the two ends of the track hang inward so they stay inside the panel. */
 	@media (max-width: 40rem) {
 		.axis .minor {
 			display: none;
+		}
+
+		.axis .first {
+			transform: none;
+		}
+
+		.axis .last {
+			transform: translateX(-100%);
 		}
 	}
 
 	.bucket {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas:
 			'who figures'
 			'bar bar'
@@ -234,6 +248,7 @@
 		padding: var(--space-4) 0;
 		border-bottom: var(--rule-width) solid var(--rule);
 	}
+
 
 	.bucket:last-child {
 		border-bottom: 0;
@@ -367,5 +382,30 @@
 
 	.bar-col .track {
 		height: 0.625rem;
+	}
+
+	/* On a phone the name and its state tags take a line, the share and amount the next, then
+	   the bar spans the full width. */
+	@media (max-width: 30rem) {
+		.bucket {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'who'
+				'figures'
+				'bar'
+				'rule';
+		}
+
+		.who {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-1) var(--space-2);
+		}
+
+		.figures {
+			flex-wrap: wrap;
+			justify-content: start;
+		}
 	}
 </style>

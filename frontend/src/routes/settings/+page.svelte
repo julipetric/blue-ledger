@@ -748,9 +748,33 @@
 		display: none;
 	}
 
+	/* On a phone the bar is one compact row: the primary action takes the remaining width and
+	   the secondary actions are small buttons beside it. A longer translation wraps the
+	   secondary actions onto a second row. The bar clears the home indicator. */
 	@media (max-width: 30rem) {
+		.bar {
+			bottom: 0;
+			gap: var(--space-2);
+			margin-top: var(--space-4);
+			padding: var(--space-2) var(--space-3);
+			padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+		}
+
+		.bar .actions {
+			gap: var(--space-2);
+		}
+
 		.bar .actions .btn {
-			flex: 1 1 auto;
+			flex: none;
+			min-height: var(--control-height-small);
+			padding: 0 var(--space-3);
+			font-size: var(--step--1);
+		}
+
+		.bar .actions .btn.primary {
+			flex: 1 1 8rem;
+			min-height: var(--control-height);
+			font-size: inherit;
 		}
 	}
 </style>
