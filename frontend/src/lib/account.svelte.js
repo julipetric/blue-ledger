@@ -18,7 +18,13 @@
  * - `signInAnonymously()` starts the session of a sandbox.
  */
 
-import { ACCOUNTS_NOT_CONFIGURED, ACCOUNTS_UNAVAILABLE, ApiError, messagesOf } from './transport.js';
+import {
+	ACCOUNTS_NOT_CONFIGURED,
+	ACCOUNTS_UNAVAILABLE,
+	ApiError,
+	DELETION_NOT_CONFIGURED_CODE,
+	messagesOf
+} from './transport.js';
 import { invalidateViews } from './revision.svelte.js';
 
 export { ApiError, messagesOf };
@@ -251,7 +257,10 @@ export async function deleteAccount() {
 	try {
 		await call('/api/me', { method: 'DELETE', json: { confirm: DELETE_CONFIRMATION } });
 	} catch (e) {
-		if (e instanceof ApiError && e.status === 503) throw new ApiError(503, [DELETION_INCOMPLETE]);
+		// A server without account deletion erased nothing, so its refusal is shown as it is.
+		if (e instanceof ApiError && e.status === 503 && e.code !== DELETION_NOT_CONFIGURED_CODE) {
+			throw new ApiError(503, [DELETION_INCOMPLETE]);
+		}
 		throw e;
 	}
 	// The account is gone, so the session is useless whether or not the sign-in service

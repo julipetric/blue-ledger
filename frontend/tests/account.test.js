@@ -8,6 +8,7 @@ const {
 	ACCOUNTS_UNAVAILABLE,
 	ApiError,
 	DAILY_LIMIT,
+	DELETION_UNAVAILABLE,
 	NOT_CONFIGURED,
 	SECOND_FACTOR,
 	SERVER_UNREACHABLE,
@@ -249,7 +250,7 @@ test('deleteAccount sends the confirmation and clears state', async () => {
 test('deleteAccount keeps the session and the state when the server refuses, and may be retried', async () => {
 	let refusing = true;
 	const { events } = connect((path, init) =>
-		init.method === 'DELETE' ? (refusing ? json(503, { detail: 'account deletion is not configured on this server' }) : json(204)) : json(200, ME)
+		init.method === 'DELETE' ? (refusing ? json(503, { detail: 'the data is deleted but the sign-in could not be removed: repeat the request' }) : json(204)) : json(200, ME)
 	);
 	await refresh();
 	await assert.rejects(accountModule.deleteAccount(), (e) => e.status === 503 && e.message === accountModule.DELETION_INCOMPLETE);
@@ -260,6 +261,24 @@ test('deleteAccount keeps the session and the state when the server refuses, and
 	await accountModule.deleteAccount();
 	assert.deepEqual(events.signOut, ['local']);
 	assert.equal(account.user, null);
+});
+
+test('deleteAccount reports a server without account deletion as a plain error, not as an unfinished deletion', async () => {
+	const { events } = connect((path, init) =>
+		init.method === 'DELETE' ? json(503, { detail: 'account deletion is not configured on this server' }) : json(200, ME)
+	);
+	await refresh();
+	await assert.rejects(
+		accountModule.deleteAccount(),
+		(e) =>
+			e.status === 503 &&
+			e.message === DELETION_UNAVAILABLE &&
+			e.message !== accountModule.DELETION_INCOMPLETE &&
+			!/try again/i.test(e.message)
+	);
+	assert.deepEqual(events.signOut, []);
+	assert.equal(account.user.id, 'u1');
+	assert.equal(account.unavailable, false);
 });
 
 test('signOutEverywhere ends every session and clears state', async () => {

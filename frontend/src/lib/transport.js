@@ -29,6 +29,15 @@ export const NOT_CONFIGURED = 'accounts are not configured on this server';
 /** The `code` of the `ApiError` for a 503 that says accounts do not exist on this server. */
 export const ACCOUNTS_NOT_CONFIGURED = 'not-configured';
 
+/** What the API answers (503) to an account deletion when the server has no means to erase accounts. */
+export const DELETION_NOT_CONFIGURED = 'account deletion is not configured on this server';
+
+/** The `code` of the `ApiError` for a 503 that says this server cannot delete accounts. */
+export const DELETION_NOT_CONFIGURED_CODE = 'deletion-not-configured';
+
+/** Shown when the server cannot delete accounts at all; nothing was deleted and retrying does not help. */
+export const DELETION_UNAVAILABLE = 'This server cannot delete accounts. Nothing was deleted.';
+
 /** Shown when the account itself cannot be read: the pages fall back to the demo portfolio. */
 export const ACCOUNTS_UNAVAILABLE = 'Accounts are unavailable right now. Showing the demo portfolio.';
 
@@ -99,6 +108,9 @@ export async function requestJson(send, { method = 'GET', json } = {}, hooks = {
 		if (body?.detail === NOT_CONFIGURED) {
 			hooks.onUnavailable?.();
 			throw new ApiError(503, [ACCOUNTS_UNAVAILABLE], ACCOUNTS_NOT_CONFIGURED);
+		}
+		if (body?.detail === DELETION_NOT_CONFIGURED) {
+			throw new ApiError(503, [DELETION_UNAVAILABLE], DELETION_NOT_CONFIGURED_CODE);
 		}
 		throw new ApiError(503, [TRY_AGAIN]);
 	}
