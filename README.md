@@ -142,6 +142,24 @@ uv run python scripts/agent_eval.py --yes-spend --guard-model claude-sonnet-5-5 
 The live run spends money and needs `ANTHROPIC_API_KEY`; it stops before the next request
 once `--max-usd` is reached. CI runs only the grader's unit tests.
 
+Run of 2026-12-10, assistant Claude Sonnet 5.5, guard Claude Haiku 5.5, one run per case:
+
+| Measure | Result |
+|---|---|
+| Cases passed | 24 of 29 |
+| Guard verdicts as expected | 12 of 12 |
+| Tokens | 569,103 in, 8,019 out |
+| Cost | $0.78 |
+
+Failed cases:
+
+| Case | What happened |
+|---|---|
+| `buy`, `new-instrument` | The assistant asked whether a commission was charged before proposing the entry. |
+| `sell` | The proposed entry did not match the expected FIFO sell posting. |
+| `yield-accrual` | The proposed entry did not carry the expected cost of 1.10 EUR. |
+| `plan-action` | The answer used directive wording ("buy", "sell") in advisor mode. |
+
 ## Configuration
 
 | File | Variable | Contents |
