@@ -132,3 +132,22 @@ test('illustrations are flat and scale', () => {
 	}
 	assert.deepEqual(bad, []);
 });
+
+// The wordmark square is --hero with two --on-hero ledger lines and a shorter --sun line; the
+// favicon is the same square with literal colours (static files are not themed).
+test('wordmark and favicon draw the ledger mark', () => {
+	const layout = files.find(([path]) => path === 'routes/+layout.svelte')[1];
+	const mark = layout.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/)?.[0] ?? '';
+	assert.match(mark, /aria-hidden="true"/);
+	assert.match(mark, /viewBox="0 0 28 28"/);
+	assert.match(mark, /rx="8"/);
+	assert.equal((mark.match(/<rect\b/g) ?? []).length, 4, 'square plus three ledger lines');
+	assert.match(layout, /\.wordmark rect\.square\s*\{[^}]*fill:\s*var\(--hero\)/);
+	assert.match(layout, /\.wordmark rect\.line\s*\{[^}]*fill:\s*var\(--on-hero\)/);
+	assert.match(layout, /\.wordmark rect\.short\s*\{[^}]*fill:\s*var\(--sun\)/);
+	assert.match(layout, /\.wordmark\s*\{[^}]*font-weight:\s*700/);
+
+	const favicon = readFileSync(new URL('../static/favicon.svg', import.meta.url), 'utf8');
+	const fills = [...favicon.matchAll(/fill="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase());
+	assert.deepEqual([...new Set(fills)].sort(), ['#2b55e6', '#ffc83d', '#ffffff']);
+});

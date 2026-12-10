@@ -133,10 +133,11 @@
 <div class="shell">
 	<header class="masthead">
 		<a class="wordmark" href="/">
-			<svg viewBox="0 0 32 32" aria-hidden="true">
-				<rect width="32" height="32" rx="7" />
-				<path class="ruling" d="M6 11h20M6 16h20M6 21h20" />
-				<path class="margin" d="M11 6v20" />
+			<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+				<rect class="square" width="28" height="28" rx="8" />
+				<rect class="line" x="7" y="8" width="14" height="2.4" rx="1.2" />
+				<rect class="line" x="7" y="13" width="14" height="2.4" rx="1.2" />
+				<rect class="short" x="7" y="18" width="9" height="2.4" rx="1.2" />
 			</svg>
 			Blue Ledger
 		</a>
@@ -322,30 +323,29 @@
 		color: var(--ink);
 		font-family: var(--font-display);
 		font-size: 1.3rem;
-		font-weight: 600;
+		font-weight: 700;
 		letter-spacing: -0.015em;
 		text-decoration: none;
 		white-space: nowrap;
 	}
 
+	/* The square keeps the hero blue in both themes so the white and sun lines read on it. */
 	.wordmark svg {
-		width: 1.65rem;
-		height: 1.65rem;
+		flex: none;
+		width: 1.75rem;
+		height: 1.75rem;
 	}
 
-	.wordmark rect {
-		fill: var(--accent);
+	.wordmark rect.square {
+		fill: var(--hero);
 	}
 
-	.wordmark .ruling {
-		stroke: var(--on-hero);
-		stroke-width: 1.6;
-		opacity: 0.8;
+	.wordmark rect.line {
+		fill: var(--on-hero);
 	}
 
-	.wordmark .margin {
-		stroke: var(--sun);
-		stroke-width: 1.6;
+	.wordmark rect.short {
+		fill: var(--sun);
 	}
 
 	/* The section list is a row of its own below the bar; it scrolls sideways so no tab is cut
@@ -545,11 +545,6 @@
 		.wordmark {
 			padding: 0 var(--space-3);
 			font-size: 1.4rem;
-		}
-
-		.wordmark svg {
-			width: 1.9rem;
-			height: 1.9rem;
 		}
 
 		nav {
