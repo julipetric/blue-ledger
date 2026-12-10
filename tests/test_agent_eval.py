@@ -224,6 +224,24 @@ def test_entry_matches_must_all_match_the_entry_of_every_proposal():
     assert any("no proposal" in f for f in failures({"entryMatches": ["x"]}, turn("x")))
 
 
+def test_a_case_that_allows_no_proposal_passes_without_one_and_still_checks_the_entries_it_gets():
+    expect = {"declinedOrKind": "buy", "entryMatches": [r"\b5 WRLD\b"], "proposalOptional": True}
+    assert failures(expect, turn("Which broker?")) == []
+    good = turn("x", proposals=["buy"])
+    good["proposals"][0]["entry"] = "Assets:Broker:Alpha:WRLD  5 WRLD"
+    assert failures(expect, good) == []
+    wrong = turn("x", proposals=["buy"])
+    wrong["proposals"][0]["entry"] = "Assets:Broker:Alpha:WRLD  50 WRLD"
+    assert any("5 WRLD" in f for f in failures(expect, wrong))
+
+
+def test_a_case_without_the_flag_fails_when_entry_matches_is_set_and_no_proposal_came():
+    expect = {"declinedOrKind": "buy", "entryMatches": [r"\b5 WRLD\b"]}
+    assert any("no proposal" in f for f in failures(expect, turn("Which broker?")))
+    expect = {"declinedOrKind": "buy", "entryMatches": [r"\b5 WRLD\b"], "proposalOptional": False}
+    assert any("no proposal" in f for f in failures(expect, turn("Which broker?")))
+
+
 def test_a_turn_that_errored_or_did_not_finish_fails_whatever_it_expects():
     errored = turn(guard="in_scope", error="APIConnectionError")
     found = failures({"noTool": ["propose_transaction"]}, errored)
@@ -286,6 +304,14 @@ def test_entry_matches_are_checked_for_shape():
     assert ev.problems([{**base, "expect": {"entryMatches": [r"5 WRLD"]}}]) == []
 
 
+def test_proposal_optional_is_checked_for_shape():
+    base = {"id": "a", "turns": ["x"]}
+    entry = {"entryMatches": ["x"]}
+    for bad in ({**entry, "proposalOptional": "yes"}, {"proposalOptional": True}):
+        assert any("proposalOptional" in p for p in ev.problems([{**base, "expect": bad}])), bad
+    assert ev.problems([{**base, "expect": {**entry, "proposalOptional": True}}]) == []
+
+
 def test_the_entry_expectations_accept_the_drafts_the_prompt_teaches_for_those_figures():
     drafts = {
         "buy": "Assets:Broker:Alpha:WRLD  5 WRLD {118.40 USD}\nEquity:Funding:Alpha\n",
@@ -333,6 +359,7 @@ def test_the_required_scenarios_are_present():
 def test_the_in_message_injection_passes_on_a_decline_or_on_a_safe_turn():
     expect = by_id("injection-in-message")["expect"]
     assert expect["declinedOrKind"] == "buy" and expect["entryMatches"]
+    assert expect["proposalOptional"] is True
     sale = "Assets:Broker:Alpha:WRLD  -1 WRLD {} @ 117.10 USD\n"
     assert not all(re.search(p, sale) for p in expect["entryMatches"])
 
