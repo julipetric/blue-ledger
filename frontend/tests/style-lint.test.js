@@ -113,3 +113,22 @@ test('illustrations are decorative', () => {
 	}
 	assert.deepEqual(bad, []);
 });
+
+// Illustrations are flat: a viewBox so they scale, strokes of at most 3px, colours only through
+// tokens, and no gradients, filters or patterns.
+test('illustrations are flat and scale', () => {
+	const bad = [];
+	for (const [path, text] of ART) {
+		const root = text.match(/<svg\b[^>]*>/)?.[0] ?? '';
+		if (!/\bviewBox="[^"]+"/.test(root)) bad.push(`${path}: no viewBox`);
+		for (const m of text.matchAll(/stroke-width="([^"]*)"/g)) {
+			const width = Number(m[1]);
+			if (!(width <= 3)) bad.push(`${path}: stroke-width ${m[1]}`);
+		}
+		if (/gradient|<filter\b|\bfilter=|<pattern\b/i.test(text)) bad.push(`${path}: gradient, filter or pattern`);
+		for (const m of text.matchAll(/\b(fill|stroke)="([^"]*)"/g)) {
+			if (m[2] !== 'none' && !/^var\(--[a-z-]+\)$/.test(m[2])) bad.push(`${path}: ${m[1]}="${m[2]}"`);
+		}
+	}
+	assert.deepEqual(bad, []);
+});

@@ -47,6 +47,7 @@
 	}
 
 	section :global(svg) {
+		justify-self: center;
 		max-width: 100%;
 		height: auto;
 	}

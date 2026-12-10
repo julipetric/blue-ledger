@@ -317,7 +317,7 @@
 		{#if loading && items.length === 0}
 			<Status state="loading" lines={5} />
 		{:else if items.length === 0 && !loadError}
-			<Status state="empty" art={LedgerArt} message={applied ? t('journal.empty.filtered', { broker }) : t('journal.empty')} />
+			<Status state="empty" art={applied ? null : LedgerArt} message={applied ? t('journal.empty.filtered', { broker }) : t('journal.empty')} />
 		{:else}
 			<ol class="txns">
 				{#each items as txn (txn.id)}
