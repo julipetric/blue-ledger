@@ -9,13 +9,22 @@ script finishes the rotation: it opens each wrapped data key in `books.data_key`
 master key it names and seals it again under the first entry. The data key itself, and so every
 value encrypted under it, is unchanged.
 
+Run it only after the new `DATA_MASTER_KEY`, with the same value, is deployed to the API: the
+API then opens every key the script writes.
+
+Each new wrapping is opened again with the first entry and compared to the data key before it
+is stored; a row whose round trip differs is left untouched and counted as failed. A key that
+already names the first entry is opened too, so a run that reports `failed 0` proves that every
+stored key opens with the current `DATA_MASTER_KEY`.
+
 It connects as the owner role (DATABASE_ADMIN_URL), because the keys of all users are read.
 Each book is handled in its own transaction under a row lock, so a run can be repeated or
-interrupted at any point: a key that already names the first entry is left alone. With
-`--dry-run` nothing is written; the counts say what a real run would do.
+interrupted at any point: a key that already names the first entry and opens is left alone.
+With `--dry-run` nothing is written; the counts say what a real run would do.
 
-Prints `rewrapped`, `current` (already under the first entry) and `failed` (a key no entry of
-`DATA_MASTER_KEY` opens) counts, never a key or a user. Exits 1 when any key failed or the
+Prints `rewrapped`, `current` (already under the first entry and opening with it) and `failed`
+(a key that does not open, or whose new wrapping does not round-trip) counts, never a key or a
+user. Exits 1 when any key failed or the
 configuration is unusable, so the old entries are removed from `DATA_MASTER_KEY` only after a
 run that reports `failed 0`.
 """
@@ -55,16 +64,24 @@ def _rewrap_one(user_id: uuid.UUID, first: str, dry_run: bool, counts: Counts) -
         if row is None or row[0] is None:
             return
         wrapped = row[0]
-        if crypt.current_kid(wrapped) == first:
-            counts.current += 1
-            return
         try:
             key = crypt.unwrap(wrapped)
         except crypt.Undecryptable:
             counts.failed += 1
             return
+        if crypt.current_kid(wrapped) == first:
+            counts.current += 1
+            return
+        rewrapped = crypt.wrap(key)
+        try:
+            round_trip = crypt.unwrap(rewrapped)
+        except crypt.Undecryptable:
+            round_trip = None
+        if round_trip != key or crypt.current_kid(rewrapped) != first:
+            counts.failed += 1
+            return
         if not dry_run:
-            conn.execute("update books set data_key = %s where user_id = %s", (crypt.wrap(key), user_id))
+            conn.execute("update books set data_key = %s where user_id = %s", (rewrapped, user_id))
         counts.rewrapped += 1
 
 

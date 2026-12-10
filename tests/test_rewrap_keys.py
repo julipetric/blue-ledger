@@ -95,3 +95,45 @@ def test_an_unusable_master_key_is_reported_and_writes_nothing(keys, capsys):
     assert rewrap_keys.main([]) == 1
     assert "[STOP]" in capsys.readouterr().err
     assert wrapped_key(user_id) == before
+
+
+def test_a_key_under_the_first_id_that_does_not_open_is_counted_as_failed(keys, capsys):
+    monkeypatch, old, new = keys
+    good, broken = book_for_user({"n": 1}), book_for_user({"n": 2})
+    monkeypatch.setenv("DATA_MASTER_KEY", f"{new},{old}")
+    assert rewrap_keys.main([]) == 0
+    capsys.readouterr()
+    # Same id as the current master key, sealed under a different secret: it names the first
+    # entry but the entry cannot open it.
+    foreign, _ = _wrapped_under("new")
+    with db.admin_tx() as conn:
+        conn.execute("update books set data_key = %s where user_id = %s", (foreign, broken))
+
+    assert rewrap_keys.main([]) == 1
+    assert "rewrapped 0, current 1, failed 1" in capsys.readouterr().out
+    assert wrapped_key(broken) == foreign
+    assert wrapped_key(good).startswith("new:")
+
+
+def _wrapped_under(kid):
+    """A wrapped data key that names `kid` but was sealed under an unrelated secret."""
+    other = master(kid)
+    saved = os.environ["DATA_MASTER_KEY"]
+    os.environ["DATA_MASTER_KEY"] = other
+    try:
+        return crypt.new_data_key()
+    finally:
+        os.environ["DATA_MASTER_KEY"] = saved
+
+
+def test_a_rewrap_that_does_not_round_trip_fails_the_row_and_leaves_it_untouched(keys, capsys, monkeypatch):
+    env, old, new = keys
+    user_id = book_for_user({"n": 1})
+    before = wrapped_key(user_id)
+    env.setenv("DATA_MASTER_KEY", f"{new},{old}")
+    real_wrap = crypt.wrap
+    monkeypatch.setattr(crypt, "wrap", lambda key: real_wrap(os.urandom(32)))
+
+    assert rewrap_keys.main([]) == 1
+    assert "rewrapped 0, current 0, failed 1" in capsys.readouterr().out
+    assert wrapped_key(user_id) == before
