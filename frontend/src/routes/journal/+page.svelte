@@ -23,6 +23,7 @@
 	} from '$lib/account.svelte.js';
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import Status from '$lib/components/Status.svelte';
+	import LedgerArt from '$lib/components/art/LedgerArt.svelte';
 	import { groupPostings, realizedKind, describeTransaction } from '$lib/journalView.js';
 	import { describeAccount, brokersOf, brokerPrefix } from '$lib/accountLabel.js';
 
@@ -316,7 +317,7 @@
 		{#if loading && items.length === 0}
 			<Status state="loading" lines={5} />
 		{:else if items.length === 0 && !loadError}
-			<Status state="empty" message={applied ? t('journal.empty.filtered', { broker }) : t('journal.empty')} />
+			<Status state="empty" art={LedgerArt} message={applied ? t('journal.empty.filtered', { broker }) : t('journal.empty')} />
 		{:else}
 			<ol class="txns">
 				{#each items as txn (txn.id)}

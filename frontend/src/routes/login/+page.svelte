@@ -14,6 +14,7 @@
 	import { startSandbox, messagesOf } from '$lib/account.svelte.js';
 	import { leavesLogin } from '$lib/login.js';
 	import Status from '$lib/components/Status.svelte';
+	import SignInArt from '$lib/components/art/SignInArt.svelte';
 	import { t, tm } from '$lib/i18n.svelte.js';
 
 	/** Text of a recorded error: server messages (catalog keys or raw text) or a `{key, params}` of this page. */
@@ -115,6 +116,7 @@
 			<h1 id="gate-h">{t('login.title')}</h1>
 			<p class="notice" role="status">{t('login.unavailable')}</p>
 		{:else}
+			<SignInArt />
 			<header>
 				<h1 id="gate-h">{mode === 'signin' ? t('login.title') : t('login.create.title')}</h1>
 				<p>{t('login.intro')}</p>
@@ -204,6 +206,12 @@
 		gap: var(--space-5);
 		width: 100%;
 		margin: 0;
+	}
+
+	.sheet > :global(svg) {
+		justify-self: center;
+		max-width: 100%;
+		height: auto;
 	}
 
 	header p {

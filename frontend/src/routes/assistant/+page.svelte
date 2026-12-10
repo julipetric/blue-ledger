@@ -14,6 +14,7 @@
 	import ConfirmCard from '$lib/components/ConfirmCard.svelte';
 	import ConsentPanel from '$lib/components/ConsentPanel.svelte';
 	import Status from '$lib/components/Status.svelte';
+	import LedgerArt from '$lib/components/art/LedgerArt.svelte';
 
 	const EXAMPLES = ['assistant.example.split', 'assistant.example.goals', 'assistant.example.record'];
 
@@ -182,6 +183,7 @@
 			>
 				{#if chat.items.length === 0}
 					<div class="examples">
+						<LedgerArt />
 						<p class="muted">{t('assistant.tryThese')}</p>
 						<ul>
 							{#each EXAMPLES as example}
@@ -310,6 +312,13 @@
 		padding: var(--space-5);
 		overflow-y: auto;
 		overscroll-behavior: contain;
+	}
+
+	.examples > :global(svg) {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		margin: 0 auto var(--space-4);
 	}
 
 	.examples ul {

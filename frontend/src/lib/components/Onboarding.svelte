@@ -3,6 +3,7 @@
 	// keeps it encrypted at rest.
 	import { createBook, messagesOf } from '$lib/account.svelte.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
+	import WelcomeArt from '$lib/components/art/WelcomeArt.svelte';
 
 	let busy = $state(null);
 	/** Raw messages of the failed step: catalog keys or server text. */
@@ -23,6 +24,7 @@
 </script>
 
 <section class="panel" aria-labelledby="onboard-h">
+	<WelcomeArt />
 	<h2 id="onboard-h">{t('account.onboarding.title')}</h2>
 	<p class="muted">{t('account.onboarding.text')}</p>
 	<div class="actions">
@@ -42,6 +44,11 @@
 		gap: var(--space-4);
 		max-width: 40rem;
 		margin: 0 0 var(--space-5);
+	}
+
+	section :global(svg) {
+		max-width: 100%;
+		height: auto;
 	}
 
 	section h2 {

@@ -101,3 +101,15 @@ test('Martian Mono only for code', () => {
 	}
 	assert.deepEqual(found, []);
 });
+
+const ART = files.filter(([path]) => /^lib\/components\/art\/[^/]+\.svelte$/.test(path));
+
+test('illustrations are decorative', () => {
+	assert.ok(ART.length >= 6, `expected at least six illustrations, found ${ART.length}`);
+	const bad = [];
+	for (const [path, text] of ART) {
+		const root = text.match(/<svg\b[^>]*>/);
+		if (!root || !/aria-hidden="true"/.test(root[0]) || !/focusable="false"/.test(root[0])) bad.push(path);
+	}
+	assert.deepEqual(bad, []);
+});

@@ -8,6 +8,7 @@
 	import { money, amount, pct, points, longDate, bucketLabel, ruleState, lensOf } from '$lib/format.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
 	import Status from '$lib/components/Status.svelte';
+	import AllocationArt from '$lib/components/art/AllocationArt.svelte';
 
 	let d = $state(null);
 	let error = $state(null);
@@ -103,7 +104,7 @@
 		</div>
 
 		{#if buckets.length === 0}
-			<Status state="empty" message={t('allocation.bucket.empty')} />
+			<Status state="empty" art={AllocationArt} message={t('allocation.bucket.empty')} />
 		{:else}
 			<div class="scale" role="table" aria-label={t('allocation.bucket.label')}>
 				<div class="axis" aria-hidden="true">

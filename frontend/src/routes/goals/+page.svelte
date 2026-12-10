@@ -14,6 +14,7 @@
 	import { getAll } from '$lib/api.js';
 	import { money, pct, noteLines, humanize, lensOf, planningLens } from '$lib/format.js';
 	import Status from '$lib/components/Status.svelte';
+	import GoalArt from '$lib/components/art/GoalArt.svelte';
 
 	let d = $state(null);
 	let error = $state(null);
@@ -75,7 +76,7 @@
 	<section class="panel" aria-labelledby="goals-h">
 		<h2 id="goals-h">{t('goals.sequence.heading')}</h2>
 		{#if goals.length === 0}
-			<Status state="empty" message={t('goals.empty')} />
+			<Status state="empty" art={GoalArt} message={t('goals.empty')} />
 		{:else}
 			<ol class="goals">
 				{#each goals as g, i (g.id)}
