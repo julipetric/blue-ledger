@@ -30,17 +30,50 @@
 <style>
 	.picker {
 		border: var(--rule-width) solid var(--rule-strong);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		background: var(--sheet);
+	}
+
+	.picker:hover {
+		border-color: var(--ink-soft);
+	}
+
+	.picker[open] {
+		border-color: var(--accent);
 	}
 
 	summary {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--space-1) var(--space-3);
+		min-height: calc(var(--control-height) - 2px);
 		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-control);
 		cursor: pointer;
+		list-style: none;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	/* The disclosure caret turns when the list opens. */
+	summary::after {
+		content: '';
+		flex: none;
+		width: 0.5rem;
+		height: 0.5rem;
+		margin-left: auto;
+		border-right: 2px solid var(--ink-soft);
+		border-bottom: 2px solid var(--ink-soft);
+		transform: translateY(-0.15rem) rotate(45deg);
+		transition: transform 150ms ease;
+	}
+
+	.picker[open] summary::after {
+		transform: translateY(0.1rem) rotate(-135deg);
 	}
 
 	.label {
@@ -51,7 +84,7 @@
 
 	ul {
 		margin: 0;
-		padding: var(--space-2) var(--space-3) var(--space-3);
+		padding: var(--space-2) var(--space-2) var(--space-2);
 		list-style: none;
 		max-height: 14rem;
 		overflow-y: auto;
@@ -60,9 +93,28 @@
 
 	li label {
 		display: flex;
-		gap: var(--space-2);
-		padding: var(--space-1) 0;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 2.25rem;
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-control);
 		font-size: var(--step--1);
+		cursor: pointer;
+	}
+
+	li label:hover {
+		background: var(--row-hover);
+	}
+
+	li label:has(input:checked) {
+		background: var(--accent-wash);
+	}
+
+	li input {
+		width: 1.05rem;
+		height: 1.05rem;
+		flex: none;
+		margin: 0;
 	}
 
 	p {

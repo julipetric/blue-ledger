@@ -30,7 +30,7 @@
 	let ready = $state(false);
 	let draft = $state('');
 	/** @type {HTMLElement | undefined} */
-	let end = $state();
+	let thread = $state();
 	/** @type {HTMLTextAreaElement | undefined} */
 	let input = $state();
 
@@ -84,13 +84,28 @@
 		chat.returned = null;
 	});
 
-	// Keep the newest line in view while a reply streams in.
+	// Keep the newest line in view while a reply streams in. Only the thread scrolls; the page
+	// stays where it is.
 	$effect(() => {
 		chat.items.length;
 		chat.items.at(-1)?.text;
 		chat.busy;
 		phase;
-		tick().then(() => end?.scrollIntoView({ block: 'end' }));
+		tick().then(() => thread?.scrollTo({ top: thread.scrollHeight }));
+	});
+
+	// The composer grows with its text up to a ceiling, then scrolls.
+	const MAX_COMPOSER_HEIGHT = 176;
+	function grow() {
+		if (!input) return;
+		input.style.height = 'auto';
+		input.style.height = `${Math.min(input.scrollHeight + 2, MAX_COMPOSER_HEIGHT)}px`;
+	}
+
+	$effect(() => {
+		draft;
+		waiting;
+		tick().then(grow);
 	});
 
 	function send(text) {
@@ -128,112 +143,136 @@
 {/if}
 
 {#if !ready || (isSignedIn() && !account.ready && !auth.loadError)}
-	<div class="section"><Status state="loading" lines={4} /></div>
+	<div class="panel column"><Status state="loading" lines={4} /></div>
 {:else if !auth.assistant}
-	<p class="notice section" role="status">{t('assistant.unavailable')}</p>
+	<section class="panel column state" role="status">
+		<h2>{t('assistant.heading')}</h2>
+		<p>{t('assistant.unavailable')}</p>
+	</section>
 {:else if !isSignedIn()}
-	<p class="notice section" role="status">
-		{t('assistant.signedOut')}
-		{#if auth.available}
-			{@const [before, after] = t('assistant.signedOut.cta', { link: '{link}' }).split('{link}')}
-			{before}<a href="/login">{t('assistant.signedOut.link')}</a>{after}
-		{/if}
-	</p>
+	<section class="panel column state" role="status">
+		<h2>{t('assistant.heading')}</h2>
+		<p>
+			{t('assistant.signedOut')}
+			{#if auth.available}
+				{@const [before, after] = t('assistant.signedOut.cta', { link: '{link}' }).split('{link}')}
+				{before}<a href="/login">{t('assistant.signedOut.link')}</a>{after}
+			{/if}
+		</p>
+	</section>
 {:else if auth.loadError}
-	<p class="notice alert section" role="alert">{auth.loadError}</p>
+	<p class="notice alert column" role="alert">{auth.loadError}</p>
 {:else if !hasBook}
-	<p class="notice section" role="status">{t('assistant.needsBook')}</p>
+	<section class="panel column state" role="status">
+		<h2>{t('assistant.heading')}</h2>
+		<p>{t('assistant.needsBook')}</p>
+	</section>
 {:else}
 	{#if !consented}
-		<ConsentPanel />
+		<div class="panel column"><ConsentPanel /></div>
 	{:else}
-		<div class="thread" role="log" aria-live="off" aria-busy={chat.busy} aria-label={t('assistant.thread')}>
-			{#if chat.items.length === 0}
-				<div class="examples">
-					<p class="muted">{t('assistant.tryThese')}</p>
-					<ul>
-						{#each EXAMPLES as example}
-							<li>
-								<button class="btn example" type="button" onclick={() => send(t(example))}>{t(example)}</button>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
-
-			{#each chat.items as item (item.id)}
-				{#if item.kind === 'user'}
-					<div class="turn you"><span class="who">{t('assistant.you')}</span><p>{item.text}</p></div>
-				{:else if item.kind === 'assistant'}
-					<div class="turn bot"><span class="who">{t('assistant.assistant')}</span><p>{line(item)}</p></div>
-				{:else if item.kind === 'activity'}
-					<p class="activity">{item.text}</p>
-				{:else if item.kind === 'card'}
-					<ConfirmCard
-						entry={item.entry}
-						summary={item.summary}
-						busy={item.sending}
-						outcome={item.outcome === null ? null : t(OUTCOMES[item.outcome])}
-						onDecide={answer}
-					/>
-				{:else if item.kind === 'error'}
-					<p class="notice alert" role="alert">{line(item)}</p>
+		<div class="panel column chat">
+			<div
+				class="thread"
+				role="log"
+				aria-live="off"
+				aria-busy={chat.busy}
+				aria-label={t('assistant.thread')}
+				bind:this={thread}
+			>
+				{#if chat.items.length === 0}
+					<div class="examples">
+						<p class="muted">{t('assistant.tryThese')}</p>
+						<ul>
+							{#each EXAMPLES as example}
+								<li>
+									<button class="example" type="button" onclick={() => send(t(example))}>{t(example)}</button>
+								</li>
+							{/each}
+						</ul>
+					</div>
 				{/if}
-			{/each}
-			{#if phase === 'streaming'}
-				<span class="dots trailing" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
-			{:else if phase}
-				<p class="working" role="status">
-					<span class="dots" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
-					<span>{t(PHASE_LABELS[phase])}</span>
-				</p>
-			{/if}
-			<div bind:this={end} class="end"></div>
-		</div>
-		<p class="sr-only" role="status">{announcement}</p>
 
-		<form
-			class="composer"
-			onsubmit={(e) => {
-				e.preventDefault();
-				send(draft);
-			}}
-		>
-			<div class="field">
-				<label for="message">{t('assistant.message')}</label>
-				<textarea
-					id="message"
-					rows="2"
-					maxlength={MAX_MESSAGE}
-					bind:this={input}
-					bind:value={draft}
-					onkeydown={onKeydown}
-					disabled={waiting}
-					placeholder={waiting ? t(ANSWER_FIRST) : t('assistant.placeholder')}
-					spellcheck="true"
-				></textarea>
-			</div>
-			<div class="actions">
-				{#if chat.busy}
-					<button class="btn primary" type="button" disabled aria-busy="true">
+				{#each chat.items as item (item.id)}
+					{#if item.kind === 'user'}
+						<div class="turn you"><span class="sr-only">{t('assistant.you')}</span><p>{item.text}</p></div>
+					{:else if item.kind === 'assistant'}
+						<div class="turn bot"><span class="sr-only">{t('assistant.assistant')}</span><p>{line(item)}</p></div>
+					{:else if item.kind === 'activity'}
+						<p class="activity">{item.text}</p>
+					{:else if item.kind === 'card'}
+						<ConfirmCard
+							entry={item.entry}
+							summary={item.summary}
+							busy={item.sending}
+							outcome={item.outcome === null ? null : t(OUTCOMES[item.outcome])}
+							onDecide={answer}
+						/>
+					{:else if item.kind === 'error'}
+						<p class="notice alert" role="alert">{line(item)}</p>
+					{/if}
+				{/each}
+				{#if phase === 'streaming'}
+					<span class="dots trailing" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
+				{:else if phase}
+					<p class="working" role="status">
 						<span class="dots" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
-						{t('assistant.busy')}
-					</button>
-					<button class="btn" type="button" onclick={stop}>{t('assistant.stop')}</button>
-				{:else}
-					<button class="btn primary" type="submit" disabled={waiting || !draft.trim()}>{t('assistant.send')}</button>
-				{/if}
-				{#if chat.items.length > 0}
-					<button class="btn small" type="button" onclick={reset}>{t('assistant.newConversation')}</button>
+						<span>{t(PHASE_LABELS[phase])}</span>
+					</p>
 				{/if}
 			</div>
-		</form>
+			<p class="sr-only" role="status">{announcement}</p>
+
+			<form
+				class="composer"
+				onsubmit={(e) => {
+					e.preventDefault();
+					send(draft);
+				}}
+			>
+				<label class="sr-only" for="message">{t('assistant.message')}</label>
+				<div class="entry">
+					<textarea
+						id="message"
+						rows="1"
+						maxlength={MAX_MESSAGE}
+						bind:this={input}
+						bind:value={draft}
+						onkeydown={onKeydown}
+						disabled={waiting}
+						placeholder={waiting ? t(ANSWER_FIRST) : t('assistant.placeholder')}
+						spellcheck="true"
+					></textarea>
+					{#if chat.busy}
+						<button class="btn primary send" type="button" disabled aria-busy="true">
+							<span class="dots" aria-hidden="true"><i></i><i></i><i></i><b>…</b></span>
+							<span class="send-label">{t('assistant.busy')}</span>
+						</button>
+					{:else}
+						<button class="btn primary send" type="submit" disabled={waiting || !draft.trim()}>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg>
+							<span class="send-label">{t('assistant.send')}</span>
+						</button>
+					{/if}
+				</div>
+				{#if chat.busy || chat.items.length > 0}
+					<div class="actions">
+						{#if chat.busy}
+							<button class="btn small" type="button" onclick={stop}>{t('assistant.stop')}</button>
+						{/if}
+						{#if chat.items.length > 0}
+							<button class="btn small quiet" type="button" onclick={reset}>{t('assistant.newConversation')}</button>
+						{/if}
+					</div>
+				{/if}
+			</form>
+		</div>
 	{/if}
 {/if}
 
 <style>
 	.banner {
-		margin-top: var(--space-5);
+		margin-bottom: var(--space-4);
 		max-width: var(--measure);
 		background: var(--banner);
 		border-left-color: var(--amber);
@@ -241,59 +280,88 @@
 		font-size: var(--step--1);
 	}
 
+	/* The conversation column: wide enough for a 70-character line plus the panel's padding. */
+	.column {
+		max-width: 46rem;
+		margin-top: 0;
+	}
+
+	.state {
+		display: grid;
+		gap: var(--space-2);
+	}
+
+	/* The chat panel is a fixed-height frame: the thread scrolls inside it and the composer stays
+	   at its foot. */
+	.chat {
+		display: flex;
+		flex-direction: column;
+		height: clamp(26rem, calc(100dvh - 16rem), 52rem);
+		padding: 0;
+		overflow: hidden;
+	}
+
 	.thread {
 		display: grid;
+		flex: 1;
+		align-content: start;
 		gap: var(--space-4);
-		max-width: 52rem;
-		margin-top: var(--space-5);
-		padding-bottom: var(--space-4);
+		min-height: 0;
+		padding: var(--space-5);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 
 	.examples ul {
 		display: grid;
 		gap: var(--space-2);
-		margin: var(--space-2) 0 0;
+		margin: var(--space-3) 0 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.example {
 		width: 100%;
-		justify-content: flex-start;
-		font-weight: 500;
+		min-height: 2.75rem;
+		padding: var(--space-2) var(--space-4);
+		border: var(--rule-width) solid var(--rule);
+		border-radius: var(--radius-control);
+		background: transparent;
+		color: var(--ink);
+		font: inherit;
 		text-align: left;
+		cursor: pointer;
+		transition:
+			background-color 120ms ease,
+			border-color 120ms ease;
+	}
+
+	.example:hover {
+		border-color: var(--rule-strong);
+		background: var(--band);
 	}
 
 	.turn {
-		display: grid;
-		gap: var(--space-1);
-		padding: var(--space-3) var(--space-4);
-		border-left: 3px solid var(--rule-strong);
-	}
-
-	.turn.you {
-		background: var(--sheet);
-		border: var(--rule-width) solid var(--rule);
-		border-left: 3px solid var(--rule-strong);
-		border-radius: var(--radius);
-	}
-
-	.turn.bot {
-		border-left-color: var(--accent);
-	}
-
-	.who {
-		color: var(--ink-soft);
-		font-size: var(--step--1);
-		font-weight: 600;
+		min-width: 0;
 	}
 
 	/* Replies are text, not markup: line breaks the model wrote are kept and nothing else is
 	   interpreted. Long words wrap instead of widening the page. */
 	.turn p {
-		max-width: none;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+		line-height: 1.6;
+	}
+
+	/* The person's messages are ink bubbles on the right; the assistant's replies are plain text on
+	   the sheet. Ink inverts with the theme, so the pair keeps its contrast in both. */
+	.you {
+		justify-self: end;
+		max-width: min(85%, 34rem);
+		padding: var(--space-3) var(--space-4);
+		border-radius: 1.1rem 1.1rem 0.3rem 1.1rem;
+		background: var(--ink);
+		color: var(--sheet);
 	}
 
 	.activity {
@@ -371,43 +439,77 @@
 	/* Under a growing reply the indicator stays small and quiet. */
 	.trailing {
 		justify-self: start;
-		padding-left: var(--space-4);
 		font-size: var(--step--1);
 	}
 
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		padding: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-
-	/* The composer covers the foot of the window; scrolling to the newest line leaves room for it. */
-	.end {
-		height: 1px;
-		scroll-margin-bottom: 12rem;
-	}
-
-	/* The composer stays at the foot of the window so it is within reach on a long thread. */
 	.composer {
-		position: sticky;
-		bottom: 0;
 		display: grid;
-		gap: var(--space-3);
-		max-width: 52rem;
-		padding: var(--space-3) 0 var(--space-4);
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4) var(--space-4);
 		border-top: var(--rule-width) solid var(--rule);
-		background: var(--paper);
+		background: var(--sheet);
 	}
 
-	@media (max-width: 30rem) {
-		.turn {
-			padding-left: var(--space-3);
-			padding-right: var(--space-3);
+	.entry {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: end;
+		gap: var(--space-2);
+	}
+
+	.entry textarea {
+		min-height: 2.75rem;
+		max-height: 11rem;
+		padding: 0.6rem var(--space-3);
+		font-family: var(--font-ui);
+		font-size: var(--step-0);
+		line-height: 1.4;
+		resize: none;
+	}
+
+	.send {
+		min-height: 2.75rem;
+		padding: 0 var(--space-4);
+	}
+
+	.send svg {
+		width: 1.1rem;
+		height: 1.1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.quiet {
+		border-color: transparent;
+		background: transparent;
+		color: var(--ink-soft);
+	}
+
+	@media (max-width: 36rem) {
+		.thread {
+			padding: var(--space-4);
+		}
+
+		/* On a narrow screen the send button is its icon alone; its label stays for screen readers. */
+		.send {
+			width: 2.75rem;
+			padding: 0;
+		}
+
+		.send-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.you {
+			max-width: 92%;
 		}
 	}
 </style>
