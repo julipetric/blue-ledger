@@ -4,7 +4,7 @@
 	// (`commodities`); an instrument with no entry shows its symbol and a palette colour.
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
-	import { token, seriesColors, mix, trailingWindow } from '$lib/charts.js';
+	import { token, seriesColors, mix, trailingWindow, treemapLevels, labelOn } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
 	import { money, amount, units, pct, compact, typeLabel, commodityLabel, planningLens, lensOf } from '$lib/format.js';
@@ -62,9 +62,6 @@
 		const val = (n) => n.values[mode] ?? 0;
 		const palette = seriesColors();
 		const sheet = token('sheet');
-		const paper = token('paper');
-		// Positions are tinted from their broker toward the page, so labels use body ink.
-		const ink = token('ink');
 		const total = groups.reduce((s, b) => s + val(b), 0);
 		const data = groups
 			.filter((b) => val(b) > 0)
@@ -74,14 +71,21 @@
 				return {
 					name: b.name,
 					value: val(b),
-					// ECharts paints a group's label strip with its border colour.
+					// ECharts paints a group's header strip with its border colour.
 					itemStyle: { color: base, borderColor: base },
-					children: kids.map((c, j) => ({
-						name: commodityLabel(d.display, c.commodity),
-						value: val(c),
-						itemStyle: { color: mix(base, sheet, 0.45 + (0.35 * j) / Math.max(1, kids.length - 1)) },
-						position: c
-					}))
+					upperLabel: { color: labelOn(base) },
+					children: kids.map((c, j) => {
+						// Positions are tinted from their broker toward the sheet; each label takes
+						// whichever text colour reads on its own tile.
+						const tile = mix(base, sheet, 0.45 + (0.35 * j) / Math.max(1, kids.length - 1));
+						return {
+							name: commodityLabel(d.display, c.commodity),
+							value: val(c),
+							itemStyle: { color: tile },
+							label: { color: labelOn(tile) },
+							position: c
+						};
+					})
 				};
 			});
 		return {
@@ -103,23 +107,7 @@
 					left: 0,
 					right: 0,
 					bottom: 0,
-					// Level 0 is the invisible root, level 1 the brokers, level 2 their positions.
-					levels: [
-						{ itemStyle: { borderColor: paper, borderWidth: 0, gapWidth: 4 } },
-						{
-							itemStyle: { borderWidth: 2, gapWidth: 1 },
-							upperLabel: { show: true, height: 24, color: paper, fontWeight: 650, fontSize: 12 }
-						},
-						{
-							itemStyle: { borderColor: paper, gapWidth: 1 },
-							label: {
-								color: ink,
-								fontSize: 12,
-								overflow: 'truncate',
-								formatter: (p) => `${p.name}\n${pct((p.value / total) * 100)}`
-							}
-						}
-					],
+					levels: treemapLevels({ formatter: (p) => `${p.name}\n${pct((p.value / total) * 100)}` }),
 					data
 				}
 			]
@@ -179,27 +167,29 @@
 </svelte:head>
 
 {#if error}
-	<Status state="error" message={error} />
+	<div class="panel"><Status state="error" message={error} /></div>
 {:else if !d}
-	<Status state="loading" lines={8} />
+	<div class="panel"><Status state="loading" lines={8} /></div>
 {:else}
 	<div class="page-head">
 		<h1>{t('holdings.head.title')}</h1>
 		<p>{t('holdings.head.lead')}</p>
 	</div>
 
-	<section class="section" aria-labelledby="comp-h">
-		<header>
+	<section class="panel" aria-labelledby="comp-h">
+		<div class="panel-head">
 			<div>
 				<h2 id="comp-h">{t('holdings.comp.title')}</h2>
 				<p>{t('holdings.comp.lead')}</p>
 			</div>
-			<div class="segmented" role="group" aria-label={t('holdings.comp.currency')}>
-				{#each lenses as l}
-					<button type="button" aria-pressed={lens === l.id} onclick={() => (lens = l.id)}>{l.label}</button>
-				{/each}
-			</div>
-		</header>
+			{#if brokers.length > 0}
+				<div class="segmented wrap" role="group" aria-label={t('holdings.comp.currency')}>
+					{#each lenses as l}
+						<button type="button" aria-pressed={lens === l.id} onclick={() => (lens = l.id)}>{l.label}</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
 		{#if brokers.length > 0}
 			<ChartBox options={treemapOptions} height={420} label={t('holdings.comp.label')} />
 		{:else}
@@ -207,20 +197,22 @@
 		{/if}
 	</section>
 
-	<section class="section" aria-labelledby="hist-h">
-		<header>
+	<section class="panel" aria-labelledby="hist-h">
+		<div class="panel-head">
 			<div>
 				<h2 id="hist-h">{t('holdings.hist.title')}</h2>
 				<p>{t('holdings.hist.lead')}</p>
 			</div>
-			<div class="segmented" role="group" aria-label={t('holdings.hist.measure')}>
-				{#each historyModes as m}
-					<button type="button" aria-pressed={historyMode === m.id} onclick={() => (historyMode = m.id)}>
-						{m.label}
-					</button>
-				{/each}
-			</div>
-		</header>
+			{#if historyOptions}
+				<div class="segmented wrap" role="group" aria-label={t('holdings.hist.measure')}>
+					{#each historyModes as m}
+						<button type="button" aria-pressed={historyMode === m.id} onclick={() => (historyMode = m.id)}>
+							{m.label}
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
 		{#if historyOptions}
 			<ChartBox options={historyOptions} height={380} label={t('holdings.hist.label')} />
 		{:else}
@@ -229,9 +221,13 @@
 	</section>
 
 	{#if brokers.length > 0}
-		<section class="section" aria-labelledby="pos-h">
-			<h2 id="pos-h">{t('holdings.pos.title')}</h2>
-			<p>{t('holdings.pos.lead')}</p>
+		<section class="panel" aria-labelledby="pos-h">
+			<div class="panel-head">
+				<div>
+					<h2 id="pos-h">{t('holdings.pos.title')}</h2>
+					<p>{t('holdings.pos.lead')}</p>
+				</div>
+			</div>
 			<div class="table-scroll">
 				<table class="ledger positions">
 					<thead>
@@ -283,34 +279,58 @@
 	{/if}
 
 	{#if types.length > 0}
-		<section class="section narrow" aria-labelledby="type-h">
-			<h2 id="type-h">{t('holdings.type.title')}</h2>
-			<p>{t('holdings.type.lead', { lens: planning.label })}</p>
-			<table class="ledger">
-				<thead>
-					<tr><th>{t('holdings.type.type')}</th><th class="num">{planning.symbol}</th><th class="num">{t('holdings.type.share')}</th></tr>
-				</thead>
-				<tbody>
-					{#each types as [type, row] (type)}
-						<tr>
-							<td>{typeLabel(d.display, type)}</td>
-							<td class="num">{amount(row.value)}</td>
-							<td class="num">{pct((row.value / typesTotal) * 100)}</td>
-						</tr>
-					{/each}
-				</tbody>
-				<tfoot>
-					<tr><td>{t('holdings.type.total')}</td><td class="num">{amount(typesTotal)}</td><td class="num">100.0%</td></tr>
-				</tfoot>
-			</table>
+		<section class="panel narrow" aria-labelledby="type-h">
+			<div class="panel-head">
+				<div>
+					<h2 id="type-h">{t('holdings.type.title')}</h2>
+					<p>{t('holdings.type.lead', { lens: planning.label })}</p>
+				</div>
+			</div>
+			<div class="table-scroll">
+				<table class="ledger">
+					<thead>
+						<tr><th>{t('holdings.type.type')}</th><th class="num">{planning.symbol}</th><th class="num">{t('holdings.type.share')}</th></tr>
+					</thead>
+					<tbody>
+						{#each types as [type, row] (type)}
+							<tr>
+								<td>{typeLabel(d.display, type)}</td>
+								<td class="num">{amount(row.value)}</td>
+								<td class="num">{pct((row.value / typesTotal) * 100)}</td>
+							</tr>
+						{/each}
+					</tbody>
+					<tfoot>
+						<tr><td>{t('holdings.type.total')}</td><td class="num">{amount(typesTotal)}</td><td class="num">100.0%</td></tr>
+					</tfoot>
+				</table>
+			</div>
 		</section>
 	{/if}
 {/if}
 
 <style>
-	.section > p {
-		margin: var(--space-1) 0 var(--space-4);
-		color: var(--ink-soft);
+	/* On narrow screens the lens switchers fold into two columns: the sliding thumb tracks a
+	   single row, so the pressed option is marked on the button itself. */
+	@media (max-width: 40rem) {
+		.wrap {
+			grid-auto-flow: row;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			border-radius: var(--radius-panel);
+		}
+
+		.wrap::before {
+			display: none;
+		}
+
+		.wrap button {
+			border-radius: var(--radius-control);
+		}
+
+		.wrap button[aria-pressed='true'] {
+			background: var(--accent-wash);
+			box-shadow: inset 0 0 0 1px var(--accent);
+		}
 	}
 
 	.positions {
@@ -319,21 +339,39 @@
 
 	/* Narrow screens keep the planning lens column; the others stay in the composition chart. */
 	@media (max-width: 40rem) {
+		.positions {
+			min-width: 0;
+		}
+
+		.positions th,
+		.positions td {
+			padding-inline: var(--space-2);
+		}
+
 		.positions .extra {
 			display: none;
 		}
 	}
 
+	/* A broker opens its block of positions on a tinted band. */
 	.positions .group th,
 	.positions .group td {
-		padding-top: var(--space-5);
+		background: var(--band);
 		font-weight: 650;
-		border-bottom-color: var(--rule-strong);
+		border-bottom-color: var(--rule);
+	}
+
+	.positions .group:hover > * {
+		background: var(--band);
 	}
 
 	.positions .group th {
-		font-size: var(--step-0);
 		color: var(--ink);
+	}
+
+	.positions tbody:not(:first-of-type) .group th,
+	.positions tbody:not(:first-of-type) .group td {
+		border-top: var(--rule-width) solid var(--rule);
 	}
 
 	.positions td:first-child {
@@ -341,10 +379,10 @@
 	}
 
 	.positions tfoot td:first-child {
-		padding-left: 0;
+		padding-left: var(--space-2);
 	}
 
 	.narrow {
-		max-width: 32rem;
+		max-width: 40rem;
 	}
 </style>

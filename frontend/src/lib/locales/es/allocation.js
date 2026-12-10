@@ -16,5 +16,7 @@ export default {
 	'allocation.broker.lead': 'Cada cuenta en cada broker, con el efectivo incluido.',
 	'allocation.broker.broker': 'Broker',
 	'allocation.broker.share': 'Participación',
-	'allocation.broker.bar': 'Barra de participación'
+	'allocation.broker.bar': 'Barra de participación',
+	'allocation.bucket.empty': 'Todavía no hay grupos. Agregá un grupo al plan para ver su peso acá.',
+	'allocation.broker.empty': 'Ningún broker tiene saldo todavía. Registrá un depósito o una compra para ver el reparto acá.'
 };

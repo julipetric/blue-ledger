@@ -19,5 +19,7 @@
 <style>
 	.chart {
 		width: 100%;
+		min-width: 0;
+		overflow: hidden;
 	}
 </style>
