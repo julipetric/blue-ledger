@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
@@ -33,9 +32,10 @@ def test_the_local_supabase_stack_matches_the_service():
 @pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX shell")
 @pytest.mark.parametrize("password", ["", "short-password", "a" * 23, "a" * 24 + " ", "a" * 23 + "/"])
 def test_provisioning_refuses_a_weak_or_unsafe_database_password_before_touching_anything(password):
-    # The child environment is minimal, but PATH is kept so the shell itself can be located.
+    # The script runs with no PATH, so nothing past its password check can run: vercel, npx and uv
+    # stay unreachable even if the check regressed. The shell is therefore started by absolute path.
     done = subprocess.run(
-        ["sh", str(ROOT / "scripts" / "provision.sh"), "--no-deploy"], cwd=ROOT, capture_output=True, text=True,
-        env={"PATH": os.environ.get("PATH", ""), "BL_API_DB_PASSWORD": password, "HOME": str(ROOT)})
+        [shutil.which("sh"), str(ROOT / "scripts" / "provision.sh"), "--no-deploy"], cwd=ROOT,
+        capture_output=True, text=True, env={"PATH": "", "BL_API_DB_PASSWORD": password, "HOME": str(ROOT)})
     assert done.returncode == 1
     assert "BL_API_DB_PASSWORD" in done.stderr and "24" in done.stderr
