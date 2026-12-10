@@ -55,24 +55,25 @@
 </section>
 
 <style>
+	/* The card is a decision: the question, what the entry does in plain words, then the two
+	   answers. While it is open it carries an accent border and halo; an answered card is flat
+	   and neutral. */
 	.confirm {
 		display: grid;
 		gap: var(--space-3);
-		padding: var(--space-4) var(--space-5);
-		border: var(--rule-width) solid var(--rule-strong);
-		border-left: 4px solid var(--accent);
-		border-radius: var(--radius);
+		padding: var(--space-5);
+		border: var(--rule-width) solid var(--accent);
+		border-radius: var(--radius-panel);
 		background: var(--sheet);
+		box-shadow: 0 0 0 3px var(--accent-wash);
 		/* The composer is pinned to the foot of the window; keep the buttons clear of it. */
 		scroll-margin-bottom: 12rem;
 	}
 
 	.confirm.settled {
-		border-left-color: var(--rule-strong);
-	}
-
-	.outcome {
-		font-weight: 600;
+		border-color: var(--rule-strong);
+		background: var(--band);
+		box-shadow: none;
 	}
 
 	.confirm:focus {
@@ -81,23 +82,40 @@
 
 	.confirm:focus-visible {
 		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+		outline-offset: 4px;
 	}
 
 	h2 {
-		font-size: var(--step-0);
+		font-family: var(--font-ui);
+		font-size: var(--step--1);
+		font-weight: 650;
+		letter-spacing: 0;
+		color: var(--accent);
+	}
+
+	.settled h2 {
+		color: var(--ink-soft);
 	}
 
 	.title {
+		font-family: var(--font-display);
+		font-size: var(--step-1);
 		font-weight: 600;
+		line-height: 1.3;
 	}
 
 	.lines {
 		display: grid;
-		gap: var(--space-1);
 		margin: 0;
-		padding-left: var(--space-5);
-		color: var(--ink-soft);
+		padding: 0;
+		list-style: none;
+		border-top: var(--rule-width) solid var(--rule);
+	}
+
+	.lines li {
+		padding: var(--space-2) 0;
+		border-bottom: var(--rule-width) solid var(--rule);
+		color: var(--ink);
 	}
 
 	.technical {
@@ -105,16 +123,33 @@
 		gap: var(--space-2);
 	}
 
+	/* A quiet disclosure: secondary ink, small, with a chevron that turns when it opens. */
 	.toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
 		justify-self: start;
-		padding: 0;
+		padding: var(--space-1) 0;
 		border: 0;
 		background: none;
 		color: var(--ink-soft);
 		font: inherit;
 		font-size: var(--step--1);
-		text-decoration: underline;
 		cursor: pointer;
+	}
+
+	.toggle::before {
+		content: '';
+		width: 0.4rem;
+		height: 0.4rem;
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: rotate(-45deg);
+		transition: transform 150ms ease;
+	}
+
+	.toggle[aria-expanded='true']::before {
+		transform: rotate(45deg);
 	}
 
 	.toggle:hover {
@@ -126,12 +161,30 @@
 		padding: var(--space-3) var(--space-4);
 		overflow-x: auto;
 		border: var(--rule-width) solid var(--rule);
-		border-radius: var(--radius);
-		background: var(--paper);
+		border-radius: var(--radius-control);
+		background: var(--band);
 		color: var(--ink);
 		font-family: var(--font-figure);
 		font-size: var(--step--1);
 		line-height: 1.6;
 		white-space: pre;
+	}
+
+	.actions {
+		margin-top: var(--space-1);
+	}
+
+	.actions .btn.primary {
+		min-width: 8rem;
+	}
+
+	.outcome {
+		font-weight: 600;
+	}
+
+	@media (max-width: 30rem) {
+		.actions .btn {
+			flex: 1;
+		}
 	}
 </style>

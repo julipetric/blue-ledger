@@ -5,6 +5,8 @@ export default {
 	'goals.sequence.heading': 'Secuencia de metas',
 	'goals.empty': 'No hay metas definidas. Agregalas bajo `goals` en plan.yaml.',
 	'goals.reached': 'Alcanzada',
+	'goals.state.current': 'Financiando ahora',
+	'goals.state.waiting': 'En espera',
 	'goals.of': 'de {amount}',
 	'goals.eta.one': 'unos {count} mes',
 	'goals.eta.other': 'unos {count} meses',

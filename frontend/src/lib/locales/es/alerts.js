@@ -4,6 +4,7 @@ export default {
 	'alerts.intro.one': '{count} regla en el plan: {summary}',
 	'alerts.intro.other': '{count} reglas en el plan: {summary}',
 	'alerts.empty': 'El plan no tiene reglas. Agregá topes, rangos objetivo o bandas de monto bajo `rules` en plan.yaml.',
+	'alerts.clear': 'Ninguna regla está incumplida.',
 	'alerts.summary.alert.one': '{count} regla por encima de su tope',
 	'alerts.summary.alert.other': '{count} reglas por encima de sus topes',
 	'alerts.summary.warn.one': '{count} por debajo de su piso',

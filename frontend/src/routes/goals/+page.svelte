@@ -29,6 +29,8 @@
 	let lens = $derived(d ? (lensOf(d.display, d.goals.lens) ?? planningLens(d.display)) : null);
 	let goals = $derived(d?.goals.goals ?? []);
 	let notes = $derived(noteLines(d?.display.notes));
+	// The goal being funded is the first one not yet reached; the goals after it wait.
+	let current = $derived(goals.findIndex((g) => !g.done));
 
 	const estimate = (g) => (g.eta_months != null ? t('goals.eta', { count: Math.round(g.eta_months) }) : null);
 
@@ -61,16 +63,16 @@
 </svelte:head>
 
 {#if error}
-	<Status state="error" message={error} />
+	<div class="panel"><Status state="error" message={error} /></div>
 {:else if !d}
-	<Status state="loading" lines={8} />
+	<div class="panel"><Status state="loading" lines={8} /></div>
 {:else}
 	<div class="page-head">
 		<h1>{t('goals.heading')}</h1>
 		<p>{t('goals.intro')}</p>
 	</div>
 
-	<section class="section" aria-labelledby="goals-h">
+	<section class="panel" aria-labelledby="goals-h">
 		<h2 id="goals-h">{t('goals.sequence.heading')}</h2>
 		{#if goals.length === 0}
 			<Status state="empty" message={t('goals.empty')} />
@@ -78,18 +80,31 @@
 			<ol class="goals">
 				{#each goals as g, i (g.id)}
 					{@const f = Math.max(0, Math.min(100, g.pct_filled ?? 0))}
-					<li class:done={g.done}>
-						<span class="step" aria-hidden="true">{g.done ? '✓' : i + 1}</span>
+					{@const state = g.done ? 'done' : i === current ? 'current' : 'waiting'}
+					<li class={state}>
+						<span class="marker" aria-hidden="true">
+							{#if g.done}
+								<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8" /></svg>
+							{:else}{i + 1}{/if}
+						</span>
 						<div class="body">
 							<div class="title">
 								<h3>{g.name}</h3>
-								{#if g.done}<span class="tag done">{t('goals.reached')}</span>{/if}
+								{#if g.done}
+									<span class="tag done">{t('goals.reached')}</span>
+								{:else if state === 'current'}
+									<span class="tag">{t('goals.state.current')}</span>
+								{:else}
+									<span class="tag suspended">{t('goals.state.waiting')}</span>
+								{/if}
 							</div>
-							<p>
-								<strong>{money(g.current, lens)}</strong>
-								<span class="muted">{t('goals.of', { amount: money(g.amount, lens) })}</span>{#if !g.done && estimate(g)},
-									<strong>{estimate(g)}</strong>{/if}.
-							</p>
+							<div class="figures">
+								<p class="funded">
+									<strong>{money(g.current, lens)}</strong>
+									<span class="muted">{t('goals.of', { amount: money(g.amount, lens) })}</span>
+								</p>
+								{#if !g.done && estimate(g)}<p class="eta">{estimate(g)}</p>{/if}
+							</div>
 							<div class="track" role="progressbar" aria-label={t('goals.fundedAria', { name: g.name })} aria-valuenow={Math.round(f)} aria-valuemin="0" aria-valuemax="100">
 								<div class="fill" class:full={g.done} style="width: {f}%"></div>
 							</div>
@@ -110,119 +125,181 @@
 	</section>
 
 	{#if d.targets.length > 0}
-		<section class="section" aria-labelledby="tg-h">
+		<section class="panel" aria-labelledby="tg-h">
 			<h2 id="tg-h">{t('goals.direction.heading')}</h2>
-			<p class="lead">{t('goals.direction.lead')}</p>
-			<ul class="targets">
-				<li class="cols" aria-hidden="true">
-					<span>{t('goals.col.bucket')}</span><span class="num">{t('goals.col.now')}</span><span class="num">{t('goals.col.target')}</span><span>{t('goals.col.plan')}</span>
-				</li>
-				{#each d.targets as row (row.bucket)}
-					<li>
-						<div class="bucket">
-							<span class="name">{row.display_name}</span>
-							{#if row.note}<span class="row-note">{row.note}</span>{/if}
-						</div>
-						<div class="num">
-							<span class="lbl">{t('goals.col.now')}</span>
-							{row.current_value != null ? money(row.current_value, lens) : pct(row.current_pct)}
-							{#if row.show_progress_bar && row.progress_toward_target != null}
-								<span class="row-note">{t('goals.ofTheWay', { pct: pct(row.progress_toward_target, 0) })}</span>
-							{/if}
-						</div>
-						<div class="num"><span class="lbl">{t('goals.col.target')}</span>{targetText(row)}</div>
-						<div class="plan">
-							<span class="lbl">{t('goals.col.plan')}</span>
-							{#if ARROWS[row.arrow]}<span class="arrow" aria-hidden="true">{ARROWS[row.arrow]}</span>{/if}
-							{phaseText(row)}
-						</div>
-					</li>
-				{/each}
-			</ul>
+			<p>{t('goals.direction.lead')}</p>
+			<div class="table-scroll">
+				<table class="ledger targets">
+					<thead>
+						<tr>
+							<th scope="col">{t('goals.col.bucket')}</th>
+							<th scope="col" class="num">{t('goals.col.now')}</th>
+							<th scope="col" class="num">{t('goals.col.target')}</th>
+							<th scope="col">{t('goals.col.plan')}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each d.targets as row (row.bucket)}
+							<tr>
+								<th scope="row">
+									{row.display_name}
+									{#if row.note}<span class="row-note">{row.note}</span>{/if}
+								</th>
+								<td class="num">
+									{row.current_value != null ? money(row.current_value, lens) : pct(row.current_pct)}
+									{#if row.show_progress_bar && row.progress_toward_target != null}
+										<span class="row-note">{t('goals.ofTheWay', { pct: pct(row.progress_toward_target, 0) })}</span>
+									{/if}
+								</td>
+								<td class="num">{targetText(row)}</td>
+								<td class="plan">
+									{#if ARROWS[row.arrow]}<span class="arrow {row.arrow}" aria-hidden="true">{ARROWS[row.arrow]}</span>{/if}
+									<span>{phaseText(row)}</span>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		</section>
 	{/if}
 
 	{#if notes.length > 0}
-		<section class="section notes" aria-labelledby="notes-h">
+		<section class="panel notes" aria-labelledby="notes-h">
 			<h2 id="notes-h">{t('goals.notes.heading')}</h2>
-			{#each notes as n}
-				<p>{#if n.title}<strong>{n.title}.</strong> {/if}{n.text}</p>
-			{/each}
+			<div class="serif">
+				{#each notes as n}
+					<p>{#if n.title}<strong>{n.title}.</strong> {/if}{n.text}</p>
+				{/each}
+			</div>
 		</section>
 	{/if}
 {/if}
 
 <style>
-	.lead {
-		margin: var(--space-1) 0 var(--space-4);
-		color: var(--ink-soft);
-	}
-
-	/* Goals are a sequence, so they carry step numbers on a ruled spine. */
+	/* The goals are a sequence, so the list is a vertical timeline: a marker per goal on a spine
+	   that is green up to the last goal reached. Done goals carry a check, the goal being funded
+	   a ringed number, the rest a plain number. */
 	.goals {
+		display: grid;
 		margin: var(--space-4) 0 0;
 		padding: 0;
 		list-style: none;
-		max-width: 44rem;
 	}
 
 	.goals li {
-		display: grid;
-		grid-template-columns: 2rem 1fr;
-		gap: var(--space-4);
 		position: relative;
-		padding-bottom: var(--space-5);
+		display: grid;
+		grid-template-columns: 2.25rem minmax(0, 1fr);
+		gap: var(--space-4);
+		padding-bottom: var(--space-6);
+	}
+
+	.goals li:last-child {
+		padding-bottom: 0;
 	}
 
 	.goals li:not(:last-child)::before {
 		content: '';
 		position: absolute;
-		left: calc(1rem - 1px);
-		top: 2rem;
+		left: calc(1.125rem - 1px);
+		top: 2.25rem;
 		bottom: 0;
 		border-left: 2px solid var(--rule-strong);
 	}
 
-	.step {
-		display: grid;
-		place-items: center;
-		width: 2rem;
-		height: 2rem;
-		border-radius: 50%;
-		border: 2px solid var(--accent);
-		color: var(--accent);
-		font-weight: 700;
-		background: var(--paper);
+	.goals li.done:not(:last-child)::before {
+		border-left-color: var(--green);
 	}
 
-	.done .step {
-		background: var(--green);
+	.marker {
+		display: grid;
+		place-items: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		border: 2px solid var(--rule-strong);
+		border-radius: 50%;
+		background: var(--sheet);
+		color: var(--ink-soft);
+		font-weight: 700;
+	}
+
+	.current .marker {
+		border-color: var(--accent);
+		background: var(--accent-wash);
+		color: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-wash);
+	}
+
+	.done .marker {
 		border-color: var(--green);
+		background: var(--green);
 		color: var(--sheet);
 	}
 
 	.body {
 		display: grid;
 		gap: var(--space-2);
-		padding-top: 0.2rem;
+		min-width: 0;
+		max-width: 44rem;
 	}
 
 	.title {
 		display: flex;
-		align-items: baseline;
-		gap: var(--space-3);
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		min-height: 2.25rem;
 	}
 
 	.title h3 {
+		font-family: var(--font-display);
 		font-size: var(--step-1);
+		font-weight: 600;
 	}
 
-	.estimate {
-		margin-top: var(--space-2);
+	.waiting .title h3 {
+		color: var(--ink-soft);
+	}
+
+	/* The funded amount and the estimate are the figures a goal is read by. */
+	.figures {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-1) var(--space-4);
+	}
+
+	.funded {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-1) var(--space-2);
+	}
+
+	.funded strong {
+		font-size: var(--step-2);
+		font-weight: 650;
+		line-height: 1.2;
+	}
+
+	.eta {
+		font-size: var(--step-1);
+		font-weight: 650;
+		white-space: nowrap;
+	}
+
+	.goals .track {
+		height: 0.875rem;
 	}
 
 	.fill.full {
 		background: var(--green);
+	}
+
+	.waiting .fill {
+		background: var(--ink-soft);
 	}
 
 	.note {
@@ -230,93 +307,69 @@
 		color: var(--ink-soft);
 	}
 
-	/* One row per bucket: four columns on wide screens, stacked with labels on narrow ones. */
+	.estimate {
+		margin-top: var(--space-5);
+	}
+
 	.targets {
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		min-width: 34rem;
 	}
 
-	.targets li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 7rem 7rem minmax(0, 1fr);
-		gap: var(--space-1) var(--space-4);
-		padding: var(--space-3) 0;
-		border-bottom: var(--rule-width) solid var(--rule);
-	}
-
-	.targets .cols {
-		padding-top: 0;
-		font-size: var(--step--1);
-		font-weight: 600;
-		color: var(--ink-soft);
-		border-bottom-color: var(--rule-strong);
+	.targets th[scope='row'] {
+		min-width: 13rem;
 	}
 
 	.targets .num {
-		text-align: right;
-	}
-
-	.lbl {
-		display: none;
-	}
-
-	@media (max-width: 40rem) {
-		.targets li {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.targets .cols {
-			display: none;
-		}
-
-		.targets .num {
-			text-align: left;
-		}
-
-		.lbl {
-			display: inline-block;
-			width: 4.5rem;
-			color: var(--ink-soft);
-			font-size: var(--step--1);
-		}
-
-		.targets .row-note {
-			margin-left: 4.5rem;
-		}
-
-		/* Hanging indent so a wrapped plan lines up after its label. */
-		.plan {
-			padding-left: 4.5rem;
-			text-indent: -4.5rem;
-		}
-
-		.bucket .row-note {
-			margin-left: 0;
-		}
-	}
-
-	.name {
-		font-weight: 600;
+		width: 9rem;
 	}
 
 	.row-note {
 		display: block;
 		font-size: var(--step--1);
-		color: var(--ink-soft);
 		font-weight: 400;
+		color: var(--ink-soft);
 	}
 
+	.plan {
+		white-space: nowrap;
+	}
 
+	/* The arrow is a round badge; its colour follows the direction: up grows, down reduces, the
+	   check is on target. The phase word beside it carries the meaning. */
 	.arrow {
-		display: inline-block;
-		width: 1.1em;
+		display: inline-grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		margin-right: var(--space-2);
+		border-radius: 50%;
+		background: var(--accent-wash);
 		color: var(--accent);
+		font-size: 0.95rem;
 		font-weight: 700;
+		line-height: 1;
+		vertical-align: middle;
 	}
 
+	.arrow.down {
+		background: var(--amber-wash);
+		color: var(--amber);
+	}
+
+	.arrow.check {
+		background: var(--green-wash);
+		color: var(--green);
+	}
+
+	/* Notes from the plan sit quietly: a tinted band without the panel shadow. */
 	.notes {
+		background: var(--band);
+		box-shadow: none;
+	}
+
+	.notes .serif {
 		display: grid;
-		gap: var(--space-2);
+		gap: var(--space-3);
+		color: var(--ink);
 	}
 </style>
