@@ -1,4 +1,6 @@
 export default {
+	'layout.skip': 'Saltar al contenido',
+	'layout.preferences': 'Idioma y tema',
 	'layout.sections': 'Secciones',
 	'layout.tab.dashboard': 'Panel',
 	'layout.tab.holdings': 'Tenencias',

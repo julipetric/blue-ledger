@@ -44,15 +44,15 @@
 		border: var(--rule-width) solid var(--accent);
 		border-radius: 999px;
 		background: var(--accent);
-		color: var(--sheet);
+		color: var(--on-accent);
 		font-weight: 600;
 		text-decoration: none;
-		box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+		box-shadow: var(--shadow-panel);
 		animation: launcher-in 0.3s ease-out both;
 	}
 
 	.launcher:hover {
-		color: var(--sheet);
+		color: var(--on-accent);
 		filter: brightness(1.08);
 	}
 

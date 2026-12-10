@@ -1,6 +1,7 @@
 <script>
-	// Header account control. Signed out it links to the sign-in page. Signed in, or in a
-	// sandbox, it opens a panel: who is signed in, and the actions on the portfolio (export,
+	// Account control in the rail's foot and the top bar. Signed out it links to the sign-in
+	// page. Signed in, or in a sandbox, it opens a popover (upward from the rail, downward from
+	// the top bar): who is signed in, and the actions on the portfolio (export,
 	// delete) and the session (sign out). Each destructive action asks for confirmation inside
 	// the panel. A sandbox is deleted by its expiry or by signing out, so only an account is
 	// offered the deletion of its portfolio. Deleting the account itself is on the Privacy & data
@@ -116,7 +117,7 @@
 			<span class="tag" class:soft={!hasBook}>{tag}</span>
 		</button>
 		{#if open}
-			<div class="panel card" id="account-panel">
+			<div class="popover" id="account-panel">
 				<p><strong>{who}</strong></p>
 
 				{#if view === 'main'}
@@ -167,10 +168,11 @@
 {/if}
 
 <style>
+	/* In the rail the menu is the full width of the foot; in the top bar it is as wide as its
+	   label, and the popover anchors to the bar itself. */
 	.menu {
-		position: relative;
+		position: static;
 		min-width: 0;
-		margin-bottom: var(--space-3);
 	}
 
 	.trigger,
@@ -178,51 +180,95 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-1) var(--space-3);
+		max-width: 100%;
+		min-height: var(--control-height-small);
+		padding: 0 var(--space-3);
 		border: var(--rule-width) solid var(--rule-strong);
-		border-radius: var(--radius);
-		background: transparent;
+		border-radius: var(--radius-control);
+		background: var(--sheet);
 		color: var(--ink);
 		font: inherit;
 		font-size: var(--step--1);
+		font-weight: 600;
 		text-decoration: none;
 		cursor: pointer;
-		max-width: 100%;
+		transition:
+			background-color 120ms ease,
+			border-color 120ms ease;
 	}
 
-	.signin {
-		margin-bottom: var(--space-3);
+	.trigger:hover,
+	.signin:hover {
+		border-color: var(--ink-soft);
+		background: var(--band);
+	}
+
+	.trigger[aria-expanded='true'] {
+		border-color: var(--accent);
 	}
 
 	.who {
+		flex: 1;
 		min-width: 0;
-		max-width: 14rem;
+		max-width: 9rem;
 		overflow: hidden;
+		text-align: left;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
-	.panel {
+	.popover {
 		position: absolute;
-		left: 0;
+		top: 100%;
+		right: var(--space-3);
 		z-index: 10;
 		display: grid;
 		gap: var(--space-3);
 		justify-items: start;
-		width: min(23rem, calc(100vw - 2 * var(--space-4)));
+		width: min(23rem, calc(100vw - 2 * var(--space-3)));
 		margin-top: var(--space-1);
-		padding: var(--space-4);
-		box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
 	}
 
-	.panel p {
+	.popover p {
 		overflow-wrap: anywhere;
 	}
 
-	@media (min-width: 40rem) {
-		.panel {
-			right: 0;
-			left: auto;
+	@media (min-width: 64rem) {
+		.menu {
+			position: relative;
+		}
+
+		.trigger,
+		.signin {
+			display: flex;
+			width: 100%;
+			min-height: var(--control-height);
+		}
+
+		.signin {
+			justify-content: center;
+			border-color: var(--accent);
+			background: var(--accent);
+			color: var(--on-accent);
+		}
+
+		.signin:hover {
+			border-color: color-mix(in srgb, var(--accent) 88%, var(--ink));
+			background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+		}
+
+		.who {
+			max-width: none;
+		}
+
+		/* The popover opens upward over the page, starting at the rail's left edge. */
+		.popover {
+			top: auto;
+			right: auto;
+			bottom: 100%;
+			left: 0;
+			width: min(21rem, calc(100vw - var(--rail-width)));
+			margin: 0 0 var(--space-1);
 		}
 	}
 </style>

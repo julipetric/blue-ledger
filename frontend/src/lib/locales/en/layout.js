@@ -1,4 +1,6 @@
 export default {
+	'layout.skip': 'Skip to content',
+	'layout.preferences': 'Language and theme',
 	'layout.sections': 'Sections',
 	'layout.tab.dashboard': 'Dashboard',
 	'layout.tab.holdings': 'Holdings',

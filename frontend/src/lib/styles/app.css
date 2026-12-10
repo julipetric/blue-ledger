@@ -1,30 +1,42 @@
 /*
  * Design tokens and base styles.
  *
- * The look is ink on ruled ledger paper: a cool paper ground, blue fountain-pen ink for text
- * and the accent, and red ink only for what accounting marks in red (losses, breached limits).
+ * The look is blue ink on ledger paper, read like an exchange-house board: a cool paper ground
+ * with white panels on it, one blue accent for links, primary actions, focus and the selected
+ * state, and red ink only for what accounting marks in red (losses, breached limits). The one
+ * bold element is the board (LensBoard.svelte); everything around it stays quiet.
  * Figures use tabular numerals everywhere so columns of amounts align.
  *
- * Themes: `data-theme="light" | "dark"` on <html>, set before first paint by src/app.html
- * from the stored choice or the system preference. Every colour below is a token; components
- * and the ECharts themes (src/lib/charts.js) read the same values.
+ * Themes: `data-theme="light" | "dark"` on <html>, set before first paint by static/theme-init.js
+ * from the stored choice or the system preference. Every colour is a token defined in the two
+ * theme blocks below; components and the ECharts themes (src/lib/charts.js) read the same values.
+ *
+ * Elevation has one level: panels and popovers carry --shadow-panel, flat elements inside a
+ * panel carry none.
  */
 
 @import '@fontsource-variable/hanken-grotesk/index.css';
 @import '@fontsource-variable/martian-mono/standard.css';
+@import '@fontsource-variable/newsreader/opsz.css';
 
 :root {
-	/* Type: Hanken Grotesk for interface and tables, Martian Mono for board figures. */
+	/* Newsreader (optical size follows the rendered size) for page titles, panel titles and the
+	   board's lens names; Hanken Grotesk for interface, tables and body; Martian Mono for board
+	   figures and journal text. */
+	--font-display: 'Newsreader Variable', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
 	--font-ui: 'Hanken Grotesk Variable', system-ui, sans-serif;
 	--font-figure: 'Martian Mono Variable', ui-monospace, monospace;
 
-	/* Modular scale, ratio 1.25 on a 16px base. */
-	--step--1: 0.8rem;
+	/* Modular scale, ratio 1.25 on a 16px base. Captions never go below --step--1. Steps 5 and
+	   board are the board's two larger sizes. */
+	--step--1: 0.8125rem;
 	--step-0: 1rem;
 	--step-1: 1.25rem;
 	--step-2: 1.5625rem;
 	--step-3: 1.953rem;
 	--step-4: 2.441rem;
+	--step-5: 3.052rem;
+	--step-board: clamp(2.6rem, 6vw, 4.5rem);
 
 	/* Spacing on a 4px grid. */
 	--space-1: 0.25rem;
@@ -36,51 +48,75 @@
 	--space-7: 3rem;
 	--space-8: 4rem;
 
+	/* Radii are hierarchical: panels and popovers, controls, and the board. Tags and tracks are
+	   fully round. */
+	--radius-panel: 14px;
+	--radius-control: 8px;
+	--radius-board: 18px;
+	--radius: var(--radius-control);
+
+	--control-height: 2.375rem;
+	--control-height-small: 2rem;
+
 	--measure: 68ch;
-	--page-width: 72rem;
-	--radius: 3px;
+	--page-width: 70rem;
+	--rail-width: 14rem;
 	--rule-width: 1px;
 }
 
 :root,
 :root[data-theme='light'] {
 	color-scheme: light;
-	--paper: #f2f5f7;
-	--sheet: #fbfcfd;
-	--rule: #d3dee7;
-	--rule-strong: #a9bccc;
-	--ink: #16233f;
-	--ink-soft: #55657f;
-	--accent: #2340a8;
-	--accent-wash: #e3e9fb;
-	--red: #b3261e;
+	--paper: #eaeff5;
+	--sheet: #ffffff;
+	--band: #f1f5fa;
+	--row-hover: #f5f8fc;
+	--rule: #d6dfea;
+	--rule-strong: #aebfd1;
+	--ink: #0e1a3b;
+	--ink-soft: #52627f;
+	--accent: #1d3fd0;
+	--accent-wash: #e2e8fc;
+	/* Text and glyphs set on a solid --accent surface. */
+	--on-accent: #ffffff;
+	--red: #c0301f;
 	--red-wash: #fbe6e3;
-	--green: #2e6e4e;
-	--green-wash: #e1f0e7;
-	--amber: #8f5f00;
-	--amber-wash: #f8edcf;
-	--banner: #f8edcf;
+	--green: #197248;
+	--green-wash: #dff1e7;
+	--amber: #8c5900;
+	--amber-wash: #f8ecd0;
+	--banner: #f8ecd0;
 	--banner-ink: #5c3d00;
-	/* The four-lens board: a dark slate in both themes, like an exchange-house board. */
-	--board: #16233f;
-	--board-ink: #f2f5f7;
-	--board-soft: #a3b3cf;
-	--board-rule: #2e3e63;
-	/* Series colours for charts with no configured colour: inks of distinct hue. */
-	--series: #2340a8, #2e6e4e, #a3591a, #7b3fa0, #1f7a8c, #8a6d00, #b3261e, #55657f;
+	--shadow-panel: 0 1px 2px rgb(14 26 59 / 0.05), 0 6px 20px -6px rgb(14 26 59 / 0.12);
+	/* The board slab: deep ultramarine, with red margin ink down its left edge. */
+	--board: #0b1850;
+	--board-ink: #f4f6ff;
+	--board-soft: #a9b8e6;
+	--board-rule: #24357f;
+	--board-margin: #ff8f80;
+	/* The wordmark and favicon share one mark in both themes. */
+	--brand: #1d3fd0;
+	--brand-ruling: #c9d5ff;
+	--brand-margin: #ff8f80;
+	/* Series colours for charts with no configured colour: inks of distinct hue, each at least
+	   3:1 against --sheet and 4.5:1 under white labels. */
+	--series: #1d3fd0, #197248, #b35a14, #7b3fa0, #1f7a8c, #8a6d00, #c0301f, #52627f;
 }
 
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--paper: #0c1430;
-	--sheet: #121c3d;
-	--rule: #253463;
+	--paper: #0a1128;
+	--sheet: #111a3a;
+	--band: #17224c;
+	--row-hover: #152044;
+	--rule: #25336a;
 	--rule-strong: #3a4c86;
-	--ink: #e4eaf4;
-	--ink-soft: #97a6c4;
-	--accent: #8ea6ff;
+	--ink: #e6ebf7;
+	--ink-soft: #9aaacb;
+	--accent: #8fa8ff;
 	--accent-wash: #1d2b5c;
-	--red: #ff8a7a;
+	--on-accent: #0a1128;
+	--red: #ff8f80;
 	--red-wash: #3a1f2e;
 	--green: #6ccb9c;
 	--green-wash: #163a37;
@@ -88,11 +124,16 @@
 	--amber-wash: #3a3326;
 	--banner: #3a3326;
 	--banner-ink: #f1d79a;
-	--board: #050a1d;
-	--board-ink: #e4eaf4;
-	--board-soft: #8794b4;
-	--board-rule: #1f2b52;
-	--series: #8ea6ff, #6ccb9c, #f0a868, #c79bf0, #6fd0e0, #e5b754, #ff8a7a, #97a6c4;
+	--shadow-panel: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.55);
+	--board: #040819;
+	--board-ink: #e6ebf7;
+	--board-soft: #8c9bc4;
+	--board-rule: #1c2757;
+	--board-margin: #ff8f80;
+	--brand: #1d3fd0;
+	--brand-ruling: #c9d5ff;
+	--brand-margin: #ff8f80;
+	--series: #8fa8ff, #6ccb9c, #f0a868, #c79bf0, #6fd0e0, #e5b754, #ff8f80, #9aaacb;
 }
 
 *,
@@ -108,6 +149,7 @@ html {
 	font-size: 100%;
 	line-height: 1.5;
 	font-variant-numeric: tabular-nums;
+	font-optical-sizing: auto;
 	-webkit-text-size-adjust: 100%;
 }
 
@@ -120,22 +162,31 @@ h1,
 h2,
 h3 {
 	margin: 0;
-	line-height: 1.2;
-	font-weight: 650;
-	letter-spacing: -0.01em;
 	text-wrap: balance;
 }
 
+h1,
+h2 {
+	font-family: var(--font-display);
+	letter-spacing: -0.012em;
+}
+
 h1 {
-	font-size: var(--step-3);
+	font-size: clamp(var(--step-3), 4.2vw, var(--step-4));
+	font-weight: 500;
+	line-height: 1.15;
 }
 
 h2 {
 	font-size: var(--step-1);
+	font-weight: 600;
+	line-height: 1.25;
 }
 
 h3 {
 	font-size: var(--step-0);
+	font-weight: 650;
+	line-height: 1.3;
 }
 
 p {
@@ -148,26 +199,58 @@ a {
 	text-underline-offset: 0.2em;
 }
 
+a:hover {
+	text-decoration-thickness: 2px;
+}
+
 :focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
-	border-radius: var(--radius);
+}
+
+/* Newsreader running text. */
+.serif {
+	font-family: var(--font-display);
+	line-height: 1.6;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 /* ─── Shared building blocks ───────────────────────────────────────────── */
 
-/* A page section: heading, optional lead sentence, then content. */
+/* The title block at the top of a page: serif h1 and a lead sentence in secondary ink. */
+.page-head {
+	margin-bottom: var(--space-5);
+}
+
+.page-head p {
+	margin-top: var(--space-2);
+	color: var(--ink-soft);
+}
+
+/* A page section: heading, optional lead sentence, then content. A section that is also a
+   .panel is boxed; on its own it only sets the vertical rhythm and the heading layout. */
 .section {
-	margin-top: var(--space-7);
+	margin-top: var(--space-6);
 }
 
 .section > h2 + p,
-.section > header p {
+.section > header p,
+.panel > h2 + p {
 	margin-top: var(--space-1);
 	color: var(--ink-soft);
 }
 
-.section > header {
+.panel-head,
+.section > header,
+.panel > header {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: end;
@@ -176,9 +259,47 @@ a {
 	margin-bottom: var(--space-4);
 }
 
-.page-head p {
-	margin-top: var(--space-2);
+.panel-head > div > p,
+.panel-head > p {
+	margin-top: var(--space-1);
 	color: var(--ink-soft);
+}
+
+.panel > h2:first-child {
+	margin-bottom: var(--space-4);
+}
+
+.panel > h2:first-child:has(+ p) {
+	margin-bottom: 0;
+}
+
+.panel > h2 + p {
+	margin-bottom: var(--space-4);
+}
+
+/* The surface of a page: white sheet, hairline border, panel radius and the single shadow. A
+   page is a stack of panels. */
+.panel {
+	min-width: 0;
+	margin-top: var(--space-5);
+	padding: var(--space-5);
+	border: var(--rule-width) solid var(--rule);
+	border-radius: var(--radius-panel);
+	background: var(--sheet);
+	box-shadow: var(--shadow-panel);
+}
+
+.panel:first-child {
+	margin-top: 0;
+}
+
+/* A floating surface that opens over the page (menus, pop-over forms). */
+.popover {
+	padding: var(--space-4);
+	border: var(--rule-width) solid var(--rule);
+	border-radius: var(--radius-panel);
+	background: var(--sheet);
+	box-shadow: var(--shadow-panel);
 }
 
 .muted {
@@ -189,49 +310,69 @@ a {
 	font-size: var(--step--1);
 }
 
-/* Ruled ledger table: horizontal rules only, figures right-aligned. */
+/* Ledger table: a tinted header band, hairline row rules, a hover wash on body rows, figures
+   right-aligned in tabular numerals and totals closed with the double rule. */
 table.ledger {
 	width: 100%;
-	border-collapse: collapse;
+	border-collapse: separate;
+	border-spacing: 0;
 }
 
 table.ledger th,
 table.ledger td {
-	padding: var(--space-2) var(--space-3);
+	padding: 0.625rem var(--space-3);
 	border-bottom: var(--rule-width) solid var(--rule);
 	text-align: left;
 	vertical-align: baseline;
 }
 
-table.ledger th {
+table.ledger thead th {
+	background: var(--band);
+	border-bottom-color: var(--rule);
 	font-size: var(--step--1);
 	font-weight: 600;
 	color: var(--ink-soft);
-	border-bottom-color: var(--rule-strong);
+	vertical-align: bottom;
 }
 
-table.ledger th:first-child,
-table.ledger td:first-child {
-	padding-left: 0;
+table.ledger thead th:first-child {
+	border-top-left-radius: var(--radius-control);
+	border-bottom-left-radius: var(--radius-control);
 }
 
-table.ledger th:last-child,
-table.ledger td:last-child {
-	padding-right: 0;
+table.ledger thead th:last-child {
+	border-top-right-radius: var(--radius-control);
+	border-bottom-right-radius: var(--radius-control);
+}
+
+table.ledger tbody th {
+	font-weight: 650;
+}
+
+table.ledger tbody tr {
+	transition: background-color 120ms ease;
+}
+
+table.ledger tbody tr:hover > * {
+	background: var(--row-hover);
 }
 
 table.ledger .num {
 	text-align: right;
 	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
 }
 
-table.ledger tfoot td {
+table.ledger tfoot td,
+table.ledger tfoot th {
 	font-weight: 650;
+	border-top: var(--rule-width) solid var(--rule-strong);
 	border-bottom: 3px double var(--rule-strong);
 }
 
-/* Horizontal scroll for wide tables on narrow screens. */
+/* Wide tables scroll inside their panel. */
 .table-scroll {
+	max-width: 100%;
 	overflow-x: auto;
 	-webkit-overflow-scrolling: touch;
 }
@@ -248,10 +389,11 @@ table.ledger tfoot td {
 /* State tags for plan rules; the word carries the meaning, the colour reinforces it. */
 .tag {
 	display: inline-block;
-	padding: 0.05rem 0.5rem;
+	padding: 0.1rem 0.625rem;
 	border-radius: 999px;
 	font-size: var(--step--1);
 	font-weight: 600;
+	line-height: 1.4;
 	white-space: nowrap;
 	background: var(--accent-wash);
 	color: var(--accent);
@@ -280,38 +422,85 @@ table.ledger tfoot td {
 	box-shadow: inset 0 0 0 1px var(--rule-strong);
 }
 
-/* Segmented control for switching a chart's lens. */
+/* Segmented control: equal-width options on a pill track, with a thumb that slides to the
+   pressed option. The thumb is sized and placed from the option count (2 to 8) and the pressed
+   option's position; --n and --i carry them. */
 .segmented {
-	display: inline-flex;
-	border: var(--rule-width) solid var(--rule-strong);
-	border-radius: var(--radius);
-	overflow: hidden;
+	--n: 1;
+	--i: 0;
+	position: relative;
+	display: inline-grid;
+	grid-auto-flow: column;
+	grid-auto-columns: 1fr;
+	max-width: 100%;
+	padding: 3px;
+	border: var(--rule-width) solid var(--rule);
+	border-radius: 999px;
+	background: var(--band);
+	isolation: isolate;
 }
+
+.segmented::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 3px auto 3px 3px;
+	width: calc((100% - 6px) / var(--n));
+	border-radius: 999px;
+	background: var(--accent-wash);
+	box-shadow: inset 0 0 0 1px var(--accent);
+	opacity: 0;
+	transform: translateX(calc(var(--i) * 100%));
+	transition:
+		transform 200ms cubic-bezier(0.3, 0.7, 0.3, 1),
+		opacity 120ms ease;
+}
+
+.segmented:has(button[aria-pressed='true'])::before {
+	opacity: 1;
+}
+
+.segmented:has(> :nth-child(2):last-child) { --n: 2; }
+.segmented:has(> :nth-child(3):last-child) { --n: 3; }
+.segmented:has(> :nth-child(4):last-child) { --n: 4; }
+.segmented:has(> :nth-child(5):last-child) { --n: 5; }
+.segmented:has(> :nth-child(6):last-child) { --n: 6; }
+.segmented:has(> :nth-child(7):last-child) { --n: 7; }
+.segmented:has(> :nth-child(8):last-child) { --n: 8; }
+
+.segmented:has(> :nth-child(2)[aria-pressed='true']) { --i: 1; }
+.segmented:has(> :nth-child(3)[aria-pressed='true']) { --i: 2; }
+.segmented:has(> :nth-child(4)[aria-pressed='true']) { --i: 3; }
+.segmented:has(> :nth-child(5)[aria-pressed='true']) { --i: 4; }
+.segmented:has(> :nth-child(6)[aria-pressed='true']) { --i: 5; }
+.segmented:has(> :nth-child(7)[aria-pressed='true']) { --i: 6; }
+.segmented:has(> :nth-child(8)[aria-pressed='true']) { --i: 7; }
 
 .segmented button {
-	font: inherit;
-	font-size: var(--step--1);
-	padding: var(--space-1) var(--space-3);
+	min-height: calc(var(--control-height-small) - 2px);
+	padding: 0 var(--space-4);
 	border: 0;
+	border-radius: 999px;
 	background: transparent;
 	color: var(--ink-soft);
+	font: inherit;
+	font-size: var(--step--1);
+	font-weight: 550;
+	white-space: nowrap;
 	cursor: pointer;
+	transition: color 150ms ease;
 }
 
-.segmented button + button {
-	border-left: var(--rule-width) solid var(--rule-strong);
+.segmented button:hover {
+	color: var(--ink);
 }
 
 .segmented button[aria-pressed='true'] {
-	background: var(--accent);
-	color: var(--sheet);
+	color: var(--accent);
+	font-weight: 650;
 }
 
-.segmented button:focus-visible {
-	outline-offset: -3px;
-}
-
-/* Progress track: a ruled line that fills with ink. */
+/* Progress track: a fully round rail that fills with the accent. */
 .track {
 	position: relative;
 	height: 0.5rem;
@@ -350,20 +539,43 @@ select,
 textarea {
 	width: 100%;
 	min-width: 0;
+	min-height: var(--control-height);
 	padding: var(--space-2) var(--space-3);
 	border: var(--rule-width) solid var(--rule-strong);
-	border-radius: var(--radius);
+	border-radius: var(--radius-control);
 	background: var(--sheet);
 	color: var(--ink);
 	font: inherit;
+	transition: border-color 120ms ease;
+}
+
+input[type='text']:hover,
+input[type='email']:hover,
+input[type='password']:hover,
+input[type='number']:hover,
+select:hover,
+textarea:hover {
+	border-color: var(--ink-soft);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+	border-color: var(--accent);
+}
+
+input::placeholder,
+textarea::placeholder {
+	color: var(--ink-soft);
+	opacity: 1;
 }
 
 input[type='color'] {
 	width: 3rem;
-	height: 2.25rem;
+	height: var(--control-height);
 	padding: 2px;
 	border: var(--rule-width) solid var(--rule-strong);
-	border-radius: var(--radius);
+	border-radius: var(--radius-control);
 	background: var(--sheet);
 }
 
@@ -379,31 +591,54 @@ input[type='radio'] {
 	accent-color: var(--accent);
 }
 
-/* Buttons: the primary action is solid ink; everything else is outlined. */
+/* Buttons: the primary action is solid accent with a pressed state; everything else is a
+   quiet outlined control. */
 .btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-2);
-	padding: var(--space-2) var(--space-4);
+	min-height: var(--control-height);
+	padding: 0 var(--space-4);
 	border: var(--rule-width) solid var(--rule-strong);
-	border-radius: var(--radius);
-	background: transparent;
+	border-radius: var(--radius-control);
+	background: var(--sheet);
 	color: var(--ink);
 	font: inherit;
 	font-weight: 600;
+	line-height: 1.2;
 	text-decoration: none;
 	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease,
+		color 120ms ease,
+		transform 80ms ease;
 }
 
 .btn:hover:not(:disabled) {
 	border-color: var(--ink-soft);
+	background: var(--band);
+	text-decoration: none;
+}
+
+.btn:active:not(:disabled) {
+	transform: translateY(1px);
 }
 
 .btn.primary {
 	border-color: var(--accent);
 	background: var(--accent);
-	color: var(--sheet);
+	color: var(--on-accent);
+}
+
+.btn.primary:hover:not(:disabled) {
+	border-color: color-mix(in srgb, var(--accent) 88%, var(--ink));
+	background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+
+.btn.primary:active:not(:disabled) {
+	background: color-mix(in srgb, var(--accent) 76%, var(--ink));
 }
 
 .btn.danger {
@@ -411,8 +646,14 @@ input[type='radio'] {
 	color: var(--red);
 }
 
+.btn.danger:hover:not(:disabled) {
+	border-color: var(--red);
+	background: var(--red-wash);
+}
+
 .btn.small {
-	padding: var(--space-1) var(--space-3);
+	min-height: var(--control-height-small);
+	padding: 0 var(--space-3);
 	font-size: var(--step--1);
 }
 
@@ -428,10 +669,12 @@ input[type='radio'] {
 	gap: var(--space-3);
 }
 
+/* A framed block that stands on its own on the paper (sign-in forms, onboarding). Flat: the
+   shadow belongs to panels. */
 .card {
 	padding: var(--space-5);
 	border: var(--rule-width) solid var(--rule);
-	border-radius: var(--radius);
+	border-radius: var(--radius-panel);
 	background: var(--sheet);
 }
 
@@ -439,6 +682,7 @@ input[type='radio'] {
 .notice {
 	padding: var(--space-3) var(--space-4);
 	border-left: 3px solid var(--accent);
+	border-radius: 0 var(--radius-control) var(--radius-control) 0;
 	background: var(--accent-wash);
 }
 
@@ -455,6 +699,13 @@ input[type='radio'] {
 .notice ul {
 	margin: var(--space-1) 0 0;
 	padding-left: var(--space-5);
+}
+
+@media (max-width: 36rem) {
+	.panel,
+	.card {
+		padding: var(--space-4);
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
