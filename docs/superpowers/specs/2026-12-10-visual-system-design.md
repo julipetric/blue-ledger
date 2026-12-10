@@ -67,7 +67,7 @@ keep their sign (`+` / `−`) or a ▲ ▼ mark beside the colour.
 |---|---|---|
 | Display | Funnel Display (variable) | page titles, panel titles, lens figures, KPI figures, empty-state headings |
 | Interface | Hanken Grotesk (variable) | navigation, body, tables, buttons, labels |
-| Code | Martian Mono (variable) | journal text and the beancount detail of a proposal card only |
+| Code | Martian Mono (variable) | journal text, the beancount detail of a proposal card, and the second-factor setup key only |
 
 - Funnel Display replaces Newsreader; Martian Mono leaves the board figures.
 - Figures everywhere use tabular numerals.
