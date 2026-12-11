@@ -531,7 +531,7 @@
 				<button class="btn small" type="button" onclick={addBucket}>{t('settings.buckets.add')}</button>
 			</header>
 			<div class="stack">
-				{#each bucketIds as b (b)}
+				{#each bucketIds as b, bi (b)}
 					{@const bucket = draft.buckets[b]}
 					<div class="item" role="group" aria-label={t('settings.bucket.aria', { name: bucket.label })}>
 						<div class="grid">
@@ -545,7 +545,12 @@
 							</div>
 							<div class="field">
 								<label for="b-color-{b}">{t('settings.bucket.colour')}</label>
-								<input id="b-color-{b}" type="color" bind:value={bucket.color} />
+								<input
+									id="b-color-{b}"
+									type="color"
+									value={bucket.color ?? seriesColors()[bi % seriesColors().length]}
+									oninput={(e) => (bucket.color = e.currentTarget.value)}
+								/>
 							</div>
 						</div>
 						<AccountPicker label={t('settings.bucket.accounts')} options={choices.accounts} bind:selected={bucket.accounts} />

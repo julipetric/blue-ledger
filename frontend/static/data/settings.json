@@ -83,7 +83,6 @@
    "global_equity": {
     "label": "Global equity",
     "type": "equity",
-    "color": "#3b82f6",
     "accounts": [
      "Assets:Broker:Alpha:WRLD",
      "Assets:Broker:Beta:WRLD"
@@ -92,7 +91,6 @@
    "european_equity": {
     "label": "European equity",
     "type": "equity",
-    "color": "#8b5cf6",
     "accounts": [
      "Assets:Broker:Alpha:EURX"
     ]
@@ -100,7 +98,6 @@
    "bonds": {
     "label": "Bonds and credit",
     "type": "fixed_income",
-    "color": "#f59e0b",
     "accounts": [
      "Assets:Broker:Beta:GOVB",
      "Assets:Broker:Beta:EUCB",
@@ -110,7 +107,6 @@
    "dollar_reserve": {
     "label": "Dollar reserve",
     "type": "money_market",
-    "color": "#06b6d4",
     "accounts": [
      "Assets:Broker:Gamma:MMUSD",
      "Assets:Broker:Alpha:MMUSD",
@@ -120,7 +116,6 @@
    "euro_reserve": {
     "label": "Euro reserve",
     "type": "money_market",
-    "color": "#10b981",
     "accounts": [
      "Assets:Broker:Gamma:MMEUR"
     ]
@@ -128,7 +123,6 @@
    "cash": {
     "label": "Operating cash",
     "type": "cash",
-    "color": "#94a3b8",
     "accounts": [
      "Assets:Broker:Alpha:Cash:USD",
      "Assets:Broker:Alpha:Cash:EUR",

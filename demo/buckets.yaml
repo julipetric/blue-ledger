@@ -4,20 +4,17 @@ buckets:
   global_equity:
     label: Global equity
     type: equity
-    color: '#3b82f6'
     accounts:
     - Assets:Broker:Alpha:WRLD
     - Assets:Broker:Beta:WRLD
   european_equity:
     label: European equity
     type: equity
-    color: '#8b5cf6'
     accounts:
     - Assets:Broker:Alpha:EURX
   bonds:
     label: Bonds and credit
     type: fixed_income
-    color: '#f59e0b'
     accounts:
     - Assets:Broker:Beta:GOVB
     - Assets:Broker:Beta:EUCB
@@ -25,7 +22,6 @@ buckets:
   dollar_reserve:
     label: Dollar reserve
     type: money_market
-    color: '#06b6d4'
     accounts:
     - Assets:Broker:Gamma:MMUSD
     - Assets:Broker:Alpha:MMUSD
@@ -33,13 +29,11 @@ buckets:
   euro_reserve:
     label: Euro reserve
     type: money_market
-    color: '#10b981'
     accounts:
     - Assets:Broker:Gamma:MMEUR
   cash:
     label: Operating cash
     type: cash
-    color: '#94a3b8'
     accounts:
     - Assets:Broker:Alpha:Cash:USD
     - Assets:Broker:Alpha:Cash:EUR
@@ -51,22 +45,15 @@ display:
   commodities:
     WRLD:
       label: World equity fund
-      color: '#3b82f6'
     EURX:
       label: European equity fund
-      color: '#8b5cf6'
     GOVB:
       label: Government bond fund
-      color: '#f59e0b'
     EUCB:
       label: Euro corporate bond
-      color: '#f97316'
     LEVUSD:
       label: Leveraged account
-      color: '#ef4444'
     MMUSD:
       label: Dollar money market
-      color: '#06b6d4'
     MMEUR:
       label: Euro money market
-      color: '#10b981'

@@ -1,64 +1,57 @@
 {
  "commodities": {
   "WRLD": {
-   "label": "World equity fund",
-   "color": "#3b82f6"
+   "label": "World equity fund"
   },
   "EURX": {
-   "label": "European equity fund",
-   "color": "#8b5cf6"
+   "label": "European equity fund"
   },
   "GOVB": {
-   "label": "Government bond fund",
-   "color": "#f59e0b"
+   "label": "Government bond fund"
   },
   "EUCB": {
-   "label": "Euro corporate bond",
-   "color": "#f97316"
+   "label": "Euro corporate bond"
   },
   "LEVUSD": {
-   "label": "Leveraged account",
-   "color": "#ef4444"
+   "label": "Leveraged account"
   },
   "MMUSD": {
-   "label": "Dollar money market",
-   "color": "#06b6d4"
+   "label": "Dollar money market"
   },
   "MMEUR": {
-   "label": "Euro money market",
-   "color": "#10b981"
+   "label": "Euro money market"
   }
  },
  "buckets": {
   "global_equity": {
    "label": "Global equity",
    "type": "equity",
-   "color": "#3b82f6"
+   "color": null
   },
   "european_equity": {
    "label": "European equity",
    "type": "equity",
-   "color": "#8b5cf6"
+   "color": null
   },
   "bonds": {
    "label": "Bonds and credit",
    "type": "fixed_income",
-   "color": "#f59e0b"
+   "color": null
   },
   "dollar_reserve": {
    "label": "Dollar reserve",
    "type": "money_market",
-   "color": "#06b6d4"
+   "color": null
   },
   "euro_reserve": {
    "label": "Euro reserve",
    "type": "money_market",
-   "color": "#10b981"
+   "color": null
   },
   "cash": {
    "label": "Operating cash",
    "type": "cash",
-   "color": "#94a3b8"
+   "color": null
   }
  },
  "notes": [

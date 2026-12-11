@@ -7,6 +7,8 @@
 	import { getAll } from '$lib/api.js';
 	import { money, amount, pct, points, longDate, bucketLabel, ruleState, lensOf } from '$lib/format.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
+	import { seriesColors } from '$lib/charts.js';
+	import { theme } from '$lib/theme.svelte.js';
 	import Status from '$lib/components/Status.svelte';
 	import AllocationArt from '$lib/components/art/AllocationArt.svelte';
 
@@ -24,14 +26,18 @@
 	let meta = $derived(d?.allocation._meta);
 	let lens = $derived(d ? lensOf(d.display, meta.lens) : null);
 
+	// A bucket with no configured colour takes the series palette by its place in the book's
+	// bucket order, so its colour does not change when the list is sorted by share.
+	let palette = $derived((theme.current, seriesColors()));
+
 	let buckets = $derived(
 		Object.entries(d?.allocation ?? {})
 			.filter(([k]) => k !== '_meta')
-			.map(([id, b]) => ({
+			.map(([id, b], i) => ({
 				id,
 				...b,
 				label: bucketLabel(d.display, id, b.label),
-				color: d.display.buckets?.[id]?.color,
+				color: d.display.buckets?.[id]?.color ?? palette[i % palette.length],
 				rules: d.drift.filter((r) => r.bucket === id)
 			}))
 			.sort((a, b) => b.pct - a.pct)
@@ -121,7 +127,7 @@
 					<div class="bucket" role="row">
 						<div class="who" role="rowheader">
 							<span class="label">
-								<span class="swatch" style="background: {b.color ?? 'var(--accent)'}"></span>
+								<span class="swatch" style="background: {b.color}"></span>
 								<span class="name">{b.label}</span>
 							</span>
 							{#each b.rules as r (r.rule)}
@@ -139,7 +145,7 @@
 									<span class="grid" style="left: {at(tick)}"></span>
 								{/each}
 								<span class="track-bg"></span>
-								<span class="bar" style="width: {at(b.pct)}; background: {b.color ?? 'var(--accent)'}"></span>
+								<span class="bar" style="width: {at(b.pct)}; background: {b.color}"></span>
 								{#each b.rules as r (r.rule)}
 									{#if r.kind === 'pct_range'}
 										<span
