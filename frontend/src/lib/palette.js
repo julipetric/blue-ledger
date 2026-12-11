@@ -3,12 +3,12 @@
  * ids by a stable order, tinting treemap tiles, and choosing the text colour for a tile.
  */
 
+import { parseColor } from './color.js';
 import { contrast } from './contrast.js';
 
-/** Mix two hex colours: 0 gives `a`, 1 gives `b`. */
+/** Mix two colours (any form `parseColor` reads): 0 gives `a`, 1 gives `b`. */
 export function mix(a, b, f) {
-	const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-	const [x, y] = [p(a), p(b)];
+	const [x, y] = [parseColor(a), parseColor(b)];
 	return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * f)).join(',')})`;
 }
 

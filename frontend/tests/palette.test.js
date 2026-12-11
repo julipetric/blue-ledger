@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paletteAt, paletteIndex, paletteFor } from '../src/lib/palette.js';
+import { mix, paletteAt, paletteIndex, paletteFor } from '../src/lib/palette.js';
 
 const PALETTE = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
@@ -39,4 +39,15 @@ test('paletteFor combines the index with the wrap', () => {
 	assert.equal(paletteFor(PALETTE, declared, 'late', ['late']), 'd');
 	const many = Array.from({ length: 10 }, (_, i) => `id${i}`);
 	assert.equal(paletteFor(PALETTE, many, 'id9'), 'b');
+});
+
+test('mix reads short hex colours as the long forms', () => {
+	assert.equal(mix('#fff', '#000', 0.5), mix('#ffffff', '#000000', 0.5));
+	assert.equal(mix('#fff', '#000', 0.5), 'rgb(128,128,128)');
+	assert.equal(mix('#2b5', '#fff', 0.25), mix('#22bb55', '#ffffff', 0.25));
+});
+
+test('mix reads rgb() colours in comma and space syntax', () => {
+	assert.equal(mix('rgb(255 255 255)', 'rgb(0, 0, 0)', 0.5), 'rgb(128,128,128)');
+	assert.equal(mix('rgb(255,255,255)', '#000', 0.5), 'rgb(128,128,128)');
 });
