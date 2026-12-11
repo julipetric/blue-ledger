@@ -11,10 +11,13 @@
 <script>
 	// The portfolio's value in each configured lens, one card per lens. display.lenses lists the
 	// planning lens first; its card is the lead: solid blue, wider, carrying the gain since the
-	// first contribution. The other lenses are white cards with a chip tinted by position.
+	// first contribution. The other lenses are white cards with a chip tinted by position; from
+	// the fourth lens on the chip is neutral and a leading dot takes the matching series colour.
 	import { onMount } from 'svelte';
 	import { money, signedPct } from '$lib/format.js';
 	import { lensTone } from '$lib/lensTone.js';
+	import { seriesColors } from '$lib/charts.js';
+	import { theme } from '$lib/theme.svelte.js';
 	import { t } from '$lib/i18n.svelte.js';
 
 	let { totals, lenses, gainPct = null } = $props();
@@ -39,6 +42,10 @@
 	const settle = (k) => 1 - (1 - k) ** 3;
 	const shown = (value) => (progress >= 1 ? value : value * (START + (1 - START) * settle(progress)));
 
+	// The series palette of the active theme; the dot of a lens past the third wraps over it.
+	let palette = $derived((theme.current, seriesColors()));
+	const dotColor = (tone) => (tone.dot == null || palette.length === 0 ? null : palette[tone.dot % palette.length]);
+
 	let rows = $derived(
 		lenses
 			.filter((l) => totals[l.id] != null)
@@ -50,6 +57,9 @@
 	{#each rows as row, i (row.lens)}
 		<div class="card" class:hero={i === 0}>
 			<dt class="chip" style:background={i === 0 ? null : row.tone.bg} style:color={i === 0 ? null : row.tone.fg}>
+				{#if i > 0 && dotColor(row.tone)}
+					<span class="dot" style:background={dotColor(row.tone)} aria-hidden="true"></span>
+				{/if}
 				{row.name}
 			</dt>
 			<dd class="figure">{money(shown(row.total), row.def, 2)}</dd>
@@ -138,6 +148,16 @@
 		font-weight: 650;
 		line-height: 1.3;
 		text-wrap: balance;
+	}
+
+	/* The series-colour dot of a neutral chip. */
+	.dot {
+		display: inline-block;
+		width: 0.5rem;
+		height: 0.5rem;
+		margin-inline-end: 0.4rem;
+		border-radius: 50%;
+		vertical-align: 0.05em;
 	}
 
 	/* White at 12% over the hero keeps the chip text above 4.5:1. */

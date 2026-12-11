@@ -41,7 +41,12 @@
 		monitor: 'goals.phase.monitor',
 		operational: 'goals.phase.operational'
 	};
-	const ARROWS = { up: '↑', down: '↓', check: '✓' };
+	// Plan glyphs: 24x24 path data drawn as strokes, in the style of the navigation icons.
+	const ARROWS = {
+		up: ['M12 19V5', 'M6 11l6-6 6 6'],
+		down: ['M12 5v14', 'M6 13l6 6 6-6'],
+		check: ['M5 12.5l4.5 4.5L19 7.5']
+	};
 
 	// phase_label is "<phase>" or "<phase> · <condition>"; the condition reads as a clause.
 	function phaseText(row) {
@@ -154,7 +159,13 @@
 								</td>
 								<td class="num">{targetText(row)}</td>
 								<td class="plan">
-									{#if ARROWS[row.arrow]}<span class="arrow {row.arrow}" aria-hidden="true">{ARROWS[row.arrow]}</span>{/if}
+									{#if ARROWS[row.arrow]}
+										<span class="arrow {row.arrow}" aria-hidden="true">
+											<svg viewBox="0 0 24 24" focusable="false">
+												{#each ARROWS[row.arrow] as d}<path {d} />{/each}
+											</svg>
+										</span>
+									{/if}
 									<span>{phaseText(row)}</span>
 								</td>
 							</tr>
@@ -347,10 +358,17 @@
 		border-radius: 50%;
 		background: var(--accent-wash);
 		color: var(--accent);
-		font-size: 0.95rem;
-		font-weight: 700;
-		line-height: 1;
 		vertical-align: middle;
+	}
+
+	.arrow svg {
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.25;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	.arrow.down {

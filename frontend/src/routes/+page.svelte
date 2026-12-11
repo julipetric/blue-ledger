@@ -6,7 +6,7 @@
 	// planning lens.
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
-	import { token } from '$lib/charts.js';
+	import { token, seriesColors } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
 	import { auth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account } from '$lib/account.svelte.js';
@@ -41,7 +41,8 @@
 
 	function benchmarkOptions(rows, _theme, lens, benchLabel) {
 		const accent = token('accent');
-		const soft = token('ink-soft');
+		// The benchmark takes the second series colour: the sun mark, which reaches 3:1 on the sheet.
+		const benchmark = seriesColors()[1];
 		return {
 			tooltip: {
 				trigger: 'axis',
@@ -67,8 +68,8 @@
 					type: 'line',
 					symbol: 'none',
 					data: rows.map((r) => [r.date, r.benchmark]),
-					lineStyle: { color: soft, width: 1.5, type: 'dashed' },
-					itemStyle: { color: soft }
+					lineStyle: { color: benchmark, width: 1.5, type: 'dashed' },
+					itemStyle: { color: benchmark }
 				}
 			]
 		};

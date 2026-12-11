@@ -90,9 +90,15 @@
 		text-wrap: balance;
 	}
 
+	/* The message is the empty state's heading: the display face at the panel-title step. */
 	.empty p {
 		max-width: none;
 		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--step-1);
+		font-weight: 650;
+		letter-spacing: -0.02em;
+		line-height: 1.25;
 	}
 
 	.empty :global(svg) {
