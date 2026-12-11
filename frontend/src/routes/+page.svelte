@@ -6,7 +6,7 @@
 	// planning lens.
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
-	import { token } from '$lib/charts.js';
+	import { token, seriesColors } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
 	import { auth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account } from '$lib/account.svelte.js';
@@ -41,7 +41,8 @@
 
 	function benchmarkOptions(rows, _theme, lens, benchLabel) {
 		const accent = token('accent');
-		const soft = token('ink-soft');
+		// The benchmark takes the second series colour: the sun mark, which reaches 3:1 on the sheet.
+		const benchmark = seriesColors()[1];
 		return {
 			tooltip: {
 				trigger: 'axis',
@@ -67,8 +68,8 @@
 					type: 'line',
 					symbol: 'none',
 					data: rows.map((r) => [r.date, r.benchmark]),
-					lineStyle: { color: soft, width: 1.5, type: 'dashed' },
-					itemStyle: { color: soft }
+					lineStyle: { color: benchmark, width: 1.5, type: 'dashed' },
+					itemStyle: { color: benchmark }
 				}
 			]
 		};
@@ -89,7 +90,7 @@
 		<p>{t('home.head.lead', { lenses: d.display.lenses.map((l) => l.label).join(', ') })}</p>
 	</div>
 
-	<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} />
+	<LensBoard totals={d.snapshot.lens_totals} lenses={d.display.lenses} gainPct={summary.gain_pct} />
 
 	<div class="row result-row">
 		<section class="panel result" aria-labelledby="result-h">
@@ -165,7 +166,7 @@
 		<section class="panel stack" aria-labelledby="next-h">
 			<h2 id="next-h">{t('home.goal.title')}</h2>
 			{#if nextGoal}
-				<p class="goal-name serif">{nextGoal.name}</p>
+				<p class="goal-name">{nextGoal.name}</p>
 				<div class="goal-progress">
 					<div class="track" aria-hidden="true"><div class="fill" style="width: {Math.min(100, nextGoal.pct_filled)}%"></div></div>
 					<span class="small">{pct(nextGoal.pct_filled)}</span>
@@ -328,8 +329,10 @@
 
 	.goal-name {
 		color: var(--ink);
+		font-family: var(--font-display);
 		font-size: var(--step-2);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 		line-height: 1.2;
 	}
 

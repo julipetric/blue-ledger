@@ -12,6 +12,7 @@ import { init, use } from 'echarts/core';
 import { BarChart, LineChart, TreemapChart } from 'echarts/charts';
 import { TooltipComponent, LegendComponent, GridComponent, DataZoomComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
+import { labelFor } from './palette.js';
 
 use([
 	BarChart,
@@ -39,44 +40,16 @@ export function seriesColors() {
 		.filter(Boolean);
 }
 
-/** [r, g, b] of a `#rrggbb` or `rgb(r,g,b)` colour. */
-function channels(color) {
-	if (color.startsWith('#')) return [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-	return color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
-}
-
-/** WCAG relative luminance of a colour. */
-function luminance(color) {
-	const [r, g, b] = channels(color).map((v) => {
-		const c = v / 255;
-		return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-	});
-	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** WCAG contrast ratio between two colours. */
-function contrast(a, b) {
-	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-	return (hi + 0.05) / (lo + 0.05);
-}
-
-/**
- * The label colour that reads best on a tile of `background`: the theme's text colour for solid
- * accent surfaces (white in light, deep navy in dark) when it reaches 4.5:1 there, otherwise
- * whichever of that and body ink has the higher contrast.
- */
+/** The label colour that reads best on a tile of `background` in the active theme. */
 export function labelOn(background) {
-	const onAccent = token('on-accent');
-	const ink = token('ink');
-	if (contrast(onAccent, background) >= 4.5) return onAccent;
-	return contrast(ink, background) >= contrast(onAccent, background) ? ink : onAccent;
+	return labelFor(background, token('on-accent'), token('ink'));
 }
 
 /**
  * Treemap levels for a composition chart: level 0 is the invisible root, level 1 the groups
  * (brokers) with a header strip, level 2 the positions. Tiles are separated by 3px gaps of the
- * panel's sheet colour and rounded; group headers use the group-tile text colour and position
- * labels use body ink, so tile colours lighter than the group colour keep readable labels.
+ * panel's sheet colour and rounded; group headers use the group-tile text colour and each
+ * position label is coloured by the caller per tile with `labelOn`, from that tile's background.
  * `formatter` builds the position label.
  */
 export function treemapLevels({ formatter } = {}) {
@@ -99,7 +72,7 @@ export function chartTheme() {
 	const ink = token('ink');
 	const soft = token('ink-soft');
 	const rule = token('rule');
-	const strong = token('rule-strong');
+	const strong = token('control-border');
 	const sheet = token('sheet');
 	const accent = token('accent');
 	const wash = token('accent-wash');
@@ -134,7 +107,7 @@ export function chartTheme() {
 			borderWidth: 1,
 			padding: [10, 12],
 			textStyle: { color: ink, fontSize: 13, fontFamily: font },
-			extraCssText: `box-shadow: ${shadow}; border-radius: 10px;`,
+			extraCssText: `box-shadow: ${shadow}; border-radius: ${token('radius-control')};`,
 			axisPointer: {
 				lineStyle: { color: strong, width: 1 },
 				crossStyle: { color: strong },
@@ -187,11 +160,4 @@ export function trailingWindow(firstIso, lastIso, years = 1) {
 	start.setFullYear(start.getFullYear() - years);
 	const first = new Date(firstIso);
 	return [Math.max(start.getTime(), first.getTime()), last.getTime()];
-}
-
-/** Mix two hex colours: 0 gives `a`, 1 gives `b`. */
-export function mix(a, b, f) {
-	const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-	const [x, y] = [p(a), p(b)];
-	return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * f)).join(',')})`;
 }

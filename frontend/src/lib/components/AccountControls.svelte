@@ -209,7 +209,6 @@
 	}
 
 	.code {
-		font-family: var(--font-figure);
 		font-size: var(--step-1);
 		letter-spacing: 0.3em;
 	}

@@ -4,7 +4,8 @@
 	// (`commodities`); an instrument with no entry shows its symbol and a palette colour.
 	import { onMount } from 'svelte';
 	import { getAll } from '$lib/api.js';
-	import { token, seriesColors, mix, trailingWindow, treemapLevels, labelOn } from '$lib/charts.js';
+	import { token, seriesColors, trailingWindow, treemapLevels, labelOn } from '$lib/charts.js';
+	import { mix, paletteFor, tileMix } from '$lib/palette.js';
 	import { theme } from '$lib/theme.svelte.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
 	import { money, amount, units, pct, compact, typeLabel, commodityLabel, planningLens, lensOf } from '$lib/format.js';
@@ -77,7 +78,7 @@
 					children: kids.map((c, j) => {
 						// Positions are tinted from their broker toward the sheet; each label takes
 						// whichever text colour reads on its own tile.
-						const tile = mix(base, sheet, 0.45 + (0.35 * j) / Math.max(1, kids.length - 1));
+						const tile = mix(base, sheet, tileMix(j, kids.length));
 						return {
 							name: commodityLabel(d.display, c.commodity),
 							value: val(c),
@@ -123,6 +124,11 @@
 	function buildHistory(hist, mode) {
 		const stacked = mode !== 'units';
 		const palette = seriesColors();
+		// An instrument without a configured colour takes its palette colour from a fixed order
+		// (display.commodities, then the history's own order), so the colour is the same in every
+		// lens and mode whatever the sort order of the legend.
+		const declared = Object.keys(d.display.commodities ?? {});
+		const known = Object.keys(hist.series);
 		const column = (c) => (mode === 'units' ? hist.series[c].units : hist.series[c].values[mode]) ?? [];
 		const last = (c) => column(c).at(-1) ?? 0;
 		const comms = Object.keys(hist.series)
@@ -145,8 +151,8 @@
 			],
 			xAxis: { type: 'time' },
 			yAxis: { type: 'value', axisLabel: { formatter: fmt } },
-			series: comms.map((c, i) => {
-				const color = d.display.commodities?.[c]?.color ?? palette[i % palette.length];
+			series: comms.map((c) => {
+				const color = d.display.commodities?.[c]?.color ?? paletteFor(palette, declared, c, known);
 				return {
 					name: commodityLabel(d.display, c),
 					type: 'line',

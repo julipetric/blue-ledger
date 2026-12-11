@@ -3,7 +3,7 @@ export default {
 	'goals.heading': 'Metas',
 	'goals.intro': 'Las metas de ahorro en el orden en que se financian, y hacia dónde va cada bucket.',
 	'goals.sequence.heading': 'Secuencia de metas',
-	'goals.empty': 'No hay metas definidas. Agregalas bajo `goals` en plan.yaml.',
+	'goals.empty': 'No hay metas definidas. Agregalas bajo goals en plan.yaml.',
 	'goals.reached': 'Alcanzada',
 	'goals.state.current': 'Financiando ahora',
 	'goals.state.waiting': 'En espera',

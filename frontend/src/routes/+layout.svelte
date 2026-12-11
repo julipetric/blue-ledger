@@ -30,12 +30,9 @@
 	// Marks where a link goes inside a translated sentence, so each language orders the link itself.
 	const LINK = '\u0000';
 
-	// Section icons: 24x24 path data, drawn as strokes. The assistant's sparkle is drawn solid.
+	// Section icons: 24x24 path data, drawn as strokes. The assistant has no icon: its entry
+	// carries a sun dot.
 	const ICONS = {
-		assistant: [
-			'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
-			'M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z'
-		],
 		dashboard: ['M4 4h7v7H4z', 'M13 4h7v4h-7z', 'M13 11h7v9h-7z', 'M4 14h7v6H4z'],
 		holdings: ['M12 3l9 5-9 5-9-5z', 'M3 12.5l9 5 9-5', 'M3 16.5l9 5 9-5'],
 		allocation: ['M12 3a9 9 0 1 0 9 9', 'M14 3.2A9 9 0 0 1 20.8 10H14z'],
@@ -133,10 +130,11 @@
 <div class="shell">
 	<header class="masthead">
 		<a class="wordmark" href="/">
-			<svg viewBox="0 0 32 32" aria-hidden="true">
-				<rect width="32" height="32" rx="7" />
-				<path class="ruling" d="M6 11h20M6 16h20M6 21h20" />
-				<path class="margin" d="M11 6v20" />
+			<svg viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+				<rect class="square" width="28" height="28" rx="8" />
+				<rect class="line" x="7" y="8" width="14" height="2.4" rx="1.2" />
+				<rect class="line" x="7" y="13" width="14" height="2.4" rx="1.2" />
+				<rect class="short" x="7" y="18" width="9" height="2.4" rx="1.2" />
 			</svg>
 			Blue Ledger
 		</a>
@@ -147,9 +145,13 @@
 					class:featured={tab.href === '/assistant'}
 					aria-current={isCurrent(tab.href) ? 'page' : undefined}
 				>
-					<svg class="icon" class:solid={tab.icon === 'assistant'} viewBox="0 0 24 24" aria-hidden="true">
-						{#each ICONS[tab.icon] as d}<path {d} />{/each}
-					</svg>
+					{#if tab.icon === 'assistant'}
+						<i class="sun-dot" aria-hidden="true"></i>
+					{:else}
+						<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+							{#each ICONS[tab.icon] as d}<path {d} />{/each}
+						</svg>
+					{/if}
 					{t(tab.label)}
 				</a>
 			{/each}
@@ -289,8 +291,8 @@
 		max-width: none;
 		margin: 0;
 		padding: var(--space-2) var(--space-4);
-		background: var(--banner);
-		color: var(--banner-ink);
+		background: var(--sun-wash);
+		color: var(--sun-ink);
 		font-size: var(--step--1);
 		text-align: center;
 	}
@@ -322,30 +324,29 @@
 		color: var(--ink);
 		font-family: var(--font-display);
 		font-size: 1.3rem;
-		font-weight: 600;
+		font-weight: 700;
 		letter-spacing: -0.015em;
 		text-decoration: none;
 		white-space: nowrap;
 	}
 
+	/* The square keeps the hero blue in both themes so the white and sun lines read on it. */
 	.wordmark svg {
-		width: 1.65rem;
-		height: 1.65rem;
+		flex: none;
+		width: 1.75rem;
+		height: 1.75rem;
 	}
 
-	.wordmark rect {
-		fill: var(--brand);
+	.wordmark rect.square {
+		fill: var(--hero);
 	}
 
-	.wordmark .ruling {
-		stroke: var(--brand-ruling);
-		stroke-width: 1.6;
-		opacity: 0.8;
+	.wordmark rect.line {
+		fill: var(--on-hero);
 	}
 
-	.wordmark .margin {
-		stroke: var(--brand-margin);
-		stroke-width: 1.6;
+	.wordmark rect.short {
+		fill: var(--sun);
 	}
 
 	/* The section list is a row of its own below the bar; it scrolls sideways so no tab is cut
@@ -393,9 +394,17 @@
 		stroke-linejoin: round;
 	}
 
-	nav .icon.solid {
-		fill: currentColor;
-		stroke: none;
+	/* The assistant's dot: the brand sun on the solid accent entry. A ring in the text-on-accent
+	   colour keeps its edge visible where the sun and the accent are close in lightness (dark
+	   theme). */
+	nav .sun-dot {
+		display: block;
+		flex: none;
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 50%;
+		background: var(--sun);
+		box-shadow: 0 0 0 1.5px var(--on-accent);
 	}
 
 	/* The assistant is a filled pill so it reads as the entry point of the product. */
@@ -407,12 +416,6 @@
 		border-radius: 999px;
 		background: var(--accent);
 		color: var(--on-accent);
-	}
-
-	nav a.featured .icon {
-		display: block;
-		width: 1rem;
-		height: 1rem;
 	}
 
 	nav a.featured:hover {
@@ -443,7 +446,7 @@
 		width: var(--control-height-small);
 		height: var(--control-height-small);
 		padding: 0;
-		border: var(--rule-width) solid var(--rule-strong);
+		border: var(--rule-width) solid var(--control-border);
 		border-radius: var(--radius-control);
 		background: var(--sheet);
 		color: var(--ink-soft);
@@ -547,11 +550,6 @@
 			font-size: 1.4rem;
 		}
 
-		.wordmark svg {
-			width: 1.9rem;
-			height: 1.9rem;
-		}
-
 		nav {
 			flex: 1;
 			flex-direction: column;
@@ -590,11 +588,6 @@
 			margin: 0 0 var(--space-3);
 			padding: 0 var(--space-3);
 			border-radius: var(--radius-control);
-		}
-
-		nav a.featured .icon {
-			width: 1.25rem;
-			height: 1.25rem;
 		}
 
 		nav a.featured:hover {

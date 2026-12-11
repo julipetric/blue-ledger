@@ -1,0 +1,1507 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T01:37:03.732Z",
+  "title": "Design System: Blue Ledger",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "token": "--paper",
+        "theme": "light",
+        "canonical": "#f4f5f8",
+        "oklch": "oklch(97.0% 0.004 271.4)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252526",
+          "#414243",
+          "#606163",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "paper-dark": {
+        "role": "neutral",
+        "displayName": "Paper (dark)",
+        "token": "--paper",
+        "theme": "dark",
+        "canonical": "#0d1220",
+        "oklch": "oklch(18.5% 0.030 268.4)",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22252c",
+          "#3d424d",
+          "#5b6171",
+          "#7b8293",
+          "#9fa5b2",
+          "#c5c9d3",
+          "#eceef4"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "token": "--sheet",
+        "theme": "light",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "sheet-dark": {
+        "role": "neutral",
+        "displayName": "Sheet (dark)",
+        "token": "--sheet",
+        "theme": "dark",
+        "canonical": "#151c2e",
+        "oklch": "oklch(22.9% 0.037 267.3)",
+        "tonalRamp": [
+          "#090b0f",
+          "#21252e",
+          "#3c4250",
+          "#596174",
+          "#7a8297",
+          "#9ea5b5",
+          "#c4c9d5",
+          "#ebeef5"
+        ]
+      },
+      "band": {
+        "role": "neutral",
+        "displayName": "Band",
+        "token": "--band",
+        "theme": "light",
+        "canonical": "#eef0f4",
+        "oklch": "oklch(95.5% 0.006 264.5)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242526",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9cb",
+          "#eeeeef"
+        ]
+      },
+      "band-dark": {
+        "role": "neutral",
+        "displayName": "Band (dark)",
+        "token": "--band",
+        "theme": "dark",
+        "canonical": "#1b2338",
+        "oklch": "oklch(25.9% 0.041 267.6)",
+        "tonalRamp": [
+          "#090b10",
+          "#21252f",
+          "#3b4252",
+          "#586177",
+          "#788299",
+          "#9da5b8",
+          "#c3c9d7",
+          "#ebeef6"
+        ]
+      },
+      "row-hover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "token": "--row-hover",
+        "theme": "light",
+        "canonical": "#f7f8fb",
+        "oklch": "oklch(97.9% 0.004 271.4)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252526",
+          "#414243",
+          "#606163",
+          "#818285",
+          "#a4a5a7",
+          "#c8c9ca",
+          "#eeeeef"
+        ]
+      },
+      "row-hover-dark": {
+        "role": "neutral",
+        "displayName": "Row Hover (dark)",
+        "token": "--row-hover",
+        "theme": "dark",
+        "canonical": "#19213a",
+        "oklch": "oklch(25.4% 0.049 269.3)",
+        "tonalRamp": [
+          "#090b11",
+          "#202531",
+          "#3b4154",
+          "#57607b",
+          "#78829d",
+          "#9ca5bb",
+          "#c3c9d9",
+          "#ebeef8"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "token": "--rule",
+        "theme": "light",
+        "canonical": "#e3e6ec",
+        "oklch": "oklch(92.4% 0.009 264.5)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#404245",
+          "#5f6166",
+          "#808287",
+          "#a3a5a9",
+          "#c8c9cc",
+          "#eeeef0"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Rule (dark)",
+        "token": "--rule",
+        "theme": "dark",
+        "canonical": "#263049",
+        "oklch": "oklch(31.2% 0.047 267.0)",
+        "tonalRamp": [
+          "#090b11",
+          "#202530",
+          "#3a4254",
+          "#56617a",
+          "#77829c",
+          "#9ca5ba",
+          "#c2c9d8",
+          "#eaeef7"
+        ]
+      },
+      "control-border": {
+        "role": "neutral",
+        "displayName": "Control Border",
+        "token": "--control-border",
+        "theme": "light",
+        "canonical": "#8a93a6",
+        "oklch": "oklch(66.2% 0.030 265.3)",
+        "tonalRamp": [
+          "#090b0f",
+          "#22252c",
+          "#3d424d",
+          "#5a6171",
+          "#7b8293",
+          "#9fa5b3",
+          "#c5c9d3",
+          "#eceef4"
+        ]
+      },
+      "control-border-dark": {
+        "role": "neutral",
+        "displayName": "Control Border (dark)",
+        "token": "--control-border",
+        "theme": "dark",
+        "canonical": "#5d6987",
+        "oklch": "oklch(52.2% 0.050 267.7)",
+        "tonalRamp": [
+          "#090b11",
+          "#202531",
+          "#3a4255",
+          "#56617b",
+          "#77829e",
+          "#9ca5bb",
+          "#c2c9d9",
+          "#eaeef8"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "token": "--ink",
+        "theme": "light",
+        "canonical": "#0f1729",
+        "oklch": "oklch(20.7% 0.038 265.1)",
+        "tonalRamp": [
+          "#090b10",
+          "#21252e",
+          "#3b4250",
+          "#586175",
+          "#788297",
+          "#9da5b6",
+          "#c3c9d5",
+          "#ebeef6"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "token": "--ink",
+        "theme": "dark",
+        "canonical": "#e8ecf5",
+        "oklch": "oklch(94.3% 0.013 266.7)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#404247",
+          "#5e6168",
+          "#7f8289",
+          "#a2a5ab",
+          "#c7c9cd",
+          "#edeef1"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "token": "--ink-soft",
+        "theme": "light",
+        "canonical": "#5a6377",
+        "oklch": "oklch(49.9% 0.034 266.1)",
+        "tonalRamp": [
+          "#090b0f",
+          "#21252d",
+          "#3c424f",
+          "#596173",
+          "#7a8295",
+          "#9ea5b4",
+          "#c4c9d4",
+          "#ebeef5"
+        ]
+      },
+      "ink-soft-dark": {
+        "role": "neutral",
+        "displayName": "Soft Ink (dark)",
+        "token": "--ink-soft",
+        "theme": "dark",
+        "canonical": "#9aa5bd",
+        "oklch": "oklch(72.1% 0.037 265.9)",
+        "tonalRamp": [
+          "#090b10",
+          "#21252e",
+          "#3c4250",
+          "#586175",
+          "#798297",
+          "#9da5b6",
+          "#c4c9d5",
+          "#ebeef6"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Ledger Blue",
+        "token": "--accent",
+        "theme": "light",
+        "canonical": "#2b55e6",
+        "oklch": "oklch(51.8% 0.224 265.9)",
+        "tonalRamp": [
+          "#020824",
+          "#0c1e58",
+          "#1b3792",
+          "#2b52d1",
+          "#4977f8",
+          "#7ca1fc",
+          "#b1c9fe",
+          "#e7efff"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Ledger Blue (dark)",
+        "token": "--accent",
+        "theme": "dark",
+        "canonical": "#86a2ff",
+        "oklch": "oklch(73.0% 0.139 270.0)",
+        "tonalRamp": [
+          "#060a1b",
+          "#192245",
+          "#2f3d74",
+          "#465ba7",
+          "#657dcd",
+          "#8ea2e2",
+          "#b8c8f6",
+          "#e8eefe"
+        ]
+      },
+      "accent-wash": {
+        "role": "primary",
+        "displayName": "Ledger Blue Wash",
+        "token": "--accent-wash",
+        "theme": "light",
+        "canonical": "#eef1ff",
+        "oklch": "oklch(96.0% 0.019 276.3)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#24252a",
+          "#404249",
+          "#5e616b",
+          "#7f828d",
+          "#a3a4ad",
+          "#c7c9cf",
+          "#edeef2"
+        ]
+      },
+      "accent-wash-dark": {
+        "role": "primary",
+        "displayName": "Ledger Blue Wash (dark)",
+        "token": "--accent-wash",
+        "theme": "dark",
+        "canonical": "#1c2650",
+        "oklch": "oklch(28.5% 0.078 270.7)",
+        "tonalRamp": [
+          "#080b14",
+          "#1e2437",
+          "#37405f",
+          "#525f89",
+          "#7280ad",
+          "#98a4c7",
+          "#c0c8e2",
+          "#e9eefd"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Ledger Blue",
+        "token": "--on-accent",
+        "theme": "light",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "on-accent-dark": {
+        "role": "primary",
+        "displayName": "On Ledger Blue (dark)",
+        "token": "--on-accent",
+        "theme": "dark",
+        "canonical": "#0d1220",
+        "oklch": "oklch(18.5% 0.030 268.4)",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22252c",
+          "#3d424d",
+          "#5b6171",
+          "#7b8293",
+          "#9fa5b2",
+          "#c5c9d3",
+          "#eceef4"
+        ]
+      },
+      "hero": {
+        "role": "primary",
+        "displayName": "Hero Blue",
+        "token": "--hero",
+        "theme": "both",
+        "canonical": "#2b55e6",
+        "oklch": "oklch(51.8% 0.224 265.9)",
+        "tonalRamp": [
+          "#020824",
+          "#0c1e58",
+          "#1b3792",
+          "#2b52d1",
+          "#4977f8",
+          "#7ca1fc",
+          "#b1c9fe",
+          "#e7efff"
+        ]
+      },
+      "on-hero": {
+        "role": "primary",
+        "displayName": "On Hero",
+        "token": "--on-hero",
+        "theme": "both",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "sun": {
+        "role": "secondary",
+        "displayName": "Sun Yellow",
+        "token": "--sun",
+        "theme": "light",
+        "canonical": "#ffc83d",
+        "oklch": "oklch(85.9% 0.158 85.8)",
+        "tonalRamp": [
+          "#110a00",
+          "#312301",
+          "#543e02",
+          "#7a5c05",
+          "#a37c0b",
+          "#c4a04e",
+          "#dfc690",
+          "#fcedce"
+        ]
+      },
+      "sun-dark": {
+        "role": "secondary",
+        "displayName": "Sun Yellow (dark)",
+        "token": "--sun",
+        "theme": "dark",
+        "canonical": "#ffd25e",
+        "oklch": "oklch(88.1% 0.142 87.9)",
+        "tonalRamp": [
+          "#110a00",
+          "#302301",
+          "#533f03",
+          "#795d07",
+          "#a07d0f",
+          "#bfa25a",
+          "#dcc797",
+          "#f9eed2"
+        ]
+      },
+      "sun-wash": {
+        "role": "secondary",
+        "displayName": "Sun Wash",
+        "token": "--sun-wash",
+        "theme": "light",
+        "canonical": "#fff4cc",
+        "oklch": "oklch(96.6% 0.053 94.4)",
+        "tonalRamp": [
+          "#0d0b05",
+          "#292517",
+          "#48422b",
+          "#6a6142",
+          "#8b8262",
+          "#aca58c",
+          "#cec9b7",
+          "#f1efe4"
+        ]
+      },
+      "sun-wash-dark": {
+        "role": "secondary",
+        "displayName": "Sun Wash (dark)",
+        "token": "--sun-wash",
+        "theme": "dark",
+        "canonical": "#3a3014",
+        "oklch": "oklch(31.3% 0.045 90.0)",
+        "tonalRamp": [
+          "#0d0b06",
+          "#292519",
+          "#48412f",
+          "#6a6147",
+          "#8c8267",
+          "#ada58f",
+          "#cfc9ba",
+          "#f2eee5"
+        ]
+      },
+      "sun-ink": {
+        "role": "secondary",
+        "displayName": "Sun Ink",
+        "token": "--sun-ink",
+        "theme": "light",
+        "canonical": "#6b4e00",
+        "oklch": "oklch(44.3% 0.091 83.8)",
+        "tonalRamp": [
+          "#100a02",
+          "#2f2309",
+          "#523f16",
+          "#775d24",
+          "#9a7e46",
+          "#b8a278",
+          "#d7c7aa",
+          "#f6eddc"
+        ]
+      },
+      "sun-ink-dark": {
+        "role": "secondary",
+        "displayName": "Sun Ink (dark)",
+        "token": "--sun-ink",
+        "theme": "dark",
+        "canonical": "#ffe08f",
+        "oklch": "oklch(91.5% 0.106 89.3)",
+        "tonalRamp": [
+          "#100a00",
+          "#2f2303",
+          "#514008",
+          "#775e10",
+          "#997f39",
+          "#b7a370",
+          "#d6c8a4",
+          "#f6eed9"
+        ]
+      },
+      "sun-mark": {
+        "role": "secondary",
+        "displayName": "Sun Mark",
+        "token": "--sun-mark",
+        "theme": "light",
+        "canonical": "#b07d00",
+        "oklch": "oklch(62.5% 0.129 79.9)",
+        "tonalRamp": [
+          "#120900",
+          "#322201",
+          "#573d03",
+          "#7f5a07",
+          "#a6791d",
+          "#c39f63",
+          "#dfc59c",
+          "#fbecd5"
+        ]
+      },
+      "sun-mark-dark": {
+        "role": "secondary",
+        "displayName": "Sun Mark (dark)",
+        "token": "--sun-mark",
+        "theme": "dark",
+        "canonical": "#ffd25e",
+        "oklch": "oklch(88.1% 0.142 87.9)",
+        "tonalRamp": [
+          "#110a00",
+          "#302301",
+          "#533f03",
+          "#795d07",
+          "#a07d0f",
+          "#bfa25a",
+          "#dcc797",
+          "#f9eed2"
+        ]
+      },
+      "iris": {
+        "role": "tertiary",
+        "displayName": "Iris Violet",
+        "token": "--iris",
+        "theme": "light",
+        "canonical": "#6e4ff0",
+        "oklch": "oklch(55.7% 0.228 285.1)",
+        "tonalRamp": [
+          "#0a0524",
+          "#231657",
+          "#3f2b90",
+          "#5d41cd",
+          "#7b67f5",
+          "#9d96fe",
+          "#c3c2ff",
+          "#ecedfe"
+        ]
+      },
+      "iris-dark": {
+        "role": "tertiary",
+        "displayName": "Iris Violet (dark)",
+        "token": "--iris",
+        "theme": "dark",
+        "canonical": "#a993ff",
+        "oklch": "oklch(72.7% 0.154 291.5)",
+        "tonalRamp": [
+          "#0c071b",
+          "#261d46",
+          "#443575",
+          "#644fa8",
+          "#8471ce",
+          "#a699e2",
+          "#c9c1f6",
+          "#eeecff"
+        ]
+      },
+      "iris-wash": {
+        "role": "tertiary",
+        "displayName": "Iris Wash",
+        "token": "--iris-wash",
+        "theme": "light",
+        "canonical": "#f1edff",
+        "oklch": "oklch(95.4% 0.024 296.1)",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#25242a",
+          "#43404a",
+          "#625f6d",
+          "#83808e",
+          "#a6a3af",
+          "#c9c8d0",
+          "#efeef2"
+        ]
+      },
+      "iris-wash-dark": {
+        "role": "tertiary",
+        "displayName": "Iris Wash (dark)",
+        "token": "--iris-wash",
+        "theme": "dark",
+        "canonical": "#261f4d",
+        "oklch": "oklch(27.5% 0.082 286.7)",
+        "tonalRamp": [
+          "#0a0a14",
+          "#242237",
+          "#403d5f",
+          "#5e5b89",
+          "#7f7cac",
+          "#a2a0c7",
+          "#c7c6e2",
+          "#ededfd"
+        ]
+      },
+      "iris-ink": {
+        "role": "tertiary",
+        "displayName": "Iris Ink",
+        "token": "--iris-ink",
+        "theme": "light",
+        "canonical": "#5b3fd0",
+        "oklch": "oklch(49.1% 0.210 284.4)",
+        "tonalRamp": [
+          "#0a0622",
+          "#221953",
+          "#3d2f8a",
+          "#5b47c5",
+          "#796bed",
+          "#9c97fc",
+          "#c2c2fe",
+          "#ecedff"
+        ]
+      },
+      "iris-ink-dark": {
+        "role": "tertiary",
+        "displayName": "Iris Ink (dark)",
+        "token": "--iris-ink",
+        "theme": "dark",
+        "canonical": "#c4b5ff",
+        "oklch": "oklch(81.2% 0.104 293.2)",
+        "tonalRamp": [
+          "#0c0916",
+          "#26203b",
+          "#443a64",
+          "#645691",
+          "#8577b5",
+          "#a69dce",
+          "#cac4e7",
+          "#efecff"
+        ]
+      },
+      "green": {
+        "role": "semantic",
+        "displayName": "Gain Green",
+        "token": "--green",
+        "theme": "light",
+        "canonical": "#0f7a53",
+        "oklch": "oklch(51.4% 0.109 161.6)",
+        "tonalRamp": [
+          "#010f07",
+          "#062d1d",
+          "#104e35",
+          "#1c724f",
+          "#449470",
+          "#7ab496",
+          "#acd4bf",
+          "#def5e8"
+        ]
+      },
+      "green-dark": {
+        "role": "semantic",
+        "displayName": "Gain Green (dark)",
+        "token": "--green",
+        "theme": "dark",
+        "canonical": "#4fd19b",
+        "oklch": "oklch(77.5% 0.139 162.5)",
+        "tonalRamp": [
+          "#000f07",
+          "#002d1c",
+          "#014f35",
+          "#02734f",
+          "#1d996c",
+          "#69b893",
+          "#a2d7bc",
+          "#d9f7e7"
+        ]
+      },
+      "green-wash": {
+        "role": "semantic",
+        "displayName": "Gain Wash",
+        "token": "--green-wash",
+        "theme": "light",
+        "canonical": "#e2f5ec",
+        "oklch": "oklch(95.4% 0.023 165.9)",
+        "tonalRamp": [
+          "#090c0a",
+          "#202724",
+          "#3a4540",
+          "#57655e",
+          "#77877f",
+          "#9ca8a3",
+          "#c3ccc7",
+          "#ebf0ed"
+        ]
+      },
+      "green-wash-dark": {
+        "role": "semantic",
+        "displayName": "Gain Wash (dark)",
+        "token": "--green-wash",
+        "theme": "dark",
+        "canonical": "#173a30",
+        "oklch": "oklch(31.9% 0.045 172.2)",
+        "tonalRamp": [
+          "#060d0b",
+          "#1a2924",
+          "#314840",
+          "#4a695f",
+          "#6a8b80",
+          "#92aca3",
+          "#bccec7",
+          "#e7f1ed"
+        ]
+      },
+      "red": {
+        "role": "semantic",
+        "displayName": "Loss Red",
+        "token": "--red",
+        "theme": "light",
+        "canonical": "#c0352a",
+        "oklch": "oklch(53.9% 0.178 28.9)",
+        "tonalRamp": [
+          "#1b0302",
+          "#460e0a",
+          "#761e17",
+          "#a93026",
+          "#d05547",
+          "#e88678",
+          "#fcb5a9",
+          "#ffe9e5"
+        ]
+      },
+      "red-dark": {
+        "role": "semantic",
+        "displayName": "Loss Red (dark)",
+        "token": "--red",
+        "theme": "dark",
+        "canonical": "#ff8a7a",
+        "oklch": "oklch(75.8% 0.145 29.0)",
+        "tonalRamp": [
+          "#190403",
+          "#411510",
+          "#6d2921",
+          "#9e3e33",
+          "#c46054",
+          "#dd8d81",
+          "#f3b9af",
+          "#ffe9e5"
+        ]
+      },
+      "red-wash": {
+        "role": "semantic",
+        "displayName": "Loss Wash",
+        "token": "--red-wash",
+        "theme": "light",
+        "canonical": "#fdebe8",
+        "oklch": "oklch(95.4% 0.020 28.9)",
+        "tonalRamp": [
+          "#0d0a0a",
+          "#2a2322",
+          "#493f3e",
+          "#6b5e5b",
+          "#8d7f7c",
+          "#aea2a0",
+          "#cfc7c5",
+          "#f2edec"
+        ]
+      },
+      "red-wash-dark": {
+        "role": "semantic",
+        "displayName": "Loss Wash (dark)",
+        "token": "--red-wash",
+        "theme": "dark",
+        "canonical": "#3d1f24",
+        "oklch": "oklch(28.2% 0.047 9.8)",
+        "tonalRamp": [
+          "#10090a",
+          "#2f2123",
+          "#523b3e",
+          "#77585c",
+          "#9a787d",
+          "#b89da0",
+          "#d7c3c6",
+          "#f7ebec"
+        ]
+      },
+      "amber": {
+        "role": "semantic",
+        "displayName": "Warning Amber",
+        "token": "--amber",
+        "theme": "light",
+        "canonical": "#955a00",
+        "oklch": "oklch(52.2% 0.116 66.9)",
+        "tonalRamp": [
+          "#140800",
+          "#371f02",
+          "#5e3806",
+          "#88540e",
+          "#ac7537",
+          "#c79c6f",
+          "#e2c3a3",
+          "#feebd9"
+        ]
+      },
+      "amber-dark": {
+        "role": "semantic",
+        "displayName": "Warning Amber (dark)",
+        "token": "--amber",
+        "theme": "dark",
+        "canonical": "#f2b84b",
+        "oklch": "oklch(81.7% 0.140 80.1)",
+        "tonalRamp": [
+          "#120900",
+          "#332100",
+          "#573c00",
+          "#7f5900",
+          "#a97802",
+          "#c59e5c",
+          "#e0c598",
+          "#fcecd2"
+        ]
+      },
+      "amber-wash": {
+        "role": "semantic",
+        "displayName": "Warning Wash",
+        "token": "--amber-wash",
+        "theme": "light",
+        "canonical": "#fdf1dc",
+        "oklch": "oklch(96.2% 0.031 81.8)",
+        "tonalRamp": [
+          "#0d0b07",
+          "#29241d",
+          "#484135",
+          "#696050",
+          "#8b8170",
+          "#aca497",
+          "#cec8bf",
+          "#f1eee8"
+        ]
+      },
+      "amber-wash-dark": {
+        "role": "semantic",
+        "displayName": "Warning Wash (dark)",
+        "token": "--amber-wash",
+        "theme": "dark",
+        "canonical": "#3a2e14",
+        "oklch": "oklch(30.8% 0.044 84.9)",
+        "tonalRamp": [
+          "#0d0b06",
+          "#2a2419",
+          "#494130",
+          "#6c6048",
+          "#8d8168",
+          "#aea490",
+          "#cfc8ba",
+          "#f2eee6"
+        ]
+      },
+      "series-1-blue": {
+        "role": "series",
+        "displayName": "Series 1 Blue",
+        "token": "--series[0]",
+        "theme": "light",
+        "canonical": "#2b55e6",
+        "oklch": "oklch(51.8% 0.224 265.9)",
+        "tonalRamp": [
+          "#020824",
+          "#0c1e58",
+          "#1b3792",
+          "#2b52d1",
+          "#4977f8",
+          "#7ca1fc",
+          "#b1c9fe",
+          "#e7efff"
+        ]
+      },
+      "series-1-blue-dark": {
+        "role": "series",
+        "displayName": "Series 1 Blue (dark)",
+        "token": "--series[0]",
+        "theme": "dark",
+        "canonical": "#86a2ff",
+        "oklch": "oklch(73.0% 0.139 270.0)",
+        "tonalRamp": [
+          "#060a1b",
+          "#192245",
+          "#2f3d74",
+          "#465ba7",
+          "#657dcd",
+          "#8ea2e2",
+          "#b8c8f6",
+          "#e8eefe"
+        ]
+      },
+      "series-2-ochre": {
+        "role": "series",
+        "displayName": "Series 2 Ochre",
+        "token": "--series[1]",
+        "theme": "light",
+        "canonical": "#b07d00",
+        "oklch": "oklch(62.5% 0.129 79.9)",
+        "tonalRamp": [
+          "#120900",
+          "#322201",
+          "#573d03",
+          "#7f5a07",
+          "#a6791d",
+          "#c39f63",
+          "#dfc59c",
+          "#fbecd5"
+        ]
+      },
+      "series-2-ochre-dark": {
+        "role": "series",
+        "displayName": "Series 2 Ochre (dark)",
+        "token": "--series[1]",
+        "theme": "dark",
+        "canonical": "#ffd25e",
+        "oklch": "oklch(88.1% 0.142 87.9)",
+        "tonalRamp": [
+          "#110a00",
+          "#302301",
+          "#533f03",
+          "#795d07",
+          "#a07d0f",
+          "#bfa25a",
+          "#dcc797",
+          "#f9eed2"
+        ]
+      },
+      "series-3-iris": {
+        "role": "series",
+        "displayName": "Series 3 Iris",
+        "token": "--series[2]",
+        "theme": "light",
+        "canonical": "#6e4ff0",
+        "oklch": "oklch(55.7% 0.228 285.1)",
+        "tonalRamp": [
+          "#0a0524",
+          "#231657",
+          "#3f2b90",
+          "#5d41cd",
+          "#7b67f5",
+          "#9d96fe",
+          "#c3c2ff",
+          "#ecedfe"
+        ]
+      },
+      "series-3-iris-dark": {
+        "role": "series",
+        "displayName": "Series 3 Iris (dark)",
+        "token": "--series[2]",
+        "theme": "dark",
+        "canonical": "#a993ff",
+        "oklch": "oklch(72.7% 0.154 291.5)",
+        "tonalRamp": [
+          "#0c071b",
+          "#261d46",
+          "#443575",
+          "#644fa8",
+          "#8471ce",
+          "#a699e2",
+          "#c9c1f6",
+          "#eeecff"
+        ]
+      },
+      "series-4-teal": {
+        "role": "series",
+        "displayName": "Series 4 Teal",
+        "token": "--series[3]",
+        "theme": "light",
+        "canonical": "#0d8284",
+        "oklch": "oklch(55.1% 0.091 196.8)",
+        "tonalRamp": [
+          "#000e0f",
+          "#012b2c",
+          "#044c4d",
+          "#096f71",
+          "#3b9193",
+          "#75b2b2",
+          "#a9d3d3",
+          "#dcf4f4"
+        ]
+      },
+      "series-4-teal-dark": {
+        "role": "series",
+        "displayName": "Series 4 Teal (dark)",
+        "token": "--series[3]",
+        "theme": "dark",
+        "canonical": "#4cc9c9",
+        "oklch": "oklch(76.8% 0.109 195.1)",
+        "tonalRamp": [
+          "#000e0e",
+          "#002c2c",
+          "#014c4d",
+          "#027070",
+          "#1d9494",
+          "#69b4b4",
+          "#a2d4d4",
+          "#d9f5f5"
+        ]
+      },
+      "series-5-magenta": {
+        "role": "series",
+        "displayName": "Series 5 Magenta",
+        "token": "--series[4]",
+        "theme": "light",
+        "canonical": "#c2418a",
+        "oklch": "oklch(57.9% 0.180 349.3)",
+        "tonalRamp": [
+          "#19030e",
+          "#410e2b",
+          "#6e1d4c",
+          "#9f2e6f",
+          "#c55391",
+          "#de83b1",
+          "#f5b3d2",
+          "#ffe7f1"
+        ]
+      },
+      "series-5-magenta-dark": {
+        "role": "series",
+        "displayName": "Series 5 Magenta (dark)",
+        "token": "--series[4]",
+        "theme": "dark",
+        "canonical": "#f08cc4",
+        "oklch": "oklch(76.2% 0.138 346.2)",
+        "tonalRamp": [
+          "#16050e",
+          "#3b162c",
+          "#642a4c",
+          "#914070",
+          "#b66192",
+          "#d18db1",
+          "#eab8d2",
+          "#ffe7f3"
+        ]
+      },
+      "series-6-slate": {
+        "role": "series",
+        "displayName": "Series 6 Slate",
+        "token": "--series[5]",
+        "theme": "light",
+        "canonical": "#5a6377",
+        "oklch": "oklch(49.9% 0.034 266.1)",
+        "tonalRamp": [
+          "#090b0f",
+          "#21252d",
+          "#3c424f",
+          "#596173",
+          "#7a8295",
+          "#9ea5b4",
+          "#c4c9d4",
+          "#ebeef5"
+        ]
+      },
+      "series-6-slate-dark": {
+        "role": "series",
+        "displayName": "Series 6 Slate (dark)",
+        "token": "--series[5]",
+        "theme": "dark",
+        "canonical": "#9aa5bd",
+        "oklch": "oklch(72.1% 0.037 265.9)",
+        "tonalRamp": [
+          "#090b10",
+          "#21252e",
+          "#3c4250",
+          "#586175",
+          "#798297",
+          "#9da5b6",
+          "#c4c9d5",
+          "#ebeef6"
+        ]
+      },
+      "series-7-coral": {
+        "role": "series",
+        "displayName": "Series 7 Coral",
+        "token": "--series[6]",
+        "theme": "light",
+        "canonical": "#d9572f",
+        "oklch": "oklch(62.0% 0.172 37.2)",
+        "tonalRamp": [
+          "#1b0300",
+          "#451102",
+          "#732307",
+          "#a6360f",
+          "#cd5a38",
+          "#e4896e",
+          "#f9b7a3",
+          "#ffe9e3"
+        ]
+      },
+      "series-7-coral-dark": {
+        "role": "series",
+        "displayName": "Series 7 Coral (dark)",
+        "token": "--series[6]",
+        "theme": "dark",
+        "canonical": "#ff9a73",
+        "oklch": "oklch(78.3% 0.133 41.7)",
+        "tonalRamp": [
+          "#170602",
+          "#3e1909",
+          "#692e16",
+          "#974625",
+          "#bd6847",
+          "#d69278",
+          "#eebca9",
+          "#fee9e2"
+        ]
+      },
+      "series-8-green": {
+        "role": "series",
+        "displayName": "Series 8 Green",
+        "token": "--series[7]",
+        "theme": "light",
+        "canonical": "#2b8455",
+        "oklch": "oklch(54.8% 0.112 156.3)",
+        "tonalRamp": [
+          "#020f06",
+          "#092d1a",
+          "#164e30",
+          "#247249",
+          "#4a9469",
+          "#7db491",
+          "#aed4bb",
+          "#dff5e6"
+        ]
+      },
+      "series-8-green-dark": {
+        "role": "series",
+        "displayName": "Series 8 Green (dark)",
+        "token": "--series[7]",
+        "theme": "dark",
+        "canonical": "#6fd39a",
+        "oklch": "oklch(79.1% 0.126 156.9)",
+        "tonalRamp": [
+          "#000f06",
+          "#022d19",
+          "#074f2f",
+          "#0f7446",
+          "#3e9666",
+          "#76b68f",
+          "#aad6ba",
+          "#ddf6e5"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles (h1)."
+      },
+      "figure-hero": {
+        "displayName": "Hero figure",
+        "purpose": "The lead lens value on the hero card; scales with card inline size."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Values on the other lens cards; scales with card inline size."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Panel and section titles (h2) and empty-state messages."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "h3 and table row headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose, interface and table cells, tabular numerals."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, table header bands, tags, chips, small buttons; the smallest size in use."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Journal text, proposal beancount detail and the second-factor setup key only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel",
+        "value": "0 1px 2px rgb(15 23 41 / 0.05), 0 6px 20px -6px rgb(15 23 41 / 0.12)",
+        "theme": "light",
+        "purpose": "The single elevation level: panels, lens cards, popovers, chart tooltips."
+      },
+      {
+        "name": "panel-dark",
+        "value": "0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.55)",
+        "theme": "dark",
+        "purpose": "The single elevation level in the dark theme."
+      }
+    ],
+    "motion": [
+      {
+        "name": "feedback",
+        "value": "120ms ease",
+        "purpose": "Colour, background and border feedback on hover: buttons, inputs, nav items, table rows."
+      },
+      {
+        "name": "press",
+        "value": "80ms ease",
+        "purpose": "The 1px drop of a pressed button."
+      },
+      {
+        "name": "state",
+        "value": "150ms ease",
+        "purpose": "State colour changes such as segmented option text and picker items."
+      },
+      {
+        "name": "thumb",
+        "value": "200ms cubic-bezier(0.3, 0.7, 0.3, 1)",
+        "purpose": "The segmented thumb sliding to the pressed option."
+      },
+      {
+        "name": "launcher-in",
+        "value": "300ms ease-out",
+        "purpose": "The assistant launcher rising 0.5rem into view."
+      },
+      {
+        "name": "board-roll",
+        "value": "420ms cubic ease-out, from 86% of the value",
+        "purpose": "Lens figures rolling into place on the first board of a page load only."
+      },
+      {
+        "name": "loading-pulse",
+        "value": "1.4s ease-in-out infinite alternate, opacity 0.45 to 1",
+        "purpose": "Loading bars."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none; transition: none",
+        "purpose": "Everything stops under prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "30rem",
+        "purpose": "Wordmark steps down to 1.2rem."
+      },
+      {
+        "name": "narrow",
+        "value": "36rem",
+        "purpose": "Panels and cards pad 16px."
+      },
+      {
+        "name": "board-stack",
+        "value": "48rem",
+        "purpose": "Lens cards take one row each; smaller sun disc."
+      },
+      {
+        "name": "rail",
+        "value": "64rem",
+        "purpose": "Top bar becomes the 14rem left rail."
+      }
+    ],
+    "chart": {
+      "seriesOrder": [
+        "blue",
+        "ochre",
+        "iris",
+        "teal",
+        "magenta",
+        "slate",
+        "coral",
+        "green"
+      ],
+      "treemapTileMix": [
+        0.6,
+        0.8
+      ],
+      "treemapRadius": {
+        "group": "8px",
+        "position": "6px",
+        "gap": "3px"
+      },
+      "lineWidth": 2,
+      "hoverSymbolSize": 7,
+      "barMaxWidth": 32,
+      "barRadius": "4px 4px 0 0",
+      "gridlineOpacity": 0.7
+    },
+    "contrastFloors": {
+      "text": 4.5,
+      "marks": 3
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one solid action in a context.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Record entry</button>",
+      "css": ".ds-btn { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-height, 2.375rem); padding: 0 1rem; border: 1px solid var(--control-border, #8a93a6); border-radius: var(--radius-control, 10px); background: var(--sheet, #ffffff); color: var(--ink, #0f1729); font-size: 1rem; font-weight: 600; line-height: 1.2; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease; } .ds-btn:focus-visible { outline: 2px solid var(--accent, #2b55e6); outline-offset: 2px; } .ds-btn:active { transform: translateY(1px); } .ds-btn-primary { border-color: var(--accent, #2b55e6); background: var(--accent, #2b55e6); color: var(--on-accent, #ffffff); } .ds-btn-primary:hover { border-color: color-mix(in srgb, var(--accent, #2b55e6) 88%, var(--ink, #0f1729)); background: color-mix(in srgb, var(--accent, #2b55e6) 88%, var(--ink, #0f1729)); } .ds-btn-primary:active { background: color-mix(in srgb, var(--accent, #2b55e6) 76%, var(--ink, #0f1729)); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet outlined control for every non-primary action.",
+      "html": "<button class=\"ds-btn2\">Cancel</button>",
+      "css": ".ds-btn2 { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: inline-flex; align-items: center; min-height: var(--control-height, 2.375rem); padding: 0 1rem; border: 1px solid var(--control-border, #8a93a6); border-radius: var(--radius-control, 10px); background: var(--sheet, #ffffff); color: var(--ink, #0f1729); font-size: 1rem; font-weight: 600; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease; } .ds-btn2:hover { border-color: var(--ink-soft, #5a6377); background: var(--band, #eef0f4); } .ds-btn2:focus-visible { outline: 2px solid var(--accent, #2b55e6); outline-offset: 2px; } .ds-btn2:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text, number and select fields with a label above.",
+      "html": "<label class=\"ds-field\"><span>Amount</span><input class=\"ds-input\" type=\"text\" placeholder=\"0.00\"></label>",
+      "css": ".ds-field { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: grid; gap: 0.25rem; } .ds-field span { font-size: 0.8125rem; font-weight: 600; color: var(--ink-soft, #5a6377); } .ds-input { font: inherit; min-height: var(--control-height, 2.375rem); padding: 0.5rem 0.75rem; border: 1px solid var(--control-border, #8a93a6); border-radius: var(--radius-control, 10px); background: var(--sheet, #ffffff); color: var(--ink, #0f1729); transition: border-color 120ms ease; } .ds-input:hover { border-color: var(--ink-soft, #5a6377); } .ds-input:focus-visible { border-color: var(--accent, #2b55e6); outline: 2px solid var(--accent, #2b55e6); outline-offset: 2px; } .ds-input::placeholder { color: var(--ink-soft, #5a6377); opacity: 1; }"
+    },
+    {
+      "name": "Hero Lens Card",
+      "kind": "card",
+      "refersTo": "hero-card",
+      "description": "The lead lens: solid hero blue in both themes, sun disc cropping the corner, figure scaling with card width.",
+      "html": "<div class=\"ds-hero\"><span class=\"ds-hero-chip\">Pesos</span><p class=\"ds-hero-fig\">$ 123.456.789,00</p><span class=\"ds-pill\">+8,6% since first contribution</span><p class=\"ds-hero-note\">Nominal pesos at the valuation date.</p></div>",
+      "css": ".ds-hero { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; max-width: 36rem; padding: 1.5rem; border-radius: 16px; background: #2b55e6; color: #ffffff; container-type: inline-size; } .ds-hero::after { content: ''; position: absolute; top: -2.5rem; right: -2.5rem; width: 8rem; height: 8rem; border-radius: 50%; background: var(--sun, #ffc83d); } .ds-hero > * { position: relative; z-index: 1; } .ds-hero-chip { padding: 0.25rem 0.75rem; border-radius: 999px; background: color-mix(in srgb, #ffffff 12%, #2b55e6); font-size: 0.8125rem; font-weight: 650; margin-bottom: 3rem; } .ds-hero-fig { margin: 0; font-family: \"Funnel Display Variable\", system-ui, sans-serif; font-weight: 700; font-size: clamp(1.75rem, 12cqi, 3.5rem); letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-pill { margin-top: 1rem; padding: 0.25rem 0.75rem; border-radius: 999px; background: var(--green-wash, #e2f5ec); color: var(--green, #0f7a53); font-size: 0.8125rem; } .ds-hero-note { margin: 0.5rem 0 0; font-size: 0.8125rem; color: color-mix(in srgb, #ffffff 90%, transparent); }"
+    },
+    {
+      "name": "Lens Card",
+      "kind": "card",
+      "refersTo": "lens-card",
+      "description": "A non-lead lens: white card, position-tinted chip, figure, note.",
+      "html": "<div class=\"ds-lens\"><span class=\"ds-chip ds-chip-sun\">MEP dollars</span><p class=\"ds-fig\">US$ 98.765,43</p><p class=\"ds-note\">Dollars bought with pesos through local bonds.</p></div>",
+      "css": ".ds-lens { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: flex; flex-direction: column; align-items: flex-start; max-width: 24rem; padding: 1.5rem; border: 1px solid var(--rule, #e3e6ec); border-radius: 16px; background: var(--sheet, #ffffff); color: var(--ink, #0f1729); box-shadow: var(--shadow-panel, 0 1px 2px rgb(15 23 41 / 0.05), 0 6px 20px -6px rgb(15 23 41 / 0.12)); container-type: inline-size; } .ds-chip { padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 650; line-height: 1.3; } .ds-chip-sun { background: var(--sun-wash, #fff4cc); color: var(--sun-ink, #6b4e00); } .ds-fig { margin: 1rem 0 0; font-family: \"Funnel Display Variable\", system-ui, sans-serif; font-weight: 700; font-size: clamp(1rem, 13cqi, 2rem); letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-note { margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--ink-soft, #5a6377); }"
+    },
+    {
+      "name": "Lens Chips",
+      "kind": "chip",
+      "refersTo": "lens-chip-1",
+      "description": "Lens chips by position: blue, sun, iris, then neutral with a series-colour dot.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-lc ds-lc1\">Lead</span><span class=\"ds-lc ds-lc2\">Second</span><span class=\"ds-lc ds-lc3\">Third</span><span class=\"ds-lc ds-lc4\"><i class=\"ds-dot\"></i>Fourth</span></div>",
+      "css": ".ds-chips { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: flex; gap: 0.5rem; flex-wrap: wrap; } .ds-lc { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 650; line-height: 1.3; } .ds-lc1 { background: var(--accent-wash, #eef1ff); color: var(--accent, #2b55e6); } .ds-lc2 { background: var(--sun-wash, #fff4cc); color: var(--sun-ink, #6b4e00); } .ds-lc3 { background: var(--iris-wash, #f1edff); color: var(--iris-ink, #5b3fd0); } .ds-lc4 { background: var(--band, #eef0f4); color: var(--ink, #0f1729); } .ds-dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-end: 0.4rem; border-radius: 50%; background: #0d8284; vertical-align: 0.05em; }"
+    },
+    {
+      "name": "Tags",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "State tags for plan rules; the word carries the meaning.",
+      "html": "<div class=\"ds-tags\"><span class=\"ds-tag\">Rule</span><span class=\"ds-tag ds-alert\">Above cap</span><span class=\"ds-tag ds-warn\">Off target</span><span class=\"ds-tag ds-ok\">Within limits</span></div>",
+      "css": ".ds-tags { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: flex; gap: 0.5rem; } .ds-tag { display: inline-block; padding: 0.1rem 0.625rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; line-height: 1.4; background: var(--iris-wash, #f1edff); color: var(--iris-ink, #5b3fd0); } .ds-alert { background: var(--red-wash, #fdebe8); color: var(--red, #c0352a); } .ds-warn { background: var(--amber-wash, #fdf1dc); color: var(--amber, #955a00); } .ds-ok { background: var(--green-wash, #e2f5ec); color: var(--green, #0f7a53); }"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-assistant",
+      "description": "Filled Assistant entry with the sun dot, then section items; current item in accent wash.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-a ds-featured\" href=\"#\"><i class=\"ds-sun\"></i>Assistant</a><a class=\"ds-nav-a ds-current\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1\"/></svg>Dashboard</a><a class=\"ds-nav-a\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3 3 8l9 5 9-5-9-5z\"/><path d=\"m3 13 9 5 9-5\"/></svg>Holdings</a></nav>",
+      "css": ".ds-nav { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; display: flex; flex-direction: column; gap: 2px; width: 14rem; padding: 0.25rem; } .ds-nav-a { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; padding: 0 0.75rem; border-radius: 10px; color: var(--ink-soft, #5a6377); font-weight: 550; text-decoration: none; transition: background-color 120ms ease, color 120ms ease; } .ds-nav-a:hover { background: var(--band, #eef0f4); color: var(--ink, #0f1729); } .ds-nav-a:focus-visible { outline: 2px solid var(--accent, #2b55e6); outline-offset: 2px; } .ds-current { background: var(--accent-wash, #eef1ff); color: var(--accent, #2b55e6); font-weight: 650; } .ds-featured { margin-bottom: 0.75rem; border: 1px solid var(--accent, #2b55e6); background: var(--accent, #2b55e6); color: var(--on-accent, #ffffff); } .ds-featured:hover { background: color-mix(in srgb, var(--accent, #2b55e6) 88%, var(--ink, #0f1729)); color: var(--on-accent, #ffffff); } .ds-sun { display: block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--sun, #ffc83d); box-shadow: 0 0 0 1.5px var(--on-accent, #ffffff); }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Equal-width options on a round track with a sliding accent-wash thumb.",
+      "html": "<div class=\"ds-seg\" style=\"--n:3;--i:1\"><button>1Y</button><button aria-pressed=\"true\">3Y</button><button>All</button></div>",
+      "css": ".ds-seg { font-family: \"Hanken Grotesk Variable\", system-ui, sans-serif; position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border: 1px solid var(--rule, #e3e6ec); border-radius: 999px; background: var(--band, #eef0f4); isolation: isolate; } .ds-seg::before { content: ''; position: absolute; z-index: -1; inset: 3px auto 3px 3px; width: calc((100% - 6px) / var(--n)); border-radius: 999px; background: var(--accent-wash, #eef1ff); box-shadow: inset 0 0 0 1px var(--accent, #2b55e6); transform: translateX(calc(var(--i) * 100%)); transition: transform 200ms cubic-bezier(0.3, 0.7, 0.3, 1); } .ds-seg button { min-height: 1.875rem; padding: 0 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--ink-soft, #5a6377); font: inherit; font-size: 0.8125rem; font-weight: 550; cursor: pointer; transition: color 150ms ease; } .ds-seg button:hover { color: var(--ink, #0f1729); } .ds-seg button:focus-visible { outline: 2px solid var(--accent, #2b55e6); outline-offset: 2px; } .ds-seg button[aria-pressed='true'] { color: var(--accent, #2b55e6); font-weight: 650; }"
+    },
+    {
+      "name": "Wordmark",
+      "kind": "custom",
+      "refersTo": "hero-card",
+      "description": "Hero-blue rounded square with two white ledger lines and a short sun line, beside the name in Funnel Display.",
+      "html": "<a class=\"ds-wm\" href=\"#\"><svg viewBox=\"0 0 28 28\" aria-hidden=\"true\"><rect width=\"28\" height=\"28\" rx=\"8\" fill=\"#2b55e6\"/><rect x=\"7\" y=\"8\" width=\"14\" height=\"2.4\" rx=\"1.2\" fill=\"#ffffff\"/><rect x=\"7\" y=\"13\" width=\"14\" height=\"2.4\" rx=\"1.2\" fill=\"#ffffff\"/><rect x=\"7\" y=\"18\" width=\"9\" height=\"2.4\" rx=\"1.2\" fill=\"#ffc83d\"/></svg>Blue Ledger</a>",
+      "css": ".ds-wm { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--ink, #0f1729); font-family: \"Funnel Display Variable\", system-ui, sans-serif; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.015em; text-decoration: none; } .ds-wm svg { width: 1.75rem; height: 1.75rem; } .ds-wm:focus-visible { outline: 2px solid var(--accent, #2b55e6); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Ledger in Daylight",
+    "overview": "Blue Ledger is a ledger kept in good light: the precision of a finance tool, with the colour and warmth that the category usually drains out. The ground is a cool light grey; every surface is a white sheet with a hairline edge and one soft shadow; figures sit in tabular numerals so columns of amounts align. Against that order, three brand colours with fixed jobs carry the personality. Ledger blue is the voice of action and of the portfolio value itself, which sits in a solid blue card. Sun yellow is reserved for brand moments: the disc that breaks the corner of that card, the demo banner, the dot on the Assistant entry, the highlighted object of an illustration. Iris violet handles the small accents.\n\nThe fun is confined to three places: colour, titles in Funnel Display with character, and flat spot illustrations in empty states. Everything else stays category-standard at the craft level of Mercury, Wise and Stripe: aligned grids, a real type scale, clear states. The system refuses the grey-and-one-accent SaaS screen, and it equally refuses decoration that hides a state or a number. Gains, losses and warnings keep their semantic colours and never lend them to decoration.\n\nLight and dark themes are one system. They define the same token names, every text pair reaches 4.5:1 and every mark 3:1 in both, and the hero card is the one surface that does not change between them.",
+    "keyCharacteristics": [
+      "Cool grey paper, white sheets, 16px panel radius, one shadow level.",
+      "A solid ledger-blue hero card (`#2b55e6`, white text) with a sun disc cropping its top-right corner, identical in both themes.",
+      "Funnel Display for titles and figures, Hanken Grotesk for interface, Martian Mono for code only.",
+      "Lenses coloured by position: blue, sun, iris, then neutral chips with a series-coloured dot.",
+      "Flat two-colour spot illustrations drawn only from theme tokens.",
+      "Functional motion: quick colour feedback, 150 to 250 ms state changes."
+    ],
+    "rules": [
+      {
+        "name": "The Fixed Jobs Rule",
+        "body": "Blue acts, sun celebrates the brand, iris annotates; green, red and amber only report state. A brand colour never stands in for a gain or loss, and a semantic colour never decorates.",
+        "section": "colors"
+      },
+      {
+        "name": "The Theme Block Rule",
+        "body": "Colour literals live only in the two `:root` theme blocks of `app.css` (and the `--shadow-panel` values); components, illustrations and the chart theme read tokens. `charts.js` reads them from `<html>` at render time because canvas cannot resolve CSS variables. `tests/style-lint.test.js` fails on any other literal, and `tests/tokens.test.js` pins every value above in both themes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contrast Floor Rule",
+        "body": "Text pairs reach 4.5:1 and control borders, focus rings and chart marks reach 3:1, in both themes. A new pairing is added to the pair lists in `tests/tokens.test.js` before it ships.",
+        "section": "colors"
+      },
+      {
+        "name": "The Coral and Green Last Rule",
+        "body": "The series puts coral and green in the seventh and eighth places, so the first six series colours never sit beside a loss or gain hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stable Palette Rule",
+        "body": "A series colour belongs to an id, not to a row position: `paletteFor` assigns by the id's place in the declared order (then in the known remainder), so a holding, bucket or broker keeps its colour when a view sorts or filters. A colour configured in the book always wins over the palette.",
+        "section": "colors"
+      },
+      {
+        "name": "The Code Face Rule",
+        "body": "Martian Mono (`--font-figure`) appears only in the journal page, `ConfirmCard`, the assistant page's proposal detail and `SecondFactor`; `tests/style-lint.test.js` enforces the list. Figures are set in Funnel Display or Hanken Grotesk, never in the mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Lift Rule",
+        "body": "If it is not a panel, a popover or a tooltip, it has no shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Solid Hero Rule",
+        "body": "The lead lens is the only solid-colour card in the product, and its blue never changes with the theme.",
+        "section": "components"
+      },
+      {
+        "name": "The Lens Order Rule",
+        "body": "Lenses take blue, sun and iris by position; the fourth and later lenses take a neutral chip and a series-coloured dot, never another tinted wash.",
+        "section": "components"
+      },
+      {
+        "name": "The Readable Tile Rule",
+        "body": "A treemap position tile is mixed between 0.6 and 0.8 from its broker colour toward the sheet; below 0.6 dark-theme mid-tones lose a 4.5:1 label.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "**Do** read every colour from a token; in canvas code read it with `token()` from `charts.js`.",
+      "**Do** keep the hero card `#2b55e6` with `#ffffff` text in both themes and its chip as white at 12% over the hero.",
+      "**Do** colour lenses by position (blue, sun, iris) and give the fourth and later lenses a `--band` chip with `--ink` text and a series-colour dot at their position.",
+      "**Do** assign series colours with `paletteFor` by declared order, so an id keeps its colour across sorts and filters.",
+      "**Do** keep coral and green last in `--series`.",
+      "**Do** tint treemap position tiles between 0.6 and 0.8 toward the sheet and pick their label with `labelFor`.",
+      "**Do** put the sun dot, ringed in `--on-accent`, on the Assistant entry, and keep that entry first and filled.",
+      "**Do** set figures in tabular numerals and let lens figures scale with their card (`cqi`) so amounts stay on one line.",
+      "**Do** keep motion functional: colour feedback at 120 ms, state changes between 150 and 250 ms, and nothing animates under `prefers-reduced-motion`.",
+      "**Do** add every new text or mark pairing to the contrast lists in `tests/tokens.test.js`."
+    ],
+    "donts": [
+      "**Don't** write a hex, `rgb()`, `hsl()` or `oklch()` literal outside the two theme blocks of `app.css`.",
+      "**Don't** use Martian Mono outside journal text, proposal detail and the second-factor key.",
+      "**Don't** use green, red or amber for decoration, or a brand colour to signal gain or loss.",
+      "**Don't** set white text on sun, or raw `--sun` as a line on a light sheet; use `--sun-mark`.",
+      "**Don't** add a second shadow level or a shadow to anything inside a panel.",
+      "**Don't** draw illustrations with gradients, filters, patterns, people, literal colours or strokes over 3px.",
+      "**Don't** add celebratory motion; the board's one opening roll per page load is the only figure animation.",
+      "**Don't** add coloured side stripes to new callouts or cards; tone notices with their wash."
+    ]
+  }
+}

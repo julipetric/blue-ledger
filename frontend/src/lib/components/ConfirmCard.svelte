@@ -71,7 +71,7 @@
 	}
 
 	.confirm.settled {
-		border-color: var(--rule-strong);
+		border-color: var(--rule);
 		background: var(--band);
 		box-shadow: none;
 	}
@@ -100,7 +100,8 @@
 	.title {
 		font-family: var(--font-display);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 		line-height: 1.3;
 	}
 

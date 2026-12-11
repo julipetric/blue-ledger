@@ -1,42 +1,44 @@
 /*
  * Design tokens and base styles.
  *
- * The look is blue ink on ledger paper, read like an exchange-house board: a cool paper ground
- * with white panels on it, one blue accent for links, primary actions, focus and the selected
- * state, and red ink only for what accounting marks in red (losses, breached limits). The one
- * bold element is the board (LensBoard.svelte); everything around it stays quiet.
- * Figures use tabular numerals everywhere so columns of amounts align.
+ * The palette is neutrals plus three brand colours with fixed jobs. Ledger blue (--accent, and
+ * the solid --hero card) marks primary actions, links, focus, selection and the portfolio value;
+ * sun yellow (--sun) marks brand moments such as the hero disc, the demo banner and
+ * illustration; iris violet (--iris) marks minor accents such as tags and the third lens.
+ * Semantic colours stay semantic: green for gains, red for losses and breaches, amber for
+ * warnings, never as decoration. Figures use tabular numerals everywhere so columns of amounts
+ * align.
  *
  * Themes: `data-theme="light" | "dark"` on <html>, set before first paint by static/theme-init.js
  * from the stored choice or the system preference. Every colour is a token defined in the two
- * theme blocks below; components and the ECharts themes (src/lib/charts.js) read the same values.
+ * theme blocks below, which define the same names; components and the ECharts theme
+ * (src/lib/charts.js) read those values. Text pairs reach 4.5:1 and borders of controls,
+ * focus rings and chart marks reach 3:1 in both themes.
  *
- * Elevation has one level: panels and popovers carry --shadow-panel, flat elements inside a
- * panel carry none.
+ * Shape: panels and popovers use --radius-panel, controls --radius-control; chips and tracks are
+ * fully round. Elevation has one level: panels and popovers carry --shadow-panel, flat elements
+ * inside a panel carry none.
  */
 
 @import '@fontsource-variable/hanken-grotesk/index.css';
 @import '@fontsource-variable/martian-mono/standard.css';
-@import '@fontsource-variable/newsreader/opsz.css';
+@import '@fontsource-variable/funnel-display/index.css';
 
 :root {
-	/* Newsreader (optical size follows the rendered size) for page titles, panel titles and the
-	   board's lens names; Hanken Grotesk for interface, tables and body; Martian Mono for board
-	   figures and journal text. */
-	--font-display: 'Newsreader Variable', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+	/* Funnel Display for page titles, panel titles and figures; Hanken Grotesk for interface,
+	   tables and body; Martian Mono for code only (journal text, the beancount detail of a
+	   proposal and the second-factor setup key). */
+	--font-display: 'Funnel Display Variable', system-ui, sans-serif;
 	--font-ui: 'Hanken Grotesk Variable', system-ui, sans-serif;
 	--font-figure: 'Martian Mono Variable', ui-monospace, monospace;
 
-	/* Modular scale, ratio 1.25 on a 16px base. Captions never go below --step--1. Steps 5 and
-	   board are the board's two larger sizes. */
+	/* Modular scale, ratio 1.25 on a 16px base. Captions never go below --step--1. */
 	--step--1: 0.8125rem;
 	--step-0: 1rem;
 	--step-1: 1.25rem;
 	--step-2: 1.5625rem;
 	--step-3: 1.953rem;
 	--step-4: 2.441rem;
-	--step-5: 3.052rem;
-	--step-board: clamp(2.6rem, 6vw, 4.5rem);
 
 	/* Spacing on a 4px grid. */
 	--space-1: 0.25rem;
@@ -48,11 +50,10 @@
 	--space-7: 3rem;
 	--space-8: 4rem;
 
-	/* Radii are hierarchical: panels and popovers, controls, and the board. Tags and tracks are
+	/* Radii are hierarchical: panels and popovers, then controls. Tags, chips and tracks are
 	   fully round. */
-	--radius-panel: 14px;
-	--radius-control: 8px;
-	--radius-board: 18px;
+	--radius-panel: 16px;
+	--radius-control: 10px;
 	--radius: var(--radius-control);
 
 	--control-height: 2.375rem;
@@ -67,73 +68,76 @@
 :root,
 :root[data-theme='light'] {
 	color-scheme: light;
-	--paper: #eaeff5;
+	--paper: #f4f5f8;
 	--sheet: #ffffff;
-	--band: #f1f5fa;
-	--row-hover: #f5f8fc;
-	--rule: #d6dfea;
-	--rule-strong: #aebfd1;
-	--ink: #0e1a3b;
-	--ink-soft: #52627f;
-	--accent: #1d3fd0;
-	--accent-wash: #e2e8fc;
+	--band: #eef0f4;
+	--row-hover: #f7f8fb;
+	/* Hairlines between regions. Borders of inputs and controls use --control-border, which
+	   reaches 3:1 on --sheet. */
+	--rule: #e3e6ec;
+	--control-border: #8a93a6;
+	--ink: #0f1729;
+	--ink-soft: #5a6377;
+	--accent: #2b55e6;
+	--accent-wash: #eef1ff;
 	/* Text and glyphs set on a solid --accent surface. */
 	--on-accent: #ffffff;
-	--red: #c0301f;
-	--red-wash: #fbe6e3;
-	--green: #197248;
-	--green-wash: #dff1e7;
-	--amber: #8c5900;
-	--amber-wash: #f8ecd0;
-	--banner: #f8ecd0;
-	--banner-ink: #5c3d00;
-	--shadow-panel: 0 1px 2px rgb(14 26 59 / 0.05), 0 6px 20px -6px rgb(14 26 59 / 0.12);
-	/* The board slab: deep ultramarine, with red margin ink down its left edge. */
-	--board: #0b1850;
-	--board-ink: #f4f6ff;
-	--board-soft: #a9b8e6;
-	--board-rule: #24357f;
-	--board-margin: #ff8f80;
-	/* The wordmark and favicon share one mark in both themes. */
-	--brand: #1d3fd0;
-	--brand-ruling: #c9d5ff;
-	--brand-margin: #ff8f80;
-	/* Series colours for charts with no configured colour: inks of distinct hue, each at least
-	   3:1 against --sheet and 4.5:1 under white labels. */
-	--series: #1d3fd0, #197248, #b35a14, #7b3fa0, #1f7a8c, #8a6d00, #c0301f, #52627f;
+	/* The hero card keeps one colour pair in both themes. */
+	--hero: #2b55e6;
+	--on-hero: #ffffff;
+	/* Brand moments: the hero disc, the demo banner, illustration, the assistant dot. */
+	--sun: #ffc83d;
+	--sun-wash: #fff4cc;
+	--sun-ink: #6b4e00;
+	/* The sun as a line or mark on a sheet. */
+	--sun-mark: #b07d00;
+	/* Minor accents: tags, badges, the third lens, illustration details. */
+	--iris: #6e4ff0;
+	--iris-wash: #f1edff;
+	--iris-ink: #5b3fd0;
+	--green: #0f7a53;
+	--green-wash: #e2f5ec;
+	--red: #c0352a;
+	--red-wash: #fdebe8;
+	--amber: #955a00;
+	--amber-wash: #fdf1dc;
+	--shadow-panel: 0 1px 2px rgb(15 23 41 / 0.05), 0 6px 20px -6px rgb(15 23 41 / 0.12);
+	/* Series colours for charts with no configured colour, each at least 3:1 against --sheet
+	   and 4.5:1 under a white or ink label. Coral and green come last so the first six never
+	   read as loss or gain. */
+	--series: #2b55e6, #b07d00, #6e4ff0, #0d8284, #c2418a, #5a6377, #d9572f, #2b8455;
 }
 
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--paper: #0a1128;
-	--sheet: #111a3a;
-	--band: #17224c;
-	--row-hover: #152044;
-	--rule: #25336a;
-	--rule-strong: #3a4c86;
-	--ink: #e6ebf7;
-	--ink-soft: #9aaacb;
-	--accent: #8fa8ff;
-	--accent-wash: #1d2b5c;
-	--on-accent: #0a1128;
-	--red: #ff8f80;
-	--red-wash: #3a1f2e;
-	--green: #6ccb9c;
-	--green-wash: #163a37;
-	--amber: #e5b754;
-	--amber-wash: #3a3326;
-	--banner: #3a3326;
-	--banner-ink: #f1d79a;
+	--paper: #0d1220;
+	--sheet: #151c2e;
+	--band: #1b2338;
+	--row-hover: #19213a;
+	--rule: #263049;
+	--control-border: #5d6987;
+	--ink: #e8ecf5;
+	--ink-soft: #9aa5bd;
+	--accent: #86a2ff;
+	--accent-wash: #1c2650;
+	--on-accent: #0d1220;
+	--hero: #2b55e6;
+	--on-hero: #ffffff;
+	--sun: #ffd25e;
+	--sun-wash: #3a3014;
+	--sun-ink: #ffe08f;
+	--sun-mark: #ffd25e;
+	--iris: #a993ff;
+	--iris-wash: #261f4d;
+	--iris-ink: #c4b5ff;
+	--green: #4fd19b;
+	--green-wash: #173a30;
+	--red: #ff8a7a;
+	--red-wash: #3d1f24;
+	--amber: #f2b84b;
+	--amber-wash: #3a2e14;
 	--shadow-panel: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.55);
-	--board: #040819;
-	--board-ink: #e6ebf7;
-	--board-soft: #8c9bc4;
-	--board-rule: #1c2757;
-	--board-margin: #ff8f80;
-	--brand: #1d3fd0;
-	--brand-ruling: #c9d5ff;
-	--brand-margin: #ff8f80;
-	--series: #8fa8ff, #6ccb9c, #f0a868, #c79bf0, #6fd0e0, #e5b754, #ff8f80, #9aaacb;
+	--series: #86a2ff, #ffd25e, #a993ff, #4cc9c9, #f08cc4, #9aa5bd, #ff9a73, #6fd39a;
 }
 
 *,
@@ -168,18 +172,19 @@ h3 {
 h1,
 h2 {
 	font-family: var(--font-display);
-	letter-spacing: -0.012em;
 }
 
 h1 {
 	font-size: clamp(var(--step-3), 4.2vw, var(--step-4));
-	font-weight: 500;
+	font-weight: 700;
+	letter-spacing: -0.03em;
 	line-height: 1.15;
 }
 
 h2 {
 	font-size: var(--step-1);
-	font-weight: 600;
+	font-weight: 650;
+	letter-spacing: -0.02em;
 	line-height: 1.25;
 }
 
@@ -208,12 +213,6 @@ a:hover {
 	outline-offset: 2px;
 }
 
-/* Newsreader running text. */
-.serif {
-	font-family: var(--font-display);
-	line-height: 1.6;
-}
-
 .sr-only {
 	position: absolute;
 	width: 1px;
@@ -225,7 +224,7 @@ a:hover {
 
 /* ─── Shared building blocks ───────────────────────────────────────────── */
 
-/* The title block at the top of a page: serif h1 and a lead sentence in secondary ink. */
+/* The title block at the top of a page: display h1 and a lead sentence in secondary ink. */
 .page-head {
 	margin-bottom: var(--space-5);
 }
@@ -366,8 +365,8 @@ table.ledger .num {
 table.ledger tfoot td,
 table.ledger tfoot th {
 	font-weight: 650;
-	border-top: var(--rule-width) solid var(--rule-strong);
-	border-bottom: 3px double var(--rule-strong);
+	border-top: var(--rule-width) solid var(--rule);
+	border-bottom: 3px double var(--rule);
 }
 
 /* Wide tables scroll inside their panel. */
@@ -395,8 +394,8 @@ table.ledger tfoot th {
 	font-weight: 600;
 	line-height: 1.4;
 	white-space: nowrap;
-	background: var(--accent-wash);
-	color: var(--accent);
+	background: var(--iris-wash);
+	color: var(--iris-ink);
 }
 
 .tag.alert {
@@ -419,7 +418,7 @@ table.ledger tfoot th {
 .tag.suspended {
 	background: transparent;
 	color: var(--ink-soft);
-	box-shadow: inset 0 0 0 1px var(--rule-strong);
+	box-shadow: inset 0 0 0 1px var(--control-border);
 }
 
 /* Segmented control: equal-width options on a pill track, with a thumb that slides to the
@@ -541,7 +540,7 @@ textarea {
 	min-width: 0;
 	min-height: var(--control-height);
 	padding: var(--space-2) var(--space-3);
-	border: var(--rule-width) solid var(--rule-strong);
+	border: var(--rule-width) solid var(--control-border);
 	border-radius: var(--radius-control);
 	background: var(--sheet);
 	color: var(--ink);
@@ -574,13 +573,12 @@ input[type='color'] {
 	width: 3rem;
 	height: var(--control-height);
 	padding: 2px;
-	border: var(--rule-width) solid var(--rule-strong);
+	border: var(--rule-width) solid var(--control-border);
 	border-radius: var(--radius-control);
 	background: var(--sheet);
 }
 
 textarea {
-	font-family: var(--font-figure);
 	font-size: var(--step--1);
 	line-height: 1.6;
 	resize: vertical;
@@ -600,7 +598,7 @@ input[type='radio'] {
 	gap: var(--space-2);
 	min-height: var(--control-height);
 	padding: 0 var(--space-4);
-	border: var(--rule-width) solid var(--rule-strong);
+	border: var(--rule-width) solid var(--control-border);
 	border-radius: var(--radius-control);
 	background: var(--sheet);
 	color: var(--ink);

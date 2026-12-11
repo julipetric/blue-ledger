@@ -2,6 +2,7 @@ export default {
 	'home.title': 'Panel | Blue Ledger',
 	'home.head.title': 'Portafolio al {date}',
 	'home.head.lead': 'Las mismas tenencias valuadas en {lenses}.',
+	'home.board.sinceFirst': 'desde el primer aporte',
 	'home.result.title': 'Desde el primer aporte',
 	'home.result.invested': 'Invertido, a costo',
 	'home.result.current': 'Valor actual',

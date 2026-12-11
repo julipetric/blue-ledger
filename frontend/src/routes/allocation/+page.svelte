@@ -7,7 +7,11 @@
 	import { getAll } from '$lib/api.js';
 	import { money, amount, pct, points, longDate, bucketLabel, ruleState, lensOf } from '$lib/format.js';
 	import { t, tm } from '$lib/i18n.svelte.js';
+	import { seriesColors } from '$lib/charts.js';
+	import { theme } from '$lib/theme.svelte.js';
+	import { paletteFor } from '$lib/palette.js';
 	import Status from '$lib/components/Status.svelte';
+	import AllocationArt from '$lib/components/art/AllocationArt.svelte';
 
 	let d = $state(null);
 	let error = $state(null);
@@ -23,6 +27,15 @@
 	let meta = $derived(d?.allocation._meta);
 	let lens = $derived(d ? lensOf(d.display, meta.lens) : null);
 
+	// A bucket with no configured colour takes the series palette by its place in the declared
+	// bucket order (display.buckets, the order of the book's bucket definitions), the order the
+	// settings colour picker previews; a bucket the book does not declare follows the declared
+	// ones. The colour does not change when the list is sorted by share.
+	let palette = $derived((theme.current, seriesColors()));
+
+	let declared = $derived(Object.keys(d?.display.buckets ?? {}));
+	let known = $derived(Object.keys(d?.allocation ?? {}).filter((k) => k !== '_meta'));
+
 	let buckets = $derived(
 		Object.entries(d?.allocation ?? {})
 			.filter(([k]) => k !== '_meta')
@@ -30,7 +43,7 @@
 				id,
 				...b,
 				label: bucketLabel(d.display, id, b.label),
-				color: d.display.buckets?.[id]?.color,
+				color: d.display.buckets?.[id]?.color ?? paletteFor(palette, declared, id, known),
 				rules: d.drift.filter((r) => r.bucket === id)
 			}))
 			.sort((a, b) => b.pct - a.pct)
@@ -103,7 +116,7 @@
 		</div>
 
 		{#if buckets.length === 0}
-			<Status state="empty" message={t('allocation.bucket.empty')} />
+			<Status state="empty" art={AllocationArt} message={t('allocation.bucket.empty')} />
 		{:else}
 			<div class="scale" role="table" aria-label={t('allocation.bucket.label')}>
 				<div class="axis" aria-hidden="true">
@@ -120,7 +133,7 @@
 					<div class="bucket" role="row">
 						<div class="who" role="rowheader">
 							<span class="label">
-								<span class="swatch" style="background: {b.color ?? 'var(--accent)'}"></span>
+								<span class="swatch" style="background: {b.color}"></span>
 								<span class="name">{b.label}</span>
 							</span>
 							{#each b.rules as r (r.rule)}
@@ -138,7 +151,7 @@
 									<span class="grid" style="left: {at(tick)}"></span>
 								{/each}
 								<span class="track-bg"></span>
-								<span class="bar" style="width: {at(b.pct)}; background: {b.color ?? 'var(--accent)'}"></span>
+								<span class="bar" style="width: {at(b.pct)}; background: {b.color}"></span>
 								{#each b.rules as r (r.rule)}
 									{#if r.kind === 'pct_range'}
 										<span

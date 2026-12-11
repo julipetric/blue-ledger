@@ -11,6 +11,7 @@
 	import { money, pct, bucketLabel, ruleState, planningLens } from '$lib/format.js';
 	import RuleScale from '$lib/components/RuleScale.svelte';
 	import Status from '$lib/components/Status.svelte';
+	import AlertsArt from '$lib/components/art/AlertsArt.svelte';
 
 	let d = $state(null);
 	let error = $state(null);
@@ -88,6 +89,7 @@
 
 	{#if d.drift.length === 0}
 		<section class="panel empty" aria-labelledby="clear-h">
+			<AlertsArt />
 			<h2 id="clear-h">{t('alerts.clear')}</h2>
 			<p>{t('alerts.empty')}</p>
 		</section>
@@ -137,7 +139,7 @@
 		display: grid;
 		gap: var(--space-4) var(--space-6);
 		margin-top: 0;
-		border-left: 4px solid var(--rule-strong);
+		border-left: 4px solid var(--rule);
 	}
 
 	@media (min-width: 52rem) {
@@ -189,6 +191,18 @@
 
 	.scale-wrap {
 		min-width: 0;
+	}
+
+	.empty {
+		display: grid;
+		justify-items: center;
+		text-align: center;
+	}
+
+	.empty :global(svg) {
+		max-width: 100%;
+		height: auto;
+		margin-bottom: var(--space-3);
 	}
 
 	.empty h2 + p {

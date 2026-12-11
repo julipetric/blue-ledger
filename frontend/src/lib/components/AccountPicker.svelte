@@ -29,7 +29,7 @@
 
 <style>
 	.picker {
-		border: var(--rule-width) solid var(--rule-strong);
+		border: var(--rule-width) solid var(--control-border);
 		border-radius: var(--radius-control);
 		background: var(--sheet);
 	}

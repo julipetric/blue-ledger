@@ -10,6 +10,9 @@
 	// the editor, whether or not the settings loaded.
 	import { onMount } from 'svelte';
 	import { plainJson } from '$lib/api.js';
+	import { seriesColors } from '$lib/charts.js';
+	import { paletteAt } from '$lib/palette.js';
+	import { theme } from '$lib/theme.svelte.js';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account, loadSettings, saveSettings, messagesOf } from '$lib/account.svelte.js';
 	import { savedDocument, applyDocument, resetDocument } from '$lib/settings.svelte.js';
@@ -78,6 +81,8 @@
 
 	let lensChoices = $derived(choices?.lenses ?? []);
 	let enabledLenses = $derived(lensChoices.filter((l) => draft?.lenses.includes(l.id)));
+	// Read through the active theme so the colour pickers preview the palette of the current sheet.
+	let palette = $derived((theme.current, seriesColors()));
 	let bucketIds = $derived(draft ? Object.keys(draft.buckets) : []);
 	let bucketsWithoutTarget = $derived(bucketIds.filter((b) => !(b in draft.targets)));
 	const bucketLabel = (id) => draft.buckets[id]?.label ?? id;
@@ -135,7 +140,7 @@
 
 	function addBucket() {
 		const id = uniqueId('new_bucket', bucketIds);
-		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', color: '#3b82f6', accounts: [] };
+		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', accounts: [] };
 		touched();
 	}
 
@@ -530,7 +535,7 @@
 				<button class="btn small" type="button" onclick={addBucket}>{t('settings.buckets.add')}</button>
 			</header>
 			<div class="stack">
-				{#each bucketIds as b (b)}
+				{#each bucketIds as b, bi (b)}
 					{@const bucket = draft.buckets[b]}
 					<div class="item" role="group" aria-label={t('settings.bucket.aria', { name: bucket.label })}>
 						<div class="grid">
@@ -544,7 +549,12 @@
 							</div>
 							<div class="field">
 								<label for="b-color-{b}">{t('settings.bucket.colour')}</label>
-								<input id="b-color-{b}" type="color" bind:value={bucket.color} />
+								<input
+									id="b-color-{b}"
+									type="color"
+									value={bucket.color ?? paletteAt(palette, bi)}
+									oninput={(e) => (bucket.color = e.currentTarget.value)}
+								/>
 							</div>
 						</div>
 						<AccountPicker label={t('settings.bucket.accounts')} options={choices.accounts} bind:selected={bucket.accounts} />
@@ -630,7 +640,8 @@
 	.item h3 {
 		font-family: var(--font-display);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 	}
 
 	/* Two columns of fields; one column below 40rem. */
@@ -682,7 +693,7 @@
 	.checks label {
 		min-height: var(--control-height);
 		padding: 0 var(--space-3);
-		border: var(--rule-width) solid var(--rule-strong);
+		border: var(--rule-width) solid var(--control-border);
 		border-radius: var(--radius-control);
 		background: var(--sheet);
 		cursor: pointer;
@@ -712,7 +723,7 @@
 		align-items: center;
 		gap: var(--space-2) var(--space-3);
 		padding: var(--space-4);
-		border: var(--rule-width) dashed var(--rule-strong);
+		border: var(--rule-width) dashed var(--rule);
 		border-radius: var(--radius-control);
 		color: var(--ink-soft);
 	}

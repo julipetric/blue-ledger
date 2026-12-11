@@ -14,6 +14,7 @@
 	import { getAll } from '$lib/api.js';
 	import { money, pct, noteLines, humanize, lensOf, planningLens } from '$lib/format.js';
 	import Status from '$lib/components/Status.svelte';
+	import GoalArt from '$lib/components/art/GoalArt.svelte';
 
 	let d = $state(null);
 	let error = $state(null);
@@ -40,7 +41,12 @@
 		monitor: 'goals.phase.monitor',
 		operational: 'goals.phase.operational'
 	};
-	const ARROWS = { up: '↑', down: '↓', check: '✓' };
+	// Plan glyphs: 24x24 path data drawn as strokes, in the style of the navigation icons.
+	const ARROWS = {
+		up: ['M12 19V5', 'M6 11l6-6 6 6'],
+		down: ['M12 5v14', 'M6 13l6 6 6-6'],
+		check: ['M5 12.5l4.5 4.5L19 7.5']
+	};
 
 	// phase_label is "<phase>" or "<phase> · <condition>"; the condition reads as a clause.
 	function phaseText(row) {
@@ -75,7 +81,7 @@
 	<section class="panel" aria-labelledby="goals-h">
 		<h2 id="goals-h">{t('goals.sequence.heading')}</h2>
 		{#if goals.length === 0}
-			<Status state="empty" message={t('goals.empty')} />
+			<Status state="empty" art={GoalArt} message={t('goals.empty')} />
 		{:else}
 			<ol class="goals">
 				{#each goals as g, i (g.id)}
@@ -153,7 +159,13 @@
 								</td>
 								<td class="num">{targetText(row)}</td>
 								<td class="plan">
-									{#if ARROWS[row.arrow]}<span class="arrow {row.arrow}" aria-hidden="true">{ARROWS[row.arrow]}</span>{/if}
+									{#if ARROWS[row.arrow]}
+										<span class="arrow {row.arrow}" aria-hidden="true">
+											<svg viewBox="0 0 24 24" focusable="false">
+												{#each ARROWS[row.arrow] as d}<path {d} />{/each}
+											</svg>
+										</span>
+									{/if}
 									<span>{phaseText(row)}</span>
 								</td>
 							</tr>
@@ -167,7 +179,7 @@
 	{#if notes.length > 0}
 		<section class="panel notes" aria-labelledby="notes-h">
 			<h2 id="notes-h">{t('goals.notes.heading')}</h2>
-			<div class="serif">
+			<div class="note-list">
 				{#each notes as n}
 					<p>{#if n.title}<strong>{n.title}.</strong> {/if}{n.text}</p>
 				{/each}
@@ -205,7 +217,7 @@
 		left: calc(1.125rem - 1px);
 		top: 2.25rem;
 		bottom: 0;
-		border-left: 2px solid var(--rule-strong);
+		border-left: 2px solid var(--rule);
 	}
 
 	.goals li.done:not(:last-child)::before {
@@ -217,7 +229,7 @@
 		place-items: center;
 		width: 2.25rem;
 		height: 2.25rem;
-		border: 2px solid var(--rule-strong);
+		border: 2px solid var(--control-border);
 		border-radius: 50%;
 		background: var(--sheet);
 		color: var(--ink-soft);
@@ -255,7 +267,8 @@
 	.title h3 {
 		font-family: var(--font-display);
 		font-size: var(--step-1);
-		font-weight: 600;
+		font-weight: 650;
+		letter-spacing: -0.02em;
 	}
 
 	.waiting .title h3 {
@@ -345,10 +358,17 @@
 		border-radius: 50%;
 		background: var(--accent-wash);
 		color: var(--accent);
-		font-size: 0.95rem;
-		font-weight: 700;
-		line-height: 1;
 		vertical-align: middle;
+	}
+
+	.arrow svg {
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.25;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	.arrow.down {
@@ -367,7 +387,7 @@
 		box-shadow: none;
 	}
 
-	.notes .serif {
+	.notes .note-list {
 		display: grid;
 		gap: var(--space-3);
 		color: var(--ink);

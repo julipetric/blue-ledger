@@ -3,7 +3,7 @@ export default {
 	'goals.heading': 'Goals',
 	'goals.intro': 'The savings goals in the order they are funded, and where each bucket is headed.',
 	'goals.sequence.heading': 'Goal sequence',
-	'goals.empty': 'No goals are set. Add them under `goals` in plan.yaml.',
+	'goals.empty': 'No goals are set. Add them under goals in plan.yaml.',
 	'goals.reached': 'Reached',
 	'goals.state.current': 'Funding now',
 	'goals.state.waiting': 'Waiting',
