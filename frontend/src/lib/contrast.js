@@ -1,17 +1,14 @@
 /**
- * WCAG 2 colour contrast helpers. They accept `#rrggbb` and `rgb(r,g,b)` colours, the two
- * forms design tokens take once read from the page or written in the theme blocks.
+ * WCAG 2 colour contrast helpers. They accept every colour form `parseColor` reads: the hex
+ * forms and `rgb()` that design tokens take once read from the page or written in the theme
+ * blocks.
  */
 
-/** [r, g, b] of a `#rrggbb` or `rgb(r,g,b)` colour. */
-export function channels(color) {
-	if (color.startsWith('#')) return [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-	return color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
-}
+import { parseColor } from './color.js';
 
 /** WCAG relative luminance of a colour. */
 export function luminance(color) {
-	const [r, g, b] = channels(color).map((v) => {
+	const [r, g, b] = parseColor(color).map((v) => {
 		const c = v / 255;
 		return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 	});
