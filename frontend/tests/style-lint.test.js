@@ -22,8 +22,9 @@ const files = sourceFiles();
 
 const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch)\(/;
 
-// charts.js and contrast.js compute colours and document their formats; app.css defines them.
-const COLOUR_EXEMPT = new Set(['lib/charts.js', 'lib/contrast.js', 'lib/styles/app.css']);
+// charts.js, contrast.js and palette.js compute colours and document their formats; app.css
+// defines them.
+const COLOUR_EXEMPT = new Set(['lib/charts.js', 'lib/contrast.js', 'lib/palette.js', 'lib/styles/app.css']);
 
 /**
  * The lines of app.css that may hold a colour literal: those inside the two theme blocks (the

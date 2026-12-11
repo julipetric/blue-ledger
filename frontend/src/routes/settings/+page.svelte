@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { plainJson } from '$lib/api.js';
 	import { seriesColors } from '$lib/charts.js';
+	import { paletteAt } from '$lib/palette.js';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account, loadSettings, saveSettings, messagesOf } from '$lib/account.svelte.js';
 	import { savedDocument, applyDocument, resetDocument } from '$lib/settings.svelte.js';
@@ -548,7 +549,7 @@
 								<input
 									id="b-color-{b}"
 									type="color"
-									value={bucket.color ?? seriesColors()[bi % seriesColors().length]}
+									value={bucket.color ?? paletteAt(seriesColors(), bi)}
 									oninput={(e) => (bucket.color = e.currentTarget.value)}
 								/>
 							</div>

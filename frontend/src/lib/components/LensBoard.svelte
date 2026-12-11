@@ -18,6 +18,7 @@
 	import { lensTone } from '$lib/lensTone.js';
 	import { seriesColors } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
+	import { paletteAt } from '$lib/palette.js';
 	import { t } from '$lib/i18n.svelte.js';
 
 	let { totals, lenses, gainPct = null } = $props();
@@ -44,7 +45,7 @@
 
 	// The series palette of the active theme; the dot of a lens past the third wraps over it.
 	let palette = $derived((theme.current, seriesColors()));
-	const dotColor = (tone) => (tone.dot == null || palette.length === 0 ? null : palette[tone.dot % palette.length]);
+	const dotColor = (tone) => (tone.dot == null ? null : paletteAt(palette, tone.dot));
 
 	let rows = $derived(
 		lenses
@@ -57,7 +58,7 @@
 	{#each rows as row, i (row.lens)}
 		<div class="card" class:hero={i === 0}>
 			<dt class="chip" style:background={i === 0 ? null : row.tone.bg} style:color={i === 0 ? null : row.tone.fg}>
-				{#if i > 0 && dotColor(row.tone)}
+				{#if dotColor(row.tone)}
 					<span class="dot" style:background={dotColor(row.tone)} aria-hidden="true"></span>
 				{/if}
 				{row.name}

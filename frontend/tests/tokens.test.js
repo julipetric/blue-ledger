@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const { themeTokens } = await import('./helpers/css-tokens.js');
 const { contrast } = await import('../src/lib/contrast.js');
+const { mix, labelFor, tileMix, TILE_MIX } = await import('../src/lib/palette.js');
 
 const css = readFileSync(new URL('../src/lib/styles/app.css', import.meta.url), 'utf8');
 const { light, dark } = themeTokens(css);
@@ -122,6 +123,23 @@ for (const theme of ['light', 'dark']) {
 		for (const c of seriesOf(theme)) {
 			const best = Math.max(contrast(onAccent, c), contrast(ink, c));
 			assert.ok(best >= 4.5, `${theme} label on series ${c} is ${best.toFixed(2)}:1`);
+		}
+	});
+
+	// Treemap positions are tinted from their broker colour toward the sheet by a fraction in
+	// TILE_MIX; whichever label colour labelFor picks must read on every such tile.
+	test(`treemap position labels reach 4.5:1 on every tile tint (${theme})`, () => {
+		const { '--on-accent': onAccent, '--ink': ink, '--sheet': sheet } = themes[theme];
+		const fractions = new Set();
+		const [lo, hi] = TILE_MIX;
+		for (let k = 0; k <= 50; k++) fractions.add(lo + ((hi - lo) * k) / 50);
+		for (let n = 1; n <= 12; n++) for (let j = 0; j < n; j++) fractions.add(tileMix(j, n));
+		for (const c of seriesOf(theme)) {
+			for (const f of fractions) {
+				const tile = mix(c, sheet, f);
+				const r = contrast(labelFor(tile, onAccent, ink), tile);
+				assert.ok(r >= 4.5, `${theme} label on ${c} mixed ${f.toFixed(3)} toward sheet (${tile}) is ${r.toFixed(2)}:1`);
+			}
 		}
 	});
 }

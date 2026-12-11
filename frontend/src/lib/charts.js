@@ -12,7 +12,7 @@ import { init, use } from 'echarts/core';
 import { BarChart, LineChart, TreemapChart } from 'echarts/charts';
 import { TooltipComponent, LegendComponent, GridComponent, DataZoomComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
-import { contrast } from './contrast.js';
+import { labelFor } from './palette.js';
 
 use([
 	BarChart,
@@ -40,16 +40,9 @@ export function seriesColors() {
 		.filter(Boolean);
 }
 
-/**
- * The label colour that reads best on a tile of `background`: the theme's text colour for solid
- * accent surfaces (white in light, deep navy in dark) when it reaches 4.5:1 there, otherwise
- * whichever of that and body ink has the higher contrast.
- */
+/** The label colour that reads best on a tile of `background` in the active theme. */
 export function labelOn(background) {
-	const onAccent = token('on-accent');
-	const ink = token('ink');
-	if (contrast(onAccent, background) >= 4.5) return onAccent;
-	return contrast(ink, background) >= contrast(onAccent, background) ? ink : onAccent;
+	return labelFor(background, token('on-accent'), token('ink'));
 }
 
 /**
@@ -167,11 +160,4 @@ export function trailingWindow(firstIso, lastIso, years = 1) {
 	start.setFullYear(start.getFullYear() - years);
 	const first = new Date(firstIso);
 	return [Math.max(start.getTime(), first.getTime()), last.getTime()];
-}
-
-/** Mix two hex colours: 0 gives `a`, 1 gives `b`. */
-export function mix(a, b, f) {
-	const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-	const [x, y] = [p(a), p(b)];
-	return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * f)).join(',')})`;
 }

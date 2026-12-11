@@ -9,6 +9,7 @@
 	import { t, tm } from '$lib/i18n.svelte.js';
 	import { seriesColors } from '$lib/charts.js';
 	import { theme } from '$lib/theme.svelte.js';
+	import { paletteFor } from '$lib/palette.js';
 	import Status from '$lib/components/Status.svelte';
 	import AllocationArt from '$lib/components/art/AllocationArt.svelte';
 
@@ -26,18 +27,23 @@
 	let meta = $derived(d?.allocation._meta);
 	let lens = $derived(d ? lensOf(d.display, meta.lens) : null);
 
-	// A bucket with no configured colour takes the series palette by its place in the book's
-	// bucket order, so its colour does not change when the list is sorted by share.
+	// A bucket with no configured colour takes the series palette by its place in the declared
+	// bucket order (display.buckets, the order of the book's bucket definitions), the order the
+	// settings colour picker previews; a bucket the book does not declare follows the declared
+	// ones. The colour does not change when the list is sorted by share.
 	let palette = $derived((theme.current, seriesColors()));
+
+	let declared = $derived(Object.keys(d?.display.buckets ?? {}));
+	let known = $derived(Object.keys(d?.allocation ?? {}).filter((k) => k !== '_meta'));
 
 	let buckets = $derived(
 		Object.entries(d?.allocation ?? {})
 			.filter(([k]) => k !== '_meta')
-			.map(([id, b], i) => ({
+			.map(([id, b]) => ({
 				id,
 				...b,
 				label: bucketLabel(d.display, id, b.label),
-				color: d.display.buckets?.[id]?.color ?? palette[i % palette.length],
+				color: d.display.buckets?.[id]?.color ?? paletteFor(palette, declared, id, known),
 				rules: d.drift.filter((r) => r.bucket === id)
 			}))
 			.sort((a, b) => b.pct - a.pct)
