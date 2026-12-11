@@ -286,7 +286,7 @@ Charts with no configured colour take `--series` in this order: blue, ochre, iri
 **Body Font:** Hanken Grotesk Variable (system-ui fallback), for navigation, body, tables, buttons and labels: neutral, legible at small sizes.
 **Code Font:** Martian Mono Variable (ui-monospace fallback), for code only: journal text, the beancount detail of a proposal, and the second-factor setup key.
 
-The scale is a 1.25 modular scale on 16px (`--step--1` 0.8125rem through `--step-5` 3.052rem). All figures use tabular numerals (`font-variant-numeric: tabular-nums` on `html`). Headings balance their lines.
+The scale is a 1.25 modular scale on 16px (`--step--1` 0.8125rem through `--step-4` 2.441rem). All figures use tabular numerals (`font-variant-numeric: tabular-nums` on `html`). Headings balance their lines.
 
 ### Hierarchy
 - **Display** (700, clamp(1.953rem, 4.2vw, 2.441rem), line-height 1.15, -0.03em): page titles (`h1`).

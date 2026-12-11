@@ -32,16 +32,13 @@
 	--font-ui: 'Hanken Grotesk Variable', system-ui, sans-serif;
 	--font-figure: 'Martian Mono Variable', ui-monospace, monospace;
 
-	/* Modular scale, ratio 1.25 on a 16px base. Captions never go below --step--1. Steps 5 and
-	   board are the board's two larger sizes. */
+	/* Modular scale, ratio 1.25 on a 16px base. Captions never go below --step--1. */
 	--step--1: 0.8125rem;
 	--step-0: 1rem;
 	--step-1: 1.25rem;
 	--step-2: 1.5625rem;
 	--step-3: 1.953rem;
 	--step-4: 2.441rem;
-	--step-5: 3.052rem;
-	--step-board: clamp(2.6rem, 6vw, 4.5rem);
 
 	/* Spacing on a 4px grid. */
 	--space-1: 0.25rem;

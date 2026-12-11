@@ -48,8 +48,8 @@ export function labelOn(background) {
 /**
  * Treemap levels for a composition chart: level 0 is the invisible root, level 1 the groups
  * (brokers) with a header strip, level 2 the positions. Tiles are separated by 3px gaps of the
- * panel's sheet colour and rounded; group headers use the group-tile text colour and position
- * labels use body ink, so tile colours lighter than the group colour keep readable labels.
+ * panel's sheet colour and rounded; group headers use the group-tile text colour and each
+ * position label is coloured by the caller per tile with `labelOn`, from that tile's background.
  * `formatter` builds the position label.
  */
 export function treemapLevels({ formatter } = {}) {

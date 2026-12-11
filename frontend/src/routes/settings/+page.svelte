@@ -12,6 +12,7 @@
 	import { plainJson } from '$lib/api.js';
 	import { seriesColors } from '$lib/charts.js';
 	import { paletteAt } from '$lib/palette.js';
+	import { theme } from '$lib/theme.svelte.js';
 	import { auth, initAuth, isSignedIn } from '$lib/auth.svelte.js';
 	import { account, loadSettings, saveSettings, messagesOf } from '$lib/account.svelte.js';
 	import { savedDocument, applyDocument, resetDocument } from '$lib/settings.svelte.js';
@@ -80,6 +81,8 @@
 
 	let lensChoices = $derived(choices?.lenses ?? []);
 	let enabledLenses = $derived(lensChoices.filter((l) => draft?.lenses.includes(l.id)));
+	// Read through the active theme so the colour pickers preview the palette of the current sheet.
+	let palette = $derived((theme.current, seriesColors()));
 	let bucketIds = $derived(draft ? Object.keys(draft.buckets) : []);
 	let bucketsWithoutTarget = $derived(bucketIds.filter((b) => !(b in draft.targets)));
 	const bucketLabel = (id) => draft.buckets[id]?.label ?? id;
@@ -137,7 +140,7 @@
 
 	function addBucket() {
 		const id = uniqueId('new_bucket', bucketIds);
-		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', color: seriesColors()[0], accounts: [] };
+		draft.buckets[id] = { label: t('settings.bucket.newName'), type: '', accounts: [] };
 		touched();
 	}
 
@@ -549,7 +552,7 @@
 								<input
 									id="b-color-{b}"
 									type="color"
-									value={bucket.color ?? paletteAt(seriesColors(), bi)}
+									value={bucket.color ?? paletteAt(palette, bi)}
 									oninput={(e) => (bucket.color = e.currentTarget.value)}
 								/>
 							</div>

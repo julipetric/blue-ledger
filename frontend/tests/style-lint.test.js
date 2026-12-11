@@ -68,7 +68,7 @@ test('no colour literals outside the theme blocks', () => {
 	assert.deepEqual(found, []);
 });
 
-test('no retired tokens', () => {
+test('removed colour tokens stay undefined', () => {
 	const found = [];
 	for (const [path, text] of files) {
 		for (const m of text.matchAll(/var\(--(board|brand|banner|rule-strong)/g)) found.push(`${path}: ${m[0]}`);
@@ -77,13 +77,33 @@ test('no retired tokens', () => {
 	assert.deepEqual(found, []);
 });
 
-test('Newsreader is gone', () => {
+test('the display face is Funnel Display', () => {
 	const found = [];
 	for (const [path, text] of files) if (/newsreader/i.test(text)) found.push(path);
 	if (/newsreader/i.test(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))) {
 		found.push('package.json');
 	}
 	assert.deepEqual(found, []);
+});
+
+// Every type-scale token has at least one consumer outside its own definition.
+test('every type step is used', () => {
+	const css = files.find(([path]) => path === 'lib/styles/app.css')[1];
+	const unused = [];
+	for (const [, name] of css.matchAll(/^\s*(--step-[a-z0-9-]+):/gm)) {
+		const uses = files.reduce((n, [, text]) => n + (text.split(`var(${name})`).length - 1), 0);
+		if (uses === 0) unused.push(name);
+	}
+	assert.deepEqual(unused, []);
+});
+
+// A bucket without a colour takes its position in the series palette, so a new bucket carries no
+// colour of its own and the colour picker previews the palette of the active theme.
+test('settings buckets take their colour from the active theme palette', () => {
+	const page = files.find(([path]) => path === 'routes/settings/+page.svelte')[1];
+	assert.doesNotMatch(page, /type: '', color:/);
+	assert.match(page, /\$derived\(\(theme\.current, seriesColors\(\)\)\)/);
+	assert.match(page, /paletteAt\(palette, bi\)/);
 });
 
 // Martian Mono is the code face: journal text, the beancount detail of a proposal, and the
