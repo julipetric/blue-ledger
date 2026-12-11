@@ -44,8 +44,8 @@ const PALETTE = [
 ];
 
 const SERIES = {
-	light: ['#2b55e6', '#b07d00', '#6e4ff0', '#0d8284', '#d9572f', '#c2418a', '#2b8455', '#5a6377'],
-	dark: ['#86a2ff', '#ffd25e', '#a993ff', '#4cc9c9', '#ff9a73', '#f08cc4', '#6fd39a', '#9aa5bd']
+	light: ['#2b55e6', '#b07d00', '#6e4ff0', '#0d8284', '#c2418a', '#5a6377', '#d9572f', '#2b8455'],
+	dark: ['#86a2ff', '#ffd25e', '#a993ff', '#4cc9c9', '#f08cc4', '#9aa5bd', '#ff9a73', '#6fd39a']
 };
 
 const seriesOf = (theme) =>

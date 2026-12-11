@@ -106,8 +106,9 @@
 	--amber-wash: #fdf1dc;
 	--shadow-panel: 0 1px 2px rgb(15 23 41 / 0.05), 0 6px 20px -6px rgb(15 23 41 / 0.12);
 	/* Series colours for charts with no configured colour, each at least 3:1 against --sheet
-	   and 4.5:1 under a white or ink label. */
-	--series: #2b55e6, #b07d00, #6e4ff0, #0d8284, #d9572f, #c2418a, #2b8455, #5a6377;
+	   and 4.5:1 under a white or ink label. Coral and green come last so the first six never
+	   read as loss or gain. */
+	--series: #2b55e6, #b07d00, #6e4ff0, #0d8284, #c2418a, #5a6377, #d9572f, #2b8455;
 }
 
 :root[data-theme='dark'] {
@@ -139,7 +140,7 @@
 	--amber: #f2b84b;
 	--amber-wash: #3a2e14;
 	--shadow-panel: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.55);
-	--series: #86a2ff, #ffd25e, #a993ff, #4cc9c9, #ff9a73, #f08cc4, #6fd39a, #9aa5bd;
+	--series: #86a2ff, #ffd25e, #a993ff, #4cc9c9, #f08cc4, #9aa5bd, #ff9a73, #6fd39a;
 }
 
 *,
