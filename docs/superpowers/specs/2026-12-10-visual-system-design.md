@@ -50,15 +50,17 @@ warning) are never used for decoration, and brand colours never stand in for the
 The hero card keeps `#2b55e6` with white text in both themes (5.9:1).
 
 **Lenses.** Lens chips and lens series take brand colours in declaration order: blue, sun,
-iris; a fourth lens onwards continues the series palette.
+iris. From the fourth lens on, the chip is `--band` with `--ink` text and a leading dot in
+the series colour of its position, so chip text stays AA.
 
 **Series** (charts with no configured colour), each ≥ 3:1 against `--sheet`:
 
-| Light | `#2b55e6` `#b07d00` `#6e4ff0` `#0d8284` `#d9572f` `#c2418a` `#2b8455` `#5a6377` |
+| Light | `#2b55e6` `#b07d00` `#6e4ff0` `#0d8284` `#c2418a` `#5a6377` `#d9572f` `#2b8455` |
 |---|---|
-| Dark | `#86a2ff` `#ffd25e` `#a993ff` `#4cc9c9` `#ff9a73` `#f08cc4` `#6fd39a` `#9aa5bd` |
+| Dark | `#86a2ff` `#ffd25e` `#a993ff` `#4cc9c9` `#f08cc4` `#9aa5bd` `#ff9a73` `#6fd39a` |
 
-Sun as a line or mark on a light sheet uses `#b07d00` (the raw sun is 1.6:1). Gains and losses
+Coral and green sit last in the series, so the first six items never sit next to a loss or gain
+colour of the same hue. Sun as a line or mark on a light sheet uses `#b07d00` (the raw sun is 1.6:1). Gains and losses
 keep their sign (`+` / `−`) or a ▲ ▼ mark beside the colour.
 
 ## Type
