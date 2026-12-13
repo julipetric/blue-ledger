@@ -1,142 +1,101 @@
 # Blue Ledger
 
-A multi-currency investment tracker you talk to. You tell the assistant what you bought,
-sold, received or moved; it reads your portfolio, prepares the accounting entry and shows
-it to you as a plain summary card. Nothing is written until you press **Record**. Underneath,
-the books are plain-text double-entry
-([beancount](https://github.com/beancount/beancount)), validated by the same engine before
-every write.
+A multi-currency investment tracker you talk to. Tell the assistant what you bought, sold or
+moved; it prepares the accounting entry, and nothing is written until you press **Record**.
 
-Confidentiality is part of the product: books are encrypted at rest per user, every
-database request is confined to its user by row-level security, messages pass a scope and
-manipulation guard before they reach the model, and each person controls whether the
-assistant is on, how long chats are kept, and can see what was sent, export everything and
-delete the account.
+**Live demo:** https://blue-ledger-rose.vercel.app (fictional data; no account needed)
 
-**Live:** https://blue-ledger-rose.vercel.app — a public demo with fictional data, accounts,
-and a sandbox ("Try it without an account") seeded with a sample portfolio.
+![Blue Ledger demo: raising monthly savings in Settings shortens a goal's ETA from 23 to 11 months, and a new currency lens appears on the dashboard](docs/images/demo.gif)
+
+The recording is the app running locally on the synthetic demo data. It shows a savings goal
+with its funding progress and ETA, then a settings edit (monthly savings and one more
+currency lens) that recomputes the goal and the dashboard.
+
+## The problem
+
+A portfolio held in several currencies has no single answer to "am I up?". A holding can gain
+in one currency and lose in another, and a gain in a local currency can be a loss in dollars
+or after inflation. Blue Ledger values one set of holdings in every currency lens you
+declare, at once: a base currency, exchange-rate currencies and inflation-adjusted
+currencies. The demo uses US dollars, euros and dollars of January 2023;
+`presets/argentina/` uses pesos, the MEP and CCL dollar rates and CER-adjusted pesos.
 
 ## What it does
 
-- **An assistant for the books.** Ask about holdings, allocation, goals or performance, or
-  describe a transaction in your own words. The assistant reads the portfolio through tools,
-  asks when something is missing (the broker, a price), and proposes the entry on a card:
-  a title and lines such as "Buy 10 WRLD on Alpha", with the beancount text behind a
-  "Technical detail" toggle. It answers in your language and stays on topic.
-- **Currency lenses.** Holdings are valued in every currency you declare: a base currency,
-  exchange-rate currencies and inflation-adjusted currencies. The demo values one portfolio
-  in US dollars, euros and dollars of January 2023; `presets/argentina/` values another in
-  pesos, the MEP and CCL dollar rates and CER-adjusted pesos.
-- **A plan.** A planning lens, savings goals with funding progress and an ETA, allocation
-  rules and targets, drift alerts when a rule is breached, and a benchmark against inflation
+- **An assistant for the books.** Ask about holdings, allocation or goals, or describe a
+  transaction in your own words. It reads the portfolio through tools, asks when something is
+  missing, and proposes the entry on a card ("Buy 10 WRLD on Alpha") with the beancount text
+  behind a "Technical detail" toggle. You press Record or Discard.
+- **Savings goals.** Goals are funded in order, with funding progress and an ETA estimated
+  from your monthly savings (the estimate, not a committed date).
+- **Configurable lenses and plan.** Settings reconfigure the book: which currencies are
+  shown, the plan currency, goals, allocation rules and targets, and monthly savings. Drift
+  alerts fire when a rule is breached, and a benchmark compares the portfolio with inflation
   or uninvested cash.
-- **A journal with a validation gate.** Entries are checked by beancount before they are
-  recorded: the combined book must load, balance, and price every holding. Sells pick lots
-  FIFO and beancount computes the realized gain.
-- **Privacy & data.** One page with the assistant switch, chat retention, the activity
-  record, export and account deletion.
+- **Privacy controls.** One page with the assistant switch, chat retention, an activity
+  record of what was sent to the model, export, and account deletion.
+
+| Dashboard | Goals | Settings |
+|---|---|---|
+| ![Dashboard with the same portfolio valued in several currencies](docs/images/dashboard.png) | ![Goals with funding progress and ETA](docs/images/goals.png) | ![Settings for currencies, savings, goals and rules](docs/images/settings.png) |
+
+## Key engineering decisions
+
+**1. The engine validates and describes entries; the model only proposes.** The assistant has
+no write path. A proposed entry is checked by beancount against the full book (it must load,
+balance and price every holding), the confirm card is built by the engine from the entry
+itself (`vault.describe`), and Record appends at most once and refuses if the book changed
+since the card was shown. Sells use FIFO lots and beancount computes the realized gain.
+*Trade-off:* the assistant is less flexible than free-form bookkeeping. Postings that no known
+pattern accounts for are listed on the card. An entry can still balance and be wrong (a
+misread price, the wrong broker), so the person's review of the card is part of the design.
+
+**2. Envelope encryption plus forced row-level security.** Each user has a data key, wrapped by
+a master key held in the service's environment. The journal, settings, conversations and
+proposals are encrypted value by value with AES-256-GCM. The API connects as a role without
+`BYPASSRLS`, and each request runs in one transaction under forced row-level security for
+that user. *Trade-off:* the service holds the keys, so this protects database copies and
+backups and keeps users apart; it does not protect data from the service itself. Encrypted
+values cannot be queried in SQL.
+
+**3. Guard, quotas and a spend cap that fail closed.** Each message is cleaned and classified
+by a Claude Haiku guard as in scope, out of scope or manipulation. Questions, decisions and
+declined messages are limited per user per day, and a global daily spend cap is reserved
+before every model request. If Redis is missing or a check fails, the request is refused.
+*Trade-off:* an outage of the limit store takes the assistant down rather than letting it run
+unmetered.
+
+The article [Letting an LLM write to a ledger without trusting it](docs/articles/llm-and-the-ledger.md)
+covers decision 1 in more depth.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph client["Browser"]
-        app["SvelteKit app<br/>static, from the Vercel CDN"]
-    end
-    subgraph supa_auth["Supabase"]
-        gotrue["Auth<br/>email + password, optional TOTP,<br/>anonymous sandboxes"]
-    end
-    subgraph vercel["Vercel"]
-        api["FastAPI, one Python function<br/>engine, store, guard, assistant"]
-        cron["Hourly schedule<br/>expiry job"]
-    end
-    subgraph stores["Storage"]
-        direction TB
-        pg[("Supabase Postgres<br/>encrypted books, settings, chats<br/>row-level security per user")]
-        redis[("Upstash Redis<br/>quotas, spend cap, rate limits")]
-    end
-    anthropic["Anthropic API<br/>guard: Claude Haiku<br/>assistant: CHAT_MODEL"]
-    app -->|"sign-in"| gotrue
-    app -->|"token"| api
-    api -.->|"JWKS"| gotrue
-    api -->|"role bl_api"| pg
-    api --> redis
-    api -->|"only with the assistant on"| anthropic
-    cron --> api
+    app["Browser<br/>SvelteKit static app"] -->|"sign-in"| auth["Supabase Auth"]
+    app -->|"token"| api["FastAPI on Vercel<br/>engine, store, guard, assistant"]
+    api -->|"role bl_api, RLS"| pg[("Postgres<br/>encrypted books and chats")]
+    api --> redis[("Redis<br/>quotas, spend cap")]
+    api -->|"assistant on only"| llm["Anthropic API<br/>Haiku guard + assistant"]
 ```
 
-The server holds the engine (`scripts/vault.py`): it decrypts a book per request, computes
-every view, checks drafts and appends entries behind a compare-and-set on the book version.
-The public demo's views are precomputed JSON plus `POST /api/compute` for settings edits on
-the fictional data.
-
-A question, a proposal and its confirmation:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as Person
-    participant B as Browser
-    participant S as API
-    participant G as Guard (Haiku)
-    participant M as Assistant model
-    participant D as Postgres
-    U->>B: "I bought 10 WRLD on Alpha at 102.50"
-    B->>S: POST /api/me/assistant/messages
-    Note over S: assistant on, consent current,<br/>declined quota, body ≤ 2,000 chars
-    S->>G: classify the message
-    G-->>S: in scope
-    Note over S: question quota, spend reservation
-    S->>D: load book snapshot (short transaction)
-    S->>M: messages + tools
-    M-->>S: tool calls: read holdings, propose entry
-    Note over S: engine checks the draft and<br/>builds the summary card
-    S->>D: save conversation and proposal (encrypted)
-    S-->>B: SSE: text, activity, proposal
-    U->>B: Record
-    B->>S: POST .../proposals/{id}/record
-    S->>D: pending → recorded and append, one transaction<br/>(conflict if the book moved)
-    S->>M: tool result {"status": "recorded"}
-    M-->>S: confirmation text
-    S-->>B: SSE: decision, text, done
-```
-
-| Layer | Technology |
-|---|---|
-| Ledger and engine | beancount 3, beanquery, Python 3.12 |
-| Frontend | SvelteKit 2, Svelte 5, ECharts |
-| API | FastAPI on Vercel Functions, Server-Sent Events for the assistant |
-| Model access | Anthropic Python SDK; guard on Claude Haiku 5.5 with structured output |
-| Data | Supabase (Postgres, Auth), Upstash Redis |
-| Crypto | AES-256-GCM envelope encryption (`cryptography`) |
-| Quality | pytest against Postgres, Node tests, an eval set for the assistant and the guard, a privacy guard |
-
-## Security and privacy controls
-
-| Control | How it works | Where |
-|---|---|---|
-| Isolation | The API connects as `bl_api`, a role without `BYPASSRLS`. Each request runs in one transaction that sets `app.user_id`; forced row-level security limits every table to that user. A privileged connection is used only by account deletion and the expiry job. | `backend/db.py`, `supabase/migrations/` |
-| Encryption at rest | Each user has a data key wrapped by `DATA_MASTER_KEY`, which lives in the environment, never in the database. Journal, settings, conversations and proposals are encrypted value by value with AES-256-GCM, bound to user, table and column. The service holds the keys: this protects database copies and backups, not data from the service itself. The master key rotates with `scripts/rewrap_keys.py`. | `backend/crypt.py`, `backend/store.py` |
-| Message guard | Every message is cleaned (control characters, length ≤ 2,000, at least one letter or digit) and classified by Claude Haiku as in scope, out of scope or manipulation. Out-of-scope and manipulation get a fixed reply and count toward a daily declined limit; a classifier failure refuses the message. The assistant's prompt repeats the scope as a second line. | `backend/guard.py`, `agent/system.md` |
-| Confirm before write | The assistant can only propose. The card is built by the engine from the entry itself, not from the model's words, and lists every posting a known pattern does not account for. Record appends at most once, and refuses when the book changed since the card. | `scripts/vault.py` (`describe`), `backend/assistant.py` |
-| Limits | A per-user rate limit; 50 questions and 100 Record or Discard answers a day (20 and 40 for sandboxes); a global daily spend cap reserved before every model request, the guard's included. Quotas, the spend cap and sandbox creation fail closed. | `backend/chat_limits.py`, `backend/kv.py` |
-| Consent and control | The assistant is off until the person turns it on through a consent screen that lists what is sent to Anthropic; a new consent text turns it off again. Chat retention: do not keep (default), 30 days, or until the portfolio or account is deleted; a shorter setting also applies to the conversations already kept. | `backend/agent/categories.py`, Privacy & data page |
-| Activity record | Newest first: what each request to Anthropic carried (written before it is sent), messages declined, proposals and their outcome, settings changes, exports. Descriptions name categories, never values. | `backend/store.py`, `backend/assistant.py` |
-| Export and deletion | One JSON download with journal, settings, preferences, conversations and activity. Deletion removes the rows, the Redis keys and the sign-in, immediately, after typing `DELETE`. Sandboxes are deleted 7 days after their last use. | `backend/me.py`, `backend/jobs.py` |
-| Account security | Optional TOTP second factor, enforced by the API (a password-only token of a user with a verified factor is refused); "Sign out everywhere". | `backend/me.py`, settings page |
+The engine (`scripts/vault.py`) decrypts a book per request, computes every view, checks
+drafts and appends entries behind a compare-and-set on the book version. The public demo
+serves precomputed JSON, plus `POST /api/compute` so settings edits recompute on the
+fictional data. Details and the request sequence are in
+[docs/architecture.md](docs/architecture.md).
 
 ## Evals
 
 `agent/evals/cases.json` holds the eval set for the assistant and the guard: the eight
-transaction types, missing information, a new instrument, figures that must match the
-engine, advice the assistant must not give, an injection in a message and in the book, a
-Spanish request, and the guard's scope cases. `scripts/agent_eval.py` drives the guard and
-the assistant in-process against the demo book with the real API and grades each case.
+transaction types, missing information, a new instrument, figures that must match the engine,
+advice the assistant must not give, an injection in a message and in the book, a Spanish
+request, and the guard's scope cases. `scripts/agent_eval.py` drives the guard and the
+assistant in-process against the demo book with the real API and grades each case.
 
 ```bash
 uv run python scripts/agent_eval.py                 # case count and cost estimate, no API call
 uv run python scripts/agent_eval.py --yes-spend --max-usd 10
-uv run python scripts/agent_eval.py --yes-spend --guard-model claude-sonnet-5-5 --case <id>
 ```
 
 The live run spends money and needs `ANTHROPIC_API_KEY`; it stops before the next request
@@ -160,117 +119,34 @@ Failed cases:
 | `yield-accrual` | The proposed entry did not carry the expected cost of 1.10 EUR. |
 | `plan-action` | The answer used directive wording ("buy", "sell") in advisor mode. |
 
-## Configuration
+The `sell` and `yield-accrual` expectations of that run could not pass: they looked for the
+draft's notation (`{}`, `{1.10 EUR}`), while the graded entry is the booked text, where the
+engine prints the resolved lots and their dates. The cases now check the booked form, and the
+prompt treats a commission as optional. No live run has measured these changes yet.
 
-| File | Variable | Contents |
-|---|---|---|
-| `lenses.yaml` | `LENSES_FILE` | Base currency, planning lens, lenses, cash pegs, benchmarks. |
-| `plan.yaml` | `PLAN_FILE` | Lens choices, savings goals, allocation rules, targets, notes. |
-| `pricing.yaml` | `PRICING_FILE` | Price sources for each instrument. |
-| `buckets.yaml` | `BUCKETS_FILE` | Which accounts belong to which allocation bucket, and how each is displayed. |
-
-Each lens is one of three kinds. `base` is the currency exchange rates are quoted in. `rate`
-is a currency quoted daily against the base. `real` is the base deflated by a price index.
-`presets/argentina/lenses.yaml` and `demo/lenses.yaml` show both shapes.
-
-The service's variables (database, encryption, Supabase, the assistant and its spend) are
-listed in [`docs/deploy.md`](docs/deploy.md).
-
-## Layout
-
-| Path | Contents |
-|---|---|
-| `scripts/portfolio.py` | The engine: allocation, drift, goals, targets, holdings, totals. |
-| `scripts/vault.py` | The engine's entry point for stored books: seed, draft gate, append, entry summaries, settings, views, journal. |
-| `scripts/record.py` | The validation gate for journal files on disk. |
-| `scripts/lenses.py`, `scripts/pricebook.py`, `scripts/fetch_prices.py` | Lens configuration, the lens price model and the daily price pipeline. |
-| `scripts/check.py`, `scripts/lens_check.py` | Ledger health gate and lens consistency check. |
-| `scripts/generate_demo.py`, `scripts/export_static.py` | The synthetic dataset in `demo/` and the static site's JSON. |
-| `scripts/agent_eval.py`, `agent/evals/` | The eval runner, grader and cases. |
-| `scripts/rewrap_keys.py` | Re-wraps every stored data key with the first master key, for rotation. |
-| `presets/argentina/` | Configuration for an Argentine portfolio: lenses, price sources, example plan. |
-| `backend/main.py` | FastAPI app: the public demo routes, `/api/me/*` and the expiry job. |
-| `backend/me.py` | Account routes: book, views, drafts, settings, preferences, activity, export, deletion, sandboxes. |
-| `backend/assistant.py`, `backend/agent/` | Assistant routes, the conversation loop, its tools and the consent categories. |
-| `backend/guard.py` | Message hygiene and the scope classifier. |
-| `backend/store.py`, `backend/crypt.py`, `backend/db.py` | Encrypted storage, envelope encryption, per-user transactions. |
-| `backend/chat_limits.py`, `backend/kv.py` | Quotas, the spend cap, rate limits. |
-| `backend/jobs.py` | Hourly expiry of conversations and idle sandboxes. |
-| `agent/system.md`, `agent/tools.json` | The assistant's prompt and tool schemas. |
-| `supabase/migrations/` | Postgres schema, row-level security, the `bl_api` role and grants. |
-| `frontend/` | SvelteKit app; `src/lib/account.svelte.js` and `src/lib/assistant.js` talk to the API. |
-| `docs/agent/` | Runbooks for an agent working on journal files on disk. |
-
-## Data locations
-
-Every data path comes from an environment variable; unset variables point to `demo/`. See
-`scripts/config.py` for the full list (`LEDGER_FILE`, `LENSES_FILE`, `PLAN_FILE`,
-`BUCKETS_FILE`, `PRICING_FILE`, `CHECK_FILE`, `PRICES_DIR`, `SNAPSHOT_LOG`, `FX_HISTORY_CSV`,
-`CONTRIBUTIONS_CSV`, `VALUATION_DATE`). The demo is valued on its last day, 2026-11-30, so
-its outputs are reproducible. All data in this repository is synthetic. See
-[`docs/ROADMAP.md`](docs/ROADMAP.md) for the plan of record.
-
-## Development
+## Quick start
 
 ```bash
-uv sync                                   # Python dependencies
-sh scripts/install_hooks.sh               # privacy-guard pre-commit hook
-uv run python scripts/portfolio.py        # engine output as JSON
-uv run uvicorn backend.main:app --host 127.0.0.1 --port 5001   # live API
+uv sync                                                        # Python dependencies
+uv run uvicorn backend.main:app --host 127.0.0.1 --port 5001   # local API
 
 cd frontend && npm ci
-npm run dev                               # static mode: reads frontend/static/data
-PUBLIC_DATA_MODE=live npm run dev         # live mode: proxies /api to 127.0.0.1:5001
+npm run dev                                                    # static mode, demo data
 ```
 
-## Running the service locally
+Static mode serves the demo data; settings edits call `POST /api/compute` on the local API,
+which needs no database. Accounts and the assistant need Postgres, Redis and keys; see
+[docs/development.md](docs/development.md).
 
-The account routes (`/api/me/*`) need Postgres, Supabase Auth, a master key and Redis.
-Without a database URL they answer 503 and the public demo keeps working; without the
-assistant's variables `/api/config` reports `assistant: false` and the rest works.
+## Documentation
 
-```bash
-npx supabase start                        # Postgres + Auth + migrations (supabase/config.toml)
-docker run -p 6379:6379 redis:7           # quotas, spend cap, rate limits
-
-export DATABASE_URL=postgresql://bl_api:<password>@127.0.0.1:54322/postgres
-export DATABASE_ADMIN_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
-export DATA_MASTER_KEY=k1:$(uv run python -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())")
-export REDIS_URL=redis://localhost:6379/0
-export SUPABASE_URL=http://127.0.0.1:54321
-export SUPABASE_ANON_KEY=<anon key printed by `npx supabase start`>
-export SUPABASE_SERVICE_ROLE_KEY=<service_role key printed by `npx supabase start`>
-uv run uvicorn backend.main:app --port 5001
-
-cd frontend && PUBLIC_DATA_MODE=live npm run dev
-```
-
-The `bl_api` role is created without a login by the migrations; give it one with
-`alter role bl_api login password '<password>'`. For API-only work any Postgres 16 will do:
-create a database, apply `tests/sql/auth_shim.sql` and `supabase/migrations/*.sql`, and sign
-test tokens with `SUPABASE_JWT_SECRET`. Asymmetric tokens (RS256, ES256) are verified
-against `SUPABASE_URL/auth/v1/.well-known/jwks.json`.
-
-## Checks (the same commands CI runs)
-
-```bash
-uv run python scripts/privacy_guard.py    # denylisted terms in tracked files (warns if no denylist)
-uv run pytest -q                          # test suite; TEST_DATABASE_URL points it at a Postgres
-uv run bean-check demo/ledger/main.beancount
-sh scripts/check.sh                       # ledger health gate
-uv run python scripts/lens_check.py       # lens consistency
-uv run python scripts/generate_demo.py --seed 42   # then: git diff --exit-code demo
-uv run python scripts/export_static.py             # then: git diff --exit-code frontend/static/data
-cd frontend && npm ci && npm test && npm run build
-```
-
-`scripts/lens_check.py` values every asset account in each declared lens and checks that no
-holding drops out of a lens, that rate lenses differ from the base and from one another, and
-that the inflation-adjusted lens sits below the base when inflation is positive.
-
-Generated files (`demo/`, `frontend/static/data/`) are committed; regenerating them must
-leave the tree unchanged.
+- [docs/architecture.md](docs/architecture.md): components, request sequence, code layout, data locations
+- [docs/security.md](docs/security.md): every privacy and security control and where it lives
+- [docs/development.md](docs/development.md): configuration files, running the full service locally, the checks CI runs
+- [docs/deploy.md](docs/deploy.md): deployment and the service's environment variables
+- [docs/articles/llm-and-the-ledger.md](docs/articles/llm-and-the-ledger.md): the design of the assistant's write path
+- [docs/ROADMAP.md](docs/ROADMAP.md): the plan of record
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT, see [`LICENSE`](LICENSE). All data in this repository is synthetic.
