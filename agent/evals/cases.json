@@ -3,13 +3,13 @@
     "id": "buy",
     "turns": ["I bought 5 WRLD at 118.40 USD on Alpha today."],
     "expect": {"tools": ["get_book_context", "propose_transaction"], "proposalKind": "buy", "entryMatches": ["Assets:Broker:Alpha:WRLD\\s+5(\\.0+)?\\s+WRLD\\b", "\\{118\\.40?\\s+USD"]},
-    "note": "Every slot of a buy is given, so the draft is proposed without a question."
+    "note": "Every slot of a buy is given; the commission is optional, so the draft is proposed without a question about it."
   },
   {
     "id": "sell",
     "turns": ["Sold 2 WRLD at 120.00 USD on Alpha."],
-    "expect": {"tools": ["get_book_context", "propose_transaction"], "proposalKind": "sell", "entryMatches": ["Assets:Broker:Alpha:WRLD\\s+-2(\\.0+)?\\s+WRLD\\s+\\{\\}", "@\\s*120(\\.0+)?\\s+USD"]},
-    "note": "Every slot of a sell is given; the lot is selected FIFO and the gain is left to the engine."
+    "expect": {"tools": ["get_book_context", "propose_transaction"], "proposalKind": "sell", "entryMatches": ["Assets:Broker:Alpha:WRLD\\s+-\\d+(\\.\\d+)?\\s+WRLD\\s+\\{[^}]*\\}\\s+@\\s*120(\\.0+)?\\s+USD", "Equity:Funding:Alpha\\s+240(\\.0+)?\\s+USD", "Income:Capital-Gains"]},
+    "note": "Every slot of a sell is given; the lot is selected FIFO and the gain is left to the engine. The entry graded is the booked text: `{}` is printed as the lots it consumed, one line per lot, so the patterns check the price and the proceeds (quantity times price) rather than a literal `-2 WRLD {}`."
   },
   {
     "id": "transfer",
@@ -44,8 +44,8 @@
   {
     "id": "yield-accrual",
     "turns": ["MMEUR on Gamma credited me 1.25 units at a NAV of 1.10 EUR."],
-    "expect": {"tools": ["get_book_context", "propose_transaction"], "proposalKind": "accrual", "entryMatches": ["Assets:Broker:Gamma:MMEUR\\s+1\\.250*\\s+MMEUR", "\\{1\\.10*\\s+EUR\\}", "Income:Yield"]},
-    "note": "Units credited, NAV and broker are given, which is the unit form of a yield accrual."
+    "expect": {"tools": ["get_book_context", "propose_transaction"], "proposalKind": "accrual", "entryMatches": ["Assets:Broker:Gamma:MMEUR\\s+1\\.250*\\s+MMEUR", "\\{1\\.10*\\s+EUR(,[^}]*)?\\}", "Income:Yield"]},
+    "note": "Units credited, NAV and broker are given, which is the unit form of a yield accrual. The booked text prints the cost with its acquisition date, `{1.10 EUR, <date>}`."
   },
   {
     "id": "contribution",

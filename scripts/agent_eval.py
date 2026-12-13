@@ -736,8 +736,14 @@ async def _live(cases: list[dict], args: argparse.Namespace, client: Any, model:
             print(_line(label, result["pass"], usage), flush=True)
             for failure in result["failures"]:
                 print(f"      - {failure}")
-            if not result["pass"] and transcript["turns"][-1].get("text"):
-                print(f"      answer: {transcript['turns'][-1]['text'][:300]!r}")
+            if not result["pass"]:
+                last = transcript["turns"][-1]
+                if last.get("text"):
+                    print(f"      answer: {last['text'][:300]!r}")
+                for number, proposal in enumerate(last.get("proposals", []), 1):
+                    print(f"      proposal {number}:")
+                    for line in proposal.get("entry", "").rstrip().splitlines():
+                        print(f"        {line}")
     finally:
         await client.close()
     print()
