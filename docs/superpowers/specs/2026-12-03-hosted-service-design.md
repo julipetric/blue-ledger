@@ -1,6 +1,6 @@
 # Hosted service: accounts, stored books and per-user settings
 
-Status: superseded by 2026-12-04-zero-knowledge-design.md for signed-in books
+Status: design record. Signed-in books follow 2026-12-05-server-assistant-and-trust-design.md.
 
 ## Intent
 

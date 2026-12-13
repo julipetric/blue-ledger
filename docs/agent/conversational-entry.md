@@ -88,7 +88,7 @@ The user may write in any language. The English verbs below are the reference fo
 
 | Type | Required slots |
 |------|----------------|
-| Buy | instrument, quantity, price, broker, currency, commission (included or separate?) |
+| Buy | instrument, quantity, price, broker, currency (commission optional) |
 | Sell | instrument, quantity, price, broker, currency |
 | Transfer | instrument, quantity, source broker, destination broker |
 | Fund subscription | fund, amount and currency, NAV of the day, broker |
@@ -99,12 +99,15 @@ The user may write in any language. The English verbs below are the reference fo
 
 **Rule:** if exactly one slot is missing or ambiguous, ask ONE clarifying question before
 drafting. If several are missing, ask for the most blocking one first. Never guess the broker or
-the exchange rate.
+the exchange rate, the price or the NAV.
+
+A commission is optional and never a reason to ask. When the owner gives one, book it on
+`Expenses:Commissions`; when it is not mentioned, draft without it and say in one short sentence
+that no commission was included, so it can be added. Never invent an amount.
 
 **Example clarifying questions:**
 - "Which broker was the purchase on: Alpha, Beta or Gamma?"
 - "Was the price in USD or EUR?"
-- "Does that price include the commission, or should I record it separately?"
 
 ---
 

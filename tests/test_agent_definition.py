@@ -114,3 +114,13 @@ def test_the_conflict_answer_of_a_proposal_is_described():
     needle = '`{"status": "conflict", "message"}`'
     assert needle in tools["propose_transaction"]["description"]
     assert needle in text
+
+
+def test_a_commission_is_optional_in_the_prompt_and_the_runbook():
+    root = Path(__file__).resolve().parents[1]
+    for path in (root / "agent" / "system.md", root / "docs" / "agent" / "conversational-entry.md"):
+        text = path.read_text(encoding="utf-8")
+        buy_row = next(line for line in text.splitlines() if line.startswith("| Buy |"))
+        assert "optional" in buy_row, path.name
+        assert "commission (included or separate" not in text, path.name
+        assert "Does that price include the commission" not in text, path.name

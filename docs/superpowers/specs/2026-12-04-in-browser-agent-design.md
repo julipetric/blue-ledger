@@ -1,5 +1,7 @@
 # In-browser agent: ask and record over books the server cannot read
 
+> **Status: superseded** by [2026-12-05-server-assistant-and-trust-design.md](2026-12-05-server-assistant-and-trust-design.md). Kept as a design record; it does not describe the current product.
+
 Status: superseded by 2026-12-05-server-assistant-and-trust-design.md.
 
 ## Intent

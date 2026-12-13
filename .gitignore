@@ -33,3 +33,10 @@ pending/
 # Supabase CLI local state
 supabase/.branches/
 supabase/.temp/
+
+# Claude Code local state
+.claude/
+
+# Retired in-browser engine build (Pyodide); no tracked script generates it
+frontend/.engine-cache/
+frontend/static/engine/
