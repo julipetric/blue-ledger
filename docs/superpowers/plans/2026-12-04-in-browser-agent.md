@@ -1,5 +1,7 @@
 # In-Browser Agent Implementation Plan
 
+> **Status: superseded** by [2026-12-05-server-assistant-and-trust-design.md](../specs/2026-12-05-server-assistant-and-trust-design.md). Kept as a design record; it does not describe the current product.
+
 Status: superseded by `2026-12-09-server-assistant-and-trust.md`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
