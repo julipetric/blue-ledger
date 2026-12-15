@@ -22,11 +22,11 @@ continues the conversation with a model request, so each counts against DECISION
 Every limit fails closed: when Redis is missing or a Redis call fails, the check raises
 `Limited(503, ...)`, so no request is sent upstream without its limits having been counted.
 
-Spend is reserved before each upstream request: `reserve` adds the request's worst case to
-the day's counter with one atomic INCRBY and refuses when the new total is above the cap, so
-concurrent requests can never jointly pass it. The reservation is then corrected to the
-usage the upstream reported (`Reservation.settle`) or given back when the request never
-reached the upstream (`Reservation.release`). A reservation that is neither settled nor
+Spend is reserved before each request to the model provider: `reserve` adds the request's worst
+case to the day's counter with one atomic INCRBY and refuses when the new total is above the cap,
+so concurrent requests can never jointly pass it. The reservation is then corrected to the
+usage the provider reported (`Reservation.settle`) or given back when the request generated
+nothing (`Reservation.release`). A reservation that is neither settled nor
 released stays counted in full.
 """
 
@@ -39,6 +39,7 @@ from datetime import datetime, timedelta, timezone
 import redis
 
 from backend import kv
+from backend.agent.categories import CONSENT_PROVIDER
 from scripts import config
 
 log = logging.getLogger(__name__)
@@ -71,12 +72,15 @@ def _now() -> datetime:
 
 
 def enabled() -> bool:
-    """Whether every setting the assistant needs is present: key, cap, the prices of the
-    assistant model and of the guard model, and Redis.
+    """Whether every setting the assistant needs is present: a known provider that is the one
+    the consent text names (CONSENT_PROVIDER), its key, the cap, the prices of the assistant model
+    and of the guard model, and Redis.
 
     Creating the Redis client does not connect, so this never contacts the server.
     """
-    if not (config.anthropic_api_key() and config.chat_daily_usd_cap()
+    if config.llm_provider() is None or config.llm_provider_name() != CONSENT_PROVIDER:
+        return False
+    if not (config.llm_api_key() and config.chat_daily_usd_cap()
             and config.chat_price_input() and config.chat_price_output()
             and config.guard_price_input() and config.guard_price_output()):
         return False

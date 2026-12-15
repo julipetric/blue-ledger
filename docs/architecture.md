@@ -72,7 +72,7 @@ sequenceDiagram
 | Ledger and engine | beancount 3, beanquery, Python 3.12 |
 | Frontend | SvelteKit 2, Svelte 5, ECharts |
 | API | FastAPI on Vercel Functions, Server-Sent Events for the assistant |
-| Model access | Anthropic Python SDK; guard on Claude Haiku 5.5 with structured output |
+| Model access | A provider port (`backend/llm/`) with one adapter, on the Anthropic Python SDK; guard on Claude Haiku 5.5 with structured output |
 | Data | Supabase (Postgres, Auth), Upstash Redis |
 | Crypto | AES-256-GCM envelope encryption (`cryptography`) |
 | Quality | pytest against Postgres, Node tests, an eval set for the assistant and the guard, a privacy guard |
@@ -93,6 +93,7 @@ sequenceDiagram
 | `backend/main.py` | FastAPI app: the public demo routes, `/api/me/*` and the expiry job. |
 | `backend/me.py` | Account routes: book, views, drafts, settings, preferences, activity, export, deletion, sandboxes. |
 | `backend/assistant.py`, `backend/agent/` | Assistant routes, the conversation loop, its tools and the consent categories. |
+| `backend/llm/` | The model provider port, its registry and the Anthropic adapter, the only module that imports a provider's SDK. |
 | `backend/guard.py` | Message hygiene and the scope classifier. |
 | `backend/store.py`, `backend/crypt.py`, `backend/db.py` | Encrypted storage, envelope encryption, per-user transactions. |
 | `backend/chat_limits.py`, `backend/kv.py` | Quotas, the spend cap, rate limits. |
@@ -101,6 +102,26 @@ sequenceDiagram
 | `supabase/migrations/` | Postgres schema, row-level security, the `bl_api` role and grants. |
 | `frontend/` | SvelteKit app; `src/lib/account.svelte.js` and `src/lib/assistant.js` talk to the API. |
 | `docs/agent/` | Runbooks for an agent working on journal files on disk. |
+
+## Model provider
+
+The assistant and the guard call the model through `backend/llm/port.py`: one streaming request
+for the conversation, one structured request for the guard, and the worst-case usage of each for
+the spend cap. The adapter owns everything specific to a provider: request parameters, refusal
+fallbacks, prompt caching, how usage is billed and what an error means. Conversations are stored
+in the port's message format; blocks an adapter adds of its own, such as signed thinking, are
+kept and sent back untouched.
+
+To change provider:
+
+1. Write `backend/llm/<name>.py` and register it in `backend/llm/__init__.py` and in
+   `LLM_PROVIDERS` (`scripts/config.py`). Add its SDK to `pyproject.toml` and
+   `api/requirements.txt`. The adapter leaves out opaque blocks of other providers.
+2. Rewrite the consent and privacy texts that name the recipient, in both locales, then set
+   `CONSENT_PROVIDER` and raise `CONSENT_VERSION` (`backend/agent/categories.py`). The assistant
+   stays off while the configured provider is not the one the consent text names.
+3. Run the evals (`scripts/agent_eval.py`) on the new models.
+4. Set the key, `CHAT_MODEL`, `GUARD_MODEL`, their prices and `LLM_PROVIDER` ([deploy.md](deploy.md)).
 
 ## Data locations
 

@@ -1,8 +1,8 @@
 """The assistant routes: guard, quotas, spend, proposals, storage and activity.
 
-CI never reaches the real API: `assistant.upstream` is replaced by a fake that answers the guard's
-classifier request and the model's streaming requests from a script and records the arguments of
-each call. Redis is `fakeredis`; the database is a real Postgres named by TEST_DATABASE_URL, whose
+CI never reaches the real API: `assistant.upstream` is replaced by the Anthropic adapter over a fake
+SDK client that answers the guard's classifier request and the model's streaming requests from a
+script and records the arguments of each call. Redis is `fakeredis`; the database is a real Postgres named by TEST_DATABASE_URL, whose
 data the routes read and write as the restricted role.
 """
 
@@ -35,7 +35,9 @@ psycopg = pytest.importorskip("psycopg")
 
 from backend import assistant, auth, chat_limits, db, kv  # noqa: E402
 from backend.agent import categories  # noqa: E402
-from backend.agent.categories import CONSENT_VERSION  # noqa: E402
+from backend.agent.categories import CONSENT_PROVIDER, CONSENT_VERSION  # noqa: E402
+from backend.llm import port  # noqa: E402
+from backend.llm.anthropic_api import AnthropicProvider  # noqa: E402
 from backend.main import app  # noqa: E402
 from backend.store import Store  # noqa: E402
 from scripts import config  # noqa: E402
@@ -213,7 +215,8 @@ def api(bl_api_url, vault_db_url, monkeypatch, server):
 @pytest.fixture
 def fake(monkeypatch):
     upstream = FakeUpstream()
-    monkeypatch.setattr(assistant, "upstream", lambda: upstream)
+    provider = AnthropicProvider(upstream)
+    monkeypatch.setattr(assistant, "upstream", lambda: provider)
     return upstream
 
 
@@ -348,6 +351,52 @@ def test_503_unless_everything_the_assistant_needs_is_set(api, user, fake, monke
     assert decide(api, user, uuid.uuid4(), "discard").status_code == 503
     assert fake.calls == []
     assert api.get("/api/config").json()["assistant"] is False
+
+
+def refused_everywhere(api, user, fake):
+    assert ask(api, user).status_code == 503
+    assert decide(api, user, uuid.uuid4(), "record").status_code == 503
+    assert decide(api, user, uuid.uuid4(), "discard").status_code == 503
+    assert fake.calls == []
+    assert api.get("/api/config").json()["assistant"] is False
+
+
+def test_503_for_a_provider_nobody_configured(api, user, fake, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "no-such-provider")
+    refused_everywhere(api, user, fake)
+
+
+def test_503_for_a_provider_the_consent_text_does_not_name(api, user, fake, monkeypatch):
+    """A provider the configuration knows, with its key and prices, is still off: the people who
+    consented agreed to send their data to CONSENT_PROVIDER and nobody else."""
+    other = config.LlmProvider("Other Co", "OTHER_API_KEY", "other-chat", "other-guard")
+    monkeypatch.setitem(config.LLM_PROVIDERS, "other", other)
+    monkeypatch.setenv("OTHER_API_KEY", "key")
+    monkeypatch.setenv("LLM_PROVIDER", "other")
+    monkeypatch.setenv("GUARD_PRICE_INPUT", "1")
+    monkeypatch.setenv("GUARD_PRICE_OUTPUT", "1")
+    assert config.llm_provider() is other and config.llm_api_key() == "key"
+    assert "other" != CONSENT_PROVIDER
+    refused_everywhere(api, user, fake)
+
+
+def test_503_for_a_guard_model_without_prices(api, user, fake, monkeypatch):
+    """The default guard prices describe the default guard model only."""
+    monkeypatch.setenv("GUARD_MODEL", "some-other-guard-model")
+    assert config.guard_price_input() is None and config.guard_price_output() is None
+    refused_everywhere(api, user, fake)
+    monkeypatch.setenv("GUARD_PRICE_INPUT", "1")
+    assert ask(api, user).status_code == 503  # one price is not enough
+    monkeypatch.setenv("GUARD_PRICE_OUTPUT", "2")
+    assert ask(api, user).status_code == 200
+    assert fake.of("guard")[0]["model"] == "some-other-guard-model"
+
+
+@pytest.mark.parametrize("locale", ["en", "es"])
+def test_the_consent_text_names_the_provider_of_the_configuration(locale):
+    source = (ROOT / "frontend" / "src" / "lib" / "locales" / locale / "assistant.js").read_text(encoding="utf-8")
+    intro = re.search(r'"assistant\.consent\.intro":\s*"(.*)"', source).group(1)
+    assert config.LLM_PROVIDERS[CONSENT_PROVIDER].label in intro
 
 
 def test_config_lists_the_categories_and_the_consent_version(api):
@@ -520,7 +569,9 @@ def test_a_classifier_failure_fails_closed_and_is_logged_with_its_cause(api, use
     assert LEAK not in response.text and fake.of("turn") == []
     assert "message_declined" not in kinds(api, user)
     record = next(r for r in caplog.records if r.getMessage() == "the message guard is unavailable")
-    assert isinstance(record.exc_info[1].__cause__, type(error))
+    refused = record.exc_info[1]
+    assert isinstance(refused.__cause__, port.ProviderError)
+    assert isinstance(refused.__cause__.__cause__, type(error))
 
 
 # --- quotas --------------------------------------------------------------------------------
@@ -786,7 +837,8 @@ def test_upstream_errors_do_not_leak_text(api, user, fake, caplog, failure, mess
     assert event_of(response, "error")["message"] == message
     [record] = [r for r in caplog.records if r.getMessage() in (
         "an assistant turn failed", "an assistant request failed")]
-    assert record.exc_info[1] is failure  # the cause is logged on the server
+    logged = record.exc_info[1]  # the cause is logged on the server
+    assert logged is failure or (isinstance(logged, port.ProviderError) and logged.__cause__ is failure)
     assert "my private question" not in caplog.text
 
 
@@ -1109,7 +1161,7 @@ def test_the_real_client_streams_the_request_the_server_builds_and_its_reply_is_
         pass
 
     sent_log = SimpleNamespace(sync=nothing)
-    sent = asyncio.run(assistant._Sender(client, "user", reservation, lambda: True, sent_log)(
+    sent = asyncio.run(assistant._Sender(AnthropicProvider(client), "user", reservation, lambda: True, sent_log)(
         [{"role": "user", "content": [text("hi")]}], chunks.append))
     assert sent == {"content": [{"type": "text", "text": "Hello"}], "stop_reason": "end_turn"}
     assert chunks == ["Hello"]
@@ -1414,3 +1466,85 @@ def test_a_lone_surrogate_is_never_a_server_error(api, user, fake):
     assert response.status_code == 200 and names(response)[-1] == "done"
     sent = fake.of("turn")[0]["messages"][0]["content"][0]["text"]
     assert sent == "What do I hold  now?"
+
+
+# --- a provider that is not Anthropic ------------------------------------------------------
+
+
+class FakeProvider:
+    """A `port.Provider` without any SDK: replies are scripted as `(blocks, stop_reason, usage)`.
+
+    Its replies carry a block type of their own (`vendor_reasoning`), which only this provider
+    reads, so a test can tell whether the application hands it back untouched."""
+
+    VERDICT_USAGE = port.Usage(100, 10, Decimal(100), Decimal(10))
+
+    def __init__(self):
+        self.script: list[tuple[list[dict], str, port.Usage]] = []
+        self.requests: list[dict] = []
+        self.closed = 0
+
+    async def complete(self, *, model, system, text, schema, max_tokens, effort, timeout):
+        return port.Completion(json.dumps({"verdict": "in_scope"}), "end_turn", self.VERDICT_USAGE)
+
+    async def stream_reply(self, *, model, system, tools, messages, max_tokens, effort, on_text):
+        self.requests.append({"model": model, "messages": json.loads(json.dumps(messages))})
+        blocks, stop_reason, usage = self.script.pop(0)
+        for block in blocks:
+            if block["type"] == "text":
+                on_text(block["text"])
+        return port.Reply(json.loads(json.dumps(blocks)), stop_reason, usage)
+
+    def completion_ceiling(self, model, request_bytes, max_tokens):
+        return port.Usage(request_bytes, max_tokens, Decimal(request_bytes), Decimal(max_tokens))
+
+    def reply_ceiling(self, model, request_bytes, max_tokens):
+        return port.Usage(request_bytes, max_tokens, Decimal(request_bytes), Decimal(max_tokens))
+
+    async def close(self):
+        self.closed += 1
+
+
+def vendor(label):
+    return {"type": "vendor_reasoning", "blob": label, "nested": {"keep": [1, 2, 3]}}
+
+
+def test_a_provider_without_the_sdk_runs_a_question_a_tool_call_a_proposal_and_a_record(
+        api, user, server, vault_db_url, monkeypatch):
+    provider = FakeProvider()
+    monkeypatch.setattr(assistant, "upstream", lambda: provider)
+    first, second, third = vendor("one"), vendor("two"), vendor("three")
+    usages = [port.Usage(1000, 100, Decimal(900), Decimal(100)), port.Usage(2000, 50, Decimal(1500), Decimal(50)),
+              port.Usage(500, 20, Decimal(400), Decimal(20))]
+    provider.script = [
+        ([first, text("Looking."), tool_use("tu_1", "get_book_context", {})], "tool_use", usages[0]),
+        ([second, text("A card follows."),
+          tool_use("tu_p", "propose_transaction", {"draft": BUY, "summary": "Buy 10 WRLD"})], "tool_use", usages[1]),
+        ([third, text("Recorded.")], "end_turn", usages[2]),
+    ]
+    response = ask(api, user, "Record a buy of 10 WRLD on Alpha at 117.10 USD")
+    assert names(response) == ["conversation", "text", "activity", "text", "activity", "proposal", "done"]
+    proposal, cid = event_of(response, "proposal")["id"], conversation_of(response)
+    # The opaque block went back to the provider exactly as it came.
+    [question, tool_step] = provider.requests
+    assert tool_step["messages"][1] == {"role": "assistant", "content": [
+        first, text("Looking."), tool_use("tu_1", "get_book_context", {})]}
+    assert tool_step["messages"][2]["content"][0]["tool_use_id"] == "tu_1"
+    assert question["model"] == tool_step["model"] == config.chat_model()
+    # It is stored with the conversation, so it survives to the continuation.
+    with db.user_tx(user[0]) as conn:
+        stored = Store(conn, user[0]).conversation(cid).messages
+    assert stored[-2]["content"][0] == second
+    decided = decide(api, user, proposal, "record")
+    assert names(decided) == ["decision", "text", "done"] and event_of(decided, "decision")["status"] == "recorded"
+    continuation = provider.requests[2]["messages"]
+    assert [m["content"][0] for m in continuation if m["role"] == "assistant"] == [first, second]
+    assert continuation[-1]["content"][0] == {
+        "type": "tool_result", "tool_use_id": "tu_p", "content": '{"status":"recorded"}'}
+    # The reservation of every request settles to the usage the provider reported.
+    prices = (Decimal(PRICE_IN), Decimal(PRICE_OUT))
+    assert spend(server) == FakeProvider.VERDICT_USAGE.cost(Decimal("0.1"), Decimal("0.5")) + sum(
+        usage.cost(*prices) for usage in usages)
+    sent = descriptions(api, user, "assistant_sent")
+    assert len(sent) == 2 and all(d.startswith("Sent to Anthropic: ") for d in sent)
+    assert provider.closed == 2  # one per HTTP request
