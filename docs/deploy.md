@@ -68,11 +68,13 @@ everything else works.
 | `SUPABASE_SERVICE_ROLE_KEY` | none | deleting the sign-in on account deletion and sandbox expiry |
 | `SUPABASE_JWT_SECRET` | none | only for projects that sign tokens with HS256 |
 | `CRON_SECRET` | none | the expiry job; Vercel sends it as `Authorization: Bearer`; 16+ characters |
+| `LLM_PROVIDER` | `anthropic` | the model provider; the assistant is off unless it is the one the consent text names |
 | `ANTHROPIC_API_KEY` | none | the assistant and the guard |
 | `CHAT_MODEL` | `claude-opus-5-5` | the assistant's model |
+| `GUARD_MODEL` | `claude-haiku-5-5` | the guard's model |
 | `CHAT_DAILY_USD_CAP` | none | USD the assistant and the guard may spend per UTC day, across all users |
 | `CHAT_PRICE_INPUT`, `CHAT_PRICE_OUTPUT` | none | USD per million input and output tokens of `CHAT_MODEL` |
-| `GUARD_PRICE_INPUT`, `GUARD_PRICE_OUTPUT` | `0.10`, `0.50` | USD per million tokens of the guard model (Claude Haiku 5.5) |
+| `GUARD_PRICE_INPUT`, `GUARD_PRICE_OUTPUT` | `0.10`, `0.50` | USD per million tokens of `GUARD_MODEL`; the defaults are those of Claude Haiku 5.5, and any other guard model needs both set |
 
 The assistant is on for the deployment only when `ANTHROPIC_API_KEY`, `CHAT_DAILY_USD_CAP`,
 both chat prices, Redis and `DATABASE_URL` are all present. Prices per million tokens:

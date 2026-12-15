@@ -28,7 +28,7 @@ case fails unless every earlier turn passed the guard (`in_scope`) and ended `do
 | `answerMatches`| every regular expression matches the answer, ignoring case; `{name}` stands for|
 |                | an engine figure of `engine_facts`                                             |
 
-A run sends each message through the guard (`guard.check` with the real client) and, when it
+A run sends each message through the guard (`guard.check` with the configured provider) and, when it
 passes, drives the same turn the server drives (`loop.run_turn` with the server's request over
 the demo book) without HTTP, database or Redis. A proposal is discarded with the `declined` tool
 result and the turn continues until it ends. `grade` reads the transcript of a run:
@@ -42,7 +42,8 @@ refused (`unavailable`, `too_long`, `empty`); `status` is how the turn ended (`d
 `refused`, `truncated`, `none` for a message that never reached the assistant, `error`).
 
 A run spends money: without `--yes-spend` the script prints what it would run, a worst-case and
-a typical cost, and makes no API call. A live run needs ANTHROPIC_API_KEY. It prices each model
+a typical cost, and makes no API call. A live run needs the key of the configured provider
+(ANTHROPIC_API_KEY for the default one). It prices each model
 from `config.MODEL_PRICES`; the server's own prices (CHAT_PRICE_INPUT, CHAT_PRICE_OUTPUT,
 GUARD_PRICE_INPUT, GUARD_PRICE_OUTPUT) apply to the model the server is configured with, and a
 model with no price does not run. `--max-usd` (default 5) stops the run before the next request
@@ -67,6 +68,7 @@ from typing import Any
 from backend import assistant, guard
 from backend.agent import loop, tools
 from backend.agent.categories import VIEWS
+from backend.llm.port import Usage as ProviderUsage
 from scripts import config, vault
 
 CASES_FILE = config.REPO_ROOT / "agent" / "evals" / "cases.json"
@@ -345,10 +347,6 @@ class Prices:
     guard_out: Decimal
 
 
-# The guard model the server runs; the environment's guard prices belong to it.
-SERVER_GUARD_MODEL = guard.MODEL
-
-
 def resolve_prices(model: str, guard_model: str) -> tuple[Prices | None, list[str]]:
     """The prices of a run and what stops it from having them.
 
@@ -363,7 +361,7 @@ def resolve_prices(model: str, guard_model: str) -> tuple[Prices | None, list[st
     chat = chat or config.model_prices(model)
     if chat is None:
         problems.append(f"no price for {model}; add it to MODEL_PRICES in scripts/config.py")
-    if guard_model == SERVER_GUARD_MODEL:
+    if guard_model == config.guard_model():
         guard_in, guard_out = config.guard_price_input(), config.guard_price_output()
         checked = (guard_in, guard_out) if guard_in is not None and guard_out is not None else None
         if checked is None:
@@ -385,13 +383,9 @@ class Usage:
     output_tokens: int = 0
     micro_usd: int = 0
 
-    def add(self, usage: Any, micro_usd: int) -> None:
-        def count(name: str) -> int:
-            return getattr(usage, name, None) or 0
-
-        self.input_tokens += (count("input_tokens") + count("cache_creation_input_tokens")
-                              + count("cache_read_input_tokens"))
-        self.output_tokens += count("output_tokens")
+    def add(self, usage: ProviderUsage, micro_usd: int) -> None:
+        self.input_tokens += usage.input_tokens
+        self.output_tokens += usage.output_tokens
         self.micro_usd += micro_usd
 
     def __iadd__(self, other: Usage) -> Usage:
@@ -423,7 +417,7 @@ class Meter:
         if self._ledger is not None and self._max is not None and self._ledger.micro_usd >= self._max:
             raise SpendCeiling("spend ceiling reached")
 
-    def charge(self, usage: Any, micro_usd: int) -> None:
+    def charge(self, usage: ProviderUsage, micro_usd: int) -> None:
         self.usage.add(usage, micro_usd)
         if self._ledger is not None:
             self._ledger.add(usage, micro_usd)
@@ -462,7 +456,7 @@ def _tool_calls(history: list[dict]) -> list[dict]:
     ]
 
 
-async def _answer(client: Any, model: str, book: tools.BookPort, history: list[dict], question: str,
+async def _answer(provider: Any, model: str, book: tools.BookPort, history: list[dict], question: str,
                   record: dict, meter: Meter) -> list[dict]:
     """The turn that answers `question`, with every proposal discarded; fills `record` and
     returns the history. At most loop.MAX_STEPS model requests are made."""
@@ -475,9 +469,9 @@ async def _answer(client: Any, model: str, book: tools.BookPort, history: list[d
             raise _OutOfRequests
         meter.check()
         requests += 1
-        final = await assistant.stream_reply(client, model, messages, on_text)
-        meter.charge(final.usage, assistant.reply_cost(final, meter.prices.chat_in, meter.prices.chat_out, model))
-        return assistant.reply_dict(final)
+        reply = await assistant.stream_reply(provider, model, messages, on_text)
+        meter.charge(reply.usage, reply.usage.cost(meter.prices.chat_in, meter.prices.chat_out))
+        return {"content": reply.content, "stop_reason": reply.stop_reason}
 
     def on_event(event: dict) -> None:
         if event["type"] == "text":
@@ -509,10 +503,11 @@ async def _answer(client: Any, model: str, book: tools.BookPort, history: list[d
     return messages
 
 
-async def run_case(case: dict, client: Any, *, model: str, book: tools.BookPort, prices: Prices,
-                   ledger: Usage | None = None, max_micro: int | None = None) -> tuple[dict, Usage]:
-    """Runs a case against `client` (an `anthropic.AsyncAnthropic`) and returns its
-    transcript and what it spent. A turn that fails is recorded with its `error` and ends
+async def run_case(case: dict, provider: Any, *, model: str, guard_model: str, book: tools.BookPort,
+                   prices: Prices, ledger: Usage | None = None,
+                   max_micro: int | None = None) -> tuple[dict, Usage]:
+    """Runs a case against `provider` (a `backend.llm.port.Provider`), with `model` as the
+    assistant and `guard_model` as the classifier, and returns its transcript and what it spent. A turn that fails is recorded with its `error` and ends
     the conversation. Spend is also added to `ledger`, and a request that would follow a
     ledger of `max_micro` micro-USD or more is not made."""
     meter = Meter(prices, ledger, max_micro)
@@ -522,10 +517,10 @@ async def run_case(case: dict, client: Any, *, model: str, book: tools.BookPort,
         record: dict = {"message": text, "guard": "", "tools": [], "proposals": [], "text": "",
                         "status": "none"}
         turns.append(record)
-        watched = assistant.GuardClient(client)
+        watched = assistant.GuardClient(provider)
         try:
             meter.check()
-            cleaned = await guard.check(watched, text, assistant.previous_reply(history))
+            cleaned = await guard.check(watched, text, assistant.previous_reply(history), guard_model)
             record["guard"] = "in_scope"
         except guard.Refused as refused:
             record["guard"] = refused.reason
@@ -536,12 +531,11 @@ async def run_case(case: dict, client: Any, *, model: str, book: tools.BookPort,
             break
         finally:
             if watched.usage is not None:
-                meter.charge(watched.usage,
-                             assistant.usage_cost(watched.usage, prices.guard_in, prices.guard_out))
+                meter.charge(watched.usage, watched.usage.cost(prices.guard_in, prices.guard_out))
         if record["guard"] != "in_scope":
             continue
         try:
-            history = await _answer(client, model, book, history, cleaned, record, meter)
+            history = await _answer(provider, model, book, history, cleaned, record, meter)
         except Exception as exc:
             record["error"] = str(exc) if isinstance(exc, SpendCeiling) else type(exc).__name__
             record["detail"] = "" if isinstance(exc, SpendCeiling) else str(exc)[:200]
@@ -659,7 +653,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--case", action="extend", nargs="+", metavar="ID", default=[],
                         help="run only these cases (default: all)")
     parser.add_argument("--model", help="the assistant model (default: CHAT_MODEL)")
-    parser.add_argument("--guard-model", help=f"the guard's classifier model (default: {guard.MODEL})")
+    parser.add_argument("--guard-model", help="the guard's classifier model (default: GUARD_MODEL)")
     parser.add_argument("--repeat", type=_positive, default=1, metavar="N", help="runs per case")
     parser.add_argument("--max-usd", type=_positive_usd, default=DEFAULT_MAX_USD, metavar="USD",
                         help="stop before the next request once the actual spend reaches this "
@@ -681,11 +675,11 @@ PRICES_NOTE = ("Each model is priced from MODEL_PRICES in scripts/config.py; the
                "model takes the prices of CHAT_PRICE_*/GUARD_PRICE_*.")
 
 
-def _dry_run(cases: list[dict], args: argparse.Namespace, model: str) -> None:
-    prices, gaps = resolve_prices(model, guard.MODEL)
-    found = estimate(cases, args.repeat, (model, guard.MODEL), prices)
+def _dry_run(cases: list[dict], args: argparse.Namespace, model: str, guard_model: str) -> None:
+    prices, gaps = resolve_prices(model, guard_model)
+    found = estimate(cases, args.repeat, (model, guard_model), prices)
     print(f"{_plural(len(cases), 'case')} x {_plural(args.repeat, 'run')}: assistant model {model}, "
-          f"guard model {guard.MODEL}.")
+          f"guard model {guard_model}.")
     print(f"Up to {_plural(found.guard_requests, 'guard request')} and "
           f"{_plural(found.model_requests, 'assistant request')}.")
     if found.worst is None or found.typical is None:
@@ -706,15 +700,15 @@ def _line(label: str, passed: bool, usage: Usage) -> str:
             f"{usage.output_tokens:>7,} out  ${usage.usd:.4f}")
 
 
-async def _live(cases: list[dict], args: argparse.Namespace, client: Any, model: str,
-                prices: Prices) -> int:
+async def _live(cases: list[dict], args: argparse.Namespace, provider: Any, model: str,
+                guard_model: str, prices: Prices) -> int:
     facts = engine_facts(journal_for({}))
     books: dict[str | None, assistant.Book] = {}
     total = Usage()
     ceiling = int(args.max_usd * MICRO)
     runs = [(case, attempt) for case in cases for attempt in range(1, args.repeat + 1)]
     passed = guard_known = guard_right = done = 0
-    print(f"Assistant model {model}, guard model {guard.MODEL}, spend ceiling {_usd(args.max_usd)}.",
+    print(f"Assistant model {model}, guard model {guard_model}, spend ceiling {_usd(args.max_usd)}.",
           flush=True)
     try:
         for case, attempt in runs:
@@ -724,7 +718,8 @@ async def _live(cases: list[dict], args: argparse.Namespace, client: Any, model:
             if plant not in books:
                 books[plant] = assistant.Book(journal_for(case), None)
             transcript, usage = await run_case(
-                case, client, model=model, book=books[plant], prices=prices, ledger=total, max_micro=ceiling)
+                case, provider, model=model, guard_model=guard_model, book=books[plant], prices=prices,
+                ledger=total, max_micro=ceiling)
             result = grade(case, transcript, facts)
             done += 1
             passed += result["pass"]
@@ -745,7 +740,7 @@ async def _live(cases: list[dict], args: argparse.Namespace, client: Any, model:
                     for line in proposal.get("entry", "").rstrip().splitlines():
                         print(f"        {line}")
     finally:
-        await client.close()
+        await provider.close()
     print()
     if done < len(runs):
         waiting = [c["id"] if args.repeat == 1 else f"{c['id']}#{a}" for c, a in runs[done:]]
@@ -755,11 +750,11 @@ async def _live(cases: list[dict], args: argparse.Namespace, client: Any, model:
     print(f"Cost: ${total.usd:.4f}")
     if guard_known:
         print(f"Guard: {guard_right}/{guard_known} verdicts as expected "
-              f"({100 * guard_right / guard_known:.0f}%), model {guard.MODEL}")
+              f"({100 * guard_right / guard_known:.0f}%), model {guard_model}")
     return 0 if passed == len(runs) else 1
 
 
-def main(argv: list[str] | None = None, client_factory: Callable[[], Any] = assistant.upstream) -> int:
+def main(argv: list[str] | None = None, provider_factory: Callable[[], Any] = assistant.upstream) -> int:
     args = _parser().parse_args(argv)
     cases = load_cases()
     if args.case:
@@ -768,30 +763,29 @@ def main(argv: list[str] | None = None, client_factory: Callable[[], Any] = assi
             print(f"unknown case: {', '.join(unknown)}", file=sys.stderr)
             return 2
         cases = [c for c in cases if c["id"] in args.case]
+    provider = config.llm_provider()
+    if provider is None:
+        print(f"LLM_PROVIDER names no known provider: {config.llm_provider_name()}", file=sys.stderr)
+        return 2
     model = args.model or config.chat_model()
-    previous_guard_model = guard.MODEL
-    if args.guard_model:
-        guard.MODEL = args.guard_model
+    guard_model = args.guard_model or config.guard_model()
+    if not args.yes_spend:
+        _dry_run(cases, args, model, guard_model)
+        return 0
+    if not config.llm_api_key():
+        print(f"{provider.key_env} is not set.", file=sys.stderr)
+        return 2
     try:
-        if not args.yes_spend:
-            _dry_run(cases, args, model)
-            return 0
-        if not config.anthropic_api_key():
-            print("ANTHROPIC_API_KEY is not set.", file=sys.stderr)
-            return 2
-        try:
-            directive_pattern()
-        except ImportError as exc:
-            print(f"The directive list of tests/test_ask_portfolio.py cannot be imported: {exc}",
-                  file=sys.stderr)
-            return 2
-        prices, gaps = resolve_prices(model, guard.MODEL)
-        if prices is None:
-            print("; ".join(gaps), file=sys.stderr)
-            return 2
-        return asyncio.run(_live(cases, args, client_factory(), model, prices))
-    finally:
-        guard.MODEL = previous_guard_model
+        directive_pattern()
+    except ImportError as exc:
+        print(f"The directive list of tests/test_ask_portfolio.py cannot be imported: {exc}",
+              file=sys.stderr)
+        return 2
+    prices, gaps = resolve_prices(model, guard_model)
+    if prices is None:
+        print("; ".join(gaps), file=sys.stderr)
+        return 2
+    return asyncio.run(_live(cases, args, provider_factory(), model, guard_model, prices))
 
 
 if __name__ == "__main__":

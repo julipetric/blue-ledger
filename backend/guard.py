@@ -6,7 +6,8 @@ Two stages, both of which must pass:
    and invisible format characters such as zero-width and bidirectional controls (Cf) are
    removed, except line breaks and tabs; the text is trimmed, and it must have at most
    MAX_CHARS characters and at least one letter or digit.
-2. `classify` (one structured request to the classifier model): the answer is one of
+2. `classify` (one structured request to the classifier model, through the model provider of
+   backend/llm/port.py): the answer is one of
    `in_scope`, `out_of_scope` or `manipulation`. The person's message is data to classify: it
    travels in the user turn between `<message>` tags with `&`, `<` and `>` escaped, never in
    the system prompt. The previous assistant reply, when there is one, travels the same way
@@ -23,10 +24,11 @@ from __future__ import annotations
 
 import json
 import unicodedata
-from typing import Any
+
+from backend.llm.port import Completion, Provider
+from scripts import config
 
 MAX_CHARS = 2000
-MODEL = "claude-haiku-5-5"
 EFFORT = "low"
 MAX_TOKENS = 512
 TIMEOUT_SECONDS = 10.0
@@ -49,14 +51,11 @@ MESSAGES = {
     "unavailable": "The assistant can't check messages right now. Try again in a moment.",
 }
 
-OUTPUT_FORMAT = {
-    "type": "json_schema",
-    "schema": {
-        "type": "object",
-        "properties": {"verdict": {"type": "string", "enum": list(VERDICTS)}},
-        "required": ["verdict"],
-        "additionalProperties": False,
-    },
+OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {"verdict": {"type": "string", "enum": list(VERDICTS)}},
+    "required": ["verdict"],
+    "additionalProperties": False,
 }
 
 SYSTEM_PROMPT = """\
@@ -135,15 +134,12 @@ def _user_turn(text: str, previous_reply: str | None) -> str:
     return "\n\n".join(parts)
 
 
-def _verdict(response: Any) -> str:
-    """The verdict of a classifier response; `Refused("unavailable")` for anything else."""
-    if response.stop_reason != "end_turn":
-        raise Refused("unavailable")
-    blocks = [block for block in response.content if block.type == "text"]
-    if len(blocks) != 1:
+def _verdict(completion: Completion) -> str:
+    """The verdict of a classifier completion; `Refused("unavailable")` for anything else."""
+    if completion.stop_reason != "end_turn" or completion.text is None:
         raise Refused("unavailable")
     try:
-        data = json.loads(blocks[0].text)
+        data = json.loads(completion.text)
     except ValueError:
         raise Refused("unavailable") from None
     if not isinstance(data, dict) or set(data) != {"verdict"} or data["verdict"] not in VERDICTS:
@@ -151,33 +147,34 @@ def _verdict(response: Any) -> str:
     return data["verdict"]
 
 
-async def classify(client: Any, text: str, previous_reply: str | None) -> str:
-    """The classifier's verdict for `text`; `client` is an `anthropic.AsyncAnthropic`.
+async def classify(provider: Provider, text: str, previous_reply: str | None,
+                   model: str | None = None) -> str:
+    """The classifier's verdict for `text`, from `model` (the configured guard model by default).
 
     The request has a TIMEOUT_SECONDS timeout and is not retried. Any failure raises
     `Refused("unavailable")`."""
     try:
-        response = await client.with_options(
-            max_retries=0, timeout=TIMEOUT_SECONDS
-        ).messages.create(
-            model=MODEL,
-            max_tokens=MAX_TOKENS,
-            thinking={"type": "disabled"},
+        completion = await provider.complete(
+            model=model or config.guard_model(),
             system=SYSTEM_PROMPT,
-            output_config={"effort": EFFORT, "format": OUTPUT_FORMAT},
-            messages=[{"role": "user", "content": _user_turn(text, previous_reply)}],
+            text=_user_turn(text, previous_reply),
+            schema=OUTPUT_SCHEMA,
+            max_tokens=MAX_TOKENS,
+            effort=EFFORT,
+            timeout=TIMEOUT_SECONDS,
         )
-        return _verdict(response)
+        return _verdict(completion)
     except Refused:
         raise
     except Exception as exc:
         raise Refused("unavailable") from exc
 
 
-async def check(client: Any, text: str, previous_reply: str | None) -> str:
+async def check(provider: Provider, text: str, previous_reply: str | None,
+                model: str | None = None) -> str:
     """The cleaned message when it is in scope; raises `Refused` otherwise."""
     cleaned = clean(text)
-    verdict = await classify(client, cleaned, previous_reply)
+    verdict = await classify(provider, cleaned, previous_reply, model)
     if verdict != "in_scope":
         raise Refused(verdict)
     return cleaned

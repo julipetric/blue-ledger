@@ -32,13 +32,15 @@ process sees the environment as it is when the value is needed.
 | SUPABASE_ANON_KEY | NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY, else unset | public Supabase key |
 | SUPABASE_JWT_SECRET | unset                                  | HS256 secret that verifies access tokens |
 | SUPABASE_SERVICE_ROLE_KEY | unset                            | key that deletes auth users on account deletion |
-| ANTHROPIC_API_KEY | unset                                    | key the assistant calls the API with |
-| CHAT_MODEL        | claude-opus-5-5                          | model the assistant uses          |
+| LLM_PROVIDER      | anthropic                                | model provider (a key of `LLM_PROVIDERS`) |
+| ANTHROPIC_API_KEY | unset                                    | key of the Anthropic provider (each provider names its own variable in `LLM_PROVIDERS`) |
+| CHAT_MODEL        | the provider's default (claude-opus-5-5) | model the assistant uses          |
+| GUARD_MODEL       | the provider's default (claude-haiku-5-5) | model that classifies messages   |
 | CHAT_DAILY_USD_CAP | unset                                   | USD the assistant may spend per UTC day |
 | CHAT_PRICE_INPUT  | unset                                    | USD per million input tokens of CHAT_MODEL |
 | CHAT_PRICE_OUTPUT | unset                                    | USD per million output tokens of CHAT_MODEL |
-| GUARD_PRICE_INPUT | 0.10                                     | USD per million input tokens of the guard model |
-| GUARD_PRICE_OUTPUT | 0.50                                    | USD per million output tokens of the guard model |
+| GUARD_PRICE_INPUT | 0.10 for claude-haiku-5-5, else unset    | USD per million input tokens of the guard model |
+| GUARD_PRICE_OUTPUT | 0.50 for claude-haiku-5-5, else unset   | USD per million output tokens of the guard model |
 """
 
 from __future__ import annotations
@@ -46,6 +48,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -177,15 +180,49 @@ def supabase_service_role_key() -> str | None:
     return _first_env("SUPABASE_SERVICE_ROLE_KEY")
 
 
-DEFAULT_CHAT_MODEL = "claude-opus-5-5"
+@dataclass(frozen=True)
+class LlmProvider:
+    """A model provider the assistant can run on: its name for people, the environment variable
+    of its key and the models it uses unless CHAT_MODEL or GUARD_MODEL say otherwise."""
+
+    label: str
+    key_env: str
+    chat_model: str
+    guard_model: str
 
 
-def anthropic_api_key() -> str | None:
-    return _first_env("ANTHROPIC_API_KEY")
+LLM_PROVIDERS: dict[str, LlmProvider] = {
+    "anthropic": LlmProvider("Anthropic", "ANTHROPIC_API_KEY", "claude-opus-5-5", "claude-haiku-5-5"),
+}
+DEFAULT_LLM_PROVIDER = "anthropic"
+
+
+def llm_provider_name() -> str:
+    """The configured provider: LLM_PROVIDER, or DEFAULT_LLM_PROVIDER when it is unset."""
+    return _first_env("LLM_PROVIDER") or DEFAULT_LLM_PROVIDER
+
+
+def llm_provider() -> LlmProvider | None:
+    """The configured provider, or None when LLM_PROVIDER names none that is known."""
+    return LLM_PROVIDERS.get(llm_provider_name())
+
+
+def llm_api_key() -> str | None:
+    """The key of the configured provider; None when it is unset or the provider is unknown."""
+    provider = llm_provider()
+    return _first_env(provider.key_env) if provider else None
 
 
 def chat_model() -> str:
-    return _first_env("CHAT_MODEL") or DEFAULT_CHAT_MODEL
+    """CHAT_MODEL, else the provider's default; empty for an unknown provider without CHAT_MODEL."""
+    provider = llm_provider()
+    return _first_env("CHAT_MODEL") or (provider.chat_model if provider else "")
+
+
+def guard_model() -> str:
+    """GUARD_MODEL, else the provider's default; empty for an unknown provider without GUARD_MODEL."""
+    provider = llm_provider()
+    return _first_env("GUARD_MODEL") or (provider.guard_model if provider else "")
 
 
 def _positive_decimal(name: str) -> Decimal | None:
@@ -229,22 +266,28 @@ def model_prices(model: str) -> tuple[Decimal, Decimal] | None:
 
 DEFAULT_GUARD_PRICE_INPUT = Decimal("0.10")
 DEFAULT_GUARD_PRICE_OUTPUT = Decimal("0.50")
+# The model the default guard prices describe. The guard of any other model needs both prices set.
+DEFAULT_GUARD_PRICES_MODEL = LLM_PROVIDERS["anthropic"].guard_model
+
+
+def _guard_price(name: str, default: Decimal) -> Decimal | None:
+    if os.environ.get(name, "").strip():
+        return _positive_decimal(name)
+    return default if guard_model() == DEFAULT_GUARD_PRICES_MODEL else None
 
 
 def guard_price_input() -> Decimal | None:
-    """USD per million input tokens of the guard model; the default when unset, None when set
-    to something that is not a positive number."""
-    if not os.environ.get("GUARD_PRICE_INPUT", "").strip():
-        return DEFAULT_GUARD_PRICE_INPUT
-    return _positive_decimal("GUARD_PRICE_INPUT")
+    """USD per million input tokens of the guard model: GUARD_PRICE_INPUT when set (None when it
+    is not a positive number); when unset, the default price of the guard model those defaults
+    describe and None for any other."""
+    return _guard_price("GUARD_PRICE_INPUT", DEFAULT_GUARD_PRICE_INPUT)
 
 
 def guard_price_output() -> Decimal | None:
-    """USD per million output tokens of the guard model; the default when unset, None when set
-    to something that is not a positive number."""
-    if not os.environ.get("GUARD_PRICE_OUTPUT", "").strip():
-        return DEFAULT_GUARD_PRICE_OUTPUT
-    return _positive_decimal("GUARD_PRICE_OUTPUT")
+    """USD per million output tokens of the guard model: GUARD_PRICE_OUTPUT when set (None when it
+    is not a positive number); when unset, the default price of the guard model those defaults
+    describe and None for any other."""
+    return _guard_price("GUARD_PRICE_OUTPUT", DEFAULT_GUARD_PRICE_OUTPUT)
 
 
 _valuation_override: ContextVar[str | None] = ContextVar("valuation_override", default=None)

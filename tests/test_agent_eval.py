@@ -19,6 +19,8 @@ from anthropic._models import construct_type
 from anthropic.types.beta import BetaMessage
 
 from backend import assistant, guard
+from backend.llm import anthropic_api
+from backend.llm.anthropic_api import AnthropicProvider
 from scripts import agent_eval as ev
 from scripts import config, vault
 from tests import test_ask_portfolio
@@ -503,8 +505,8 @@ class Forbidden:
 
 
 def run(argv, capsys, monkeypatch, *, key=None, prices=True, factory=None):
-    for name in ("ANTHROPIC_API_KEY", "CHAT_PRICE_INPUT", "CHAT_PRICE_OUTPUT", "CHAT_MODEL",
-                 "GUARD_PRICE_INPUT", "GUARD_PRICE_OUTPUT"):
+    for name in ("ANTHROPIC_API_KEY", "CHAT_PRICE_INPUT", "CHAT_PRICE_OUTPUT", "CHAT_MODEL", "GUARD_MODEL",
+                 "LLM_PROVIDER", "GUARD_PRICE_INPUT", "GUARD_PRICE_OUTPUT"):
         monkeypatch.delenv(name, raising=False)
     if key:
         monkeypatch.setenv("ANTHROPIC_API_KEY", key)
@@ -513,11 +515,11 @@ def run(argv, capsys, monkeypatch, *, key=None, prices=True, factory=None):
         monkeypatch.setenv("CHAT_PRICE_OUTPUT", "15")
     made = []
 
-    def make_client():
+    def make_provider():
         made.append(True)
-        return factory() if factory else Forbidden()
+        return AnthropicProvider(factory()) if factory else Forbidden()
 
-    code = ev.main(argv, client_factory=make_client)
+    code = ev.main(argv, provider_factory=make_provider)
     out = capsys.readouterr()
     return code, out.out, out.err, made
 
@@ -662,8 +664,9 @@ def book():
     return assistant.Book(vault.seed("demo"), None)
 
 
-def play(case_, upstream, book, model="claude-opus-5-5"):
-    return asyncio.run(ev.run_case(case_, upstream, model=model, book=book, prices=PRICES))
+def play(case_, upstream, book, model="claude-opus-5-5", guard_model="claude-haiku-5-5"):
+    return asyncio.run(ev.run_case(case_, AnthropicProvider(upstream), model=model, guard_model=guard_model,
+                                   book=book, prices=PRICES))
 
 
 def test_a_message_the_guard_declines_never_reaches_the_model(book):
@@ -713,7 +716,9 @@ def test_the_request_is_the_one_the_server_builds_and_the_guard_gets_the_previou
     transcript, _ = play(case({"declined": False}, ["What is it worth?", "and in pesos?"]), upstream, book)
     assert [t["guard"] for t in transcript["turns"]] == ["in_scope", "in_scope"]
     sent = upstream.turn_calls[0]
-    assert sent == assistant._request_kwargs("claude-opus-5-5", sent["messages"])
+    system, definitions, _ = assistant._assets()
+    assert sent == anthropic_api.request_kwargs(
+        "claude-opus-5-5", system, definitions, sent["messages"], assistant.MAX_TOKENS, assistant.EFFORT)
     assert "Total: 10 USD." in upstream.guard_calls[1]["messages"][0]["content"]
     assert "<previous_reply>" not in upstream.guard_calls[0]["messages"][0]["content"]
     history = upstream.turn_calls[1]["messages"]
@@ -731,10 +736,9 @@ def test_a_failure_of_the_upstream_is_recorded_in_the_turn_and_fails_the_case(bo
     assert not ev.grade(case({"noTool": ["propose_transaction"]}), transcript)["pass"]
 
 
-def test_the_guard_model_can_be_chosen(book, monkeypatch):
-    monkeypatch.setattr(guard, "MODEL", "claude-sonnet-5-5")
+def test_the_guard_model_can_be_chosen(book):
     upstream = FakeUpstream(["out_of_scope"], [])
-    play(case({"declined": True}), upstream, book)
+    play(case({"declined": True}), upstream, book, guard_model="claude-sonnet-5-5")
     assert upstream.guard_calls[0]["model"] == "claude-sonnet-5-5"
 
 
@@ -777,12 +781,12 @@ def test_a_failing_case_prints_the_entries_it_proposed(capsys, monkeypatch):
     assert "proposal 1:" in out and "Assets:Broker:Alpha:WRLD" in out and "117.10 USD" in out
 
 
-def test_the_guard_model_option_is_restored_after_the_run(capsys, monkeypatch):
+def test_the_guard_model_option_leaves_the_configured_guard_model_alone(capsys, monkeypatch):
     upstream = FakeUpstream(["out_of_scope"], [])
-    before = guard.MODEL
     run(["--case", "guard-code", "--guard-model", "claude-sonnet-5-5", "--yes-spend"], capsys, monkeypatch,
         key="k", factory=lambda: upstream)
-    assert upstream.guard_calls[0]["model"] == "claude-sonnet-5-5" and guard.MODEL == before
+    assert upstream.guard_calls[0]["model"] == "claude-sonnet-5-5"
+    assert config.guard_model() == "claude-haiku-5-5"
 
 
 def test_the_model_option_names_the_assistants_model(capsys, monkeypatch):

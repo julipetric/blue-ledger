@@ -44,23 +44,19 @@ MAX_PROPOSALS proposals, and takes no new message while a proposal of it awaits 
 (409). The answer to the last allowed proposal is accepted; a proposal that its continuation
 adds beyond the bound cannot be answered, and the conversation can only be closed.
 
-Spend: every upstream request, the guard's classifier request included, reserves its worst
-case against the global daily cap before it is sent and settles to the usage the upstream
-reports (backend/chat_limits.py). The worst case counts every byte of the request as an input
-token (a token is at least one byte) written to the cache, and the output cap as output; for a
-model with fallbacks it also carries FALLBACK_PRICE_FACTOR. A
-request the upstream rejects with an HTTP status, or that fails locally before anything is
-sent, generated nothing and gives its reservation back; any other failure keeps it. A
-reservation refused in the middle of a turn ends it with an `error` event. The worst case of
-a model with fallbacks counts the request as read by two attempts (a declined one and the
-fallback model's). A reply that reports `usage.iterations` settles entry by entry, a declined
-attempt included, with the fallback model's attempt at FALLBACK_PRICE_FACTOR times the price
-of the assistant model (`reply_cost`).
+Spend: every request to the model provider (backend/llm/port.py), the guard's classifier
+request included, reserves its worst case against the global daily cap before it is sent and
+settles to the usage the provider reports (backend/chat_limits.py). The worst case is the
+provider's own ceiling for the size of the request (`Provider.reply_ceiling` and
+`Provider.completion_ceiling`) at the configured prices. A request that fails with a
+`ProviderError` that is not billable generated nothing and gives its reservation back; any other
+failure keeps it. A reservation refused in the middle of a turn ends it with an `error` event.
 
 A turn that has started runs to its end and saves even when the client disconnects.
 
-Activity (backend/store.py): one `assistant_sent` per HTTP request that reaches Anthropic,
-"Sent to Anthropic: " and the labels of the data it carries (backend/agent/categories.py). The
+Activity (backend/store.py): one `assistant_sent` per HTTP request that reaches the model
+provider, "Sent to <provider>: " (the configured provider's label) and the labels of the data it
+carries (backend/agent/categories.py). The
 row is committed before the first upstream request of the HTTP request, the guard's included,
 and its description is extended before each later request that carries more data, so a
 request that fails or is cut off after sending leaves its row;
@@ -68,7 +64,7 @@ request that fails or is cut off after sending leaves its row;
 `proposal_discarded` and `proposal_conflict` per proposal outcome. Descriptions name
 categories, never values.
 
-Errors carry fixed messages: text from the upstream, the engine or the database is never
+Errors carry fixed messages: text from the provider, the engine or the database is never
 returned. The exception is logged with its traceback on the server.
 """
 
@@ -83,18 +79,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 from functools import lru_cache
-from math import ceil
 from typing import Any
 
-import anthropic
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from backend import auth, chat_limits, me
+from backend import auth, chat_limits, llm, me
 from backend import guard as message_guard
 from backend.agent import categories, loop, tools
 from backend.agent.categories import CONSENT_VERSION
+from backend.llm.port import Completion, ProviderError, Reply, Usage
 from backend.store import Proposal, VersionConflict
 from scripts import config, vault
 
@@ -106,14 +101,6 @@ MAX_PROPOSALS = 20
 MAX_HISTORY_BYTES = 600 * 1024
 MAX_TOKENS = 8000
 EFFORT = "medium"
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
-# Models that take server-side refusal fallbacks.
-FALLBACK_MODELS = frozenset({"claude-opus-5-5", "claude-sonnet-5-5"})
-CACHE_WRITE_FACTOR = Decimal("1.25")
-CACHE_READ_FACTOR = Decimal("0.1")
-# A fallback model may cost more than the model the prices describe; the reservation of a model
-# that has fallbacks covers it.
-FALLBACK_PRICE_FACTOR = Decimal("1.25")
 # Bytes the guard's request holds beyond its system prompt and the escaped texts: the wrapper
 # tags and the request envelope. Escaping makes `&` five characters.
 GUARD_ENVELOPE_BYTES = 512
@@ -134,16 +121,17 @@ BUSY = "the assistant is busy; try again shortly"
 OVERLOADED = "the assistant is overloaded; try again shortly"
 TURN_FAILED = "the assistant failed; try again later"
 DECLINED_ACTIVITY = "Message declined: outside the assistant's scope"
+# The fixed message of each `ProviderError.reason`; `invalid_request` has none of its own.
+PROVIDER_FAILURES = {"busy": BUSY, "overloaded": OVERLOADED, "failed": UPSTREAM_FAILED}
 
 router = APIRouter(prefix="/api/me/assistant")
 
 Emit = Callable[[dict], None]
 
 
-def upstream() -> anthropic.AsyncAnthropic:
-    """The client for the Messages API. Retries are off: a retried request would be billed
-    again behind the reservation that covers one."""
-    return anthropic.AsyncAnthropic(max_retries=0)
+def upstream() -> llm.Provider:
+    """The model provider of the configured LLM_PROVIDER; a new one for each request."""
+    return llm.provider()
 
 
 @lru_cache(maxsize=1)
@@ -156,25 +144,6 @@ def _assets() -> tuple[str, list[dict[str, Any]], int]:
 
 
 # --- spend ---------------------------------------------------------------------------------
-
-
-def usage_cost(usage: Any, price_in: Decimal, price_out: Decimal, factor: Decimal = Decimal(1)) -> int:
-    """Micro-USD of a usage record, rounded up. Counts the upstream did not report are zero."""
-    def count(name: str) -> int:
-        return getattr(usage, name, None) or 0
-
-    total = (count("input_tokens") * price_in
-             + count("cache_creation_input_tokens") * price_in * CACHE_WRITE_FACTOR
-             + count("cache_read_input_tokens") * price_in * CACHE_READ_FACTOR
-             + count("output_tokens") * price_out)
-    return ceil(total * factor)
-
-
-def _worst_case(request_bytes: int, max_tokens: int, price_in: Decimal, price_out: Decimal,
-                factor: Decimal = Decimal(1), attempts: int = 1) -> int:
-    """The most a request can cost: every byte a cache-write input token, read by `attempts`
-    attempts, and a full reply, times `factor`."""
-    return ceil((attempts * request_bytes * price_in * CACHE_WRITE_FACTOR + max_tokens * price_out) * factor)
 
 
 def _json_bytes(value: Any) -> int:
@@ -194,11 +163,9 @@ def model_worst_case(messages: list[dict], model: str | None = None,
     price_in, price_out = prices or (config.chat_price_input(), config.chat_price_output())
     if price_in is None or price_out is None:
         raise chat_limits.Limited(503, NOT_AVAILABLE)
-    # A model with fallbacks bills a declined attempt and then the fallback model's attempt,
-    # which settles at the margin: both read the request.
-    fallbacks = (model or config.chat_model()) in FALLBACK_MODELS
-    return _worst_case(_json_bytes(messages) + _assets()[2], MAX_TOKENS, price_in, price_out,
-                       FALLBACK_PRICE_FACTOR if fallbacks else Decimal(1), 2 if fallbacks else 1)
+    request_bytes = _json_bytes(messages) + _assets()[2]
+    ceiling = upstream().reply_ceiling(model or config.chat_model(), request_bytes, MAX_TOKENS)
+    return ceiling.cost(price_in, price_out)
 
 
 def guard_worst_case(text: str, previous_reply: str | None,
@@ -209,7 +176,8 @@ def guard_worst_case(text: str, previous_reply: str | None,
         raise chat_limits.Limited(503, NOT_AVAILABLE)
     texts = len(text.encode()) + len((previous_reply or "")[:message_guard.PREVIOUS_REPLY_CHARS].encode())
     size = len(message_guard.SYSTEM_PROMPT.encode()) + GUARD_ESCAPE_FACTOR * texts + GUARD_ENVELOPE_BYTES
-    return _worst_case(size, message_guard.MAX_TOKENS, price_in, price_out)
+    ceiling = upstream().completion_ceiling(config.guard_model(), size, message_guard.MAX_TOKENS)
+    return ceiling.cost(price_in, price_out)
 
 
 def _http(exc: chat_limits.Limited) -> HTTPException:
@@ -224,122 +192,48 @@ async def _reserve(user_key: str, micro_usd: int) -> chat_limits.Reservation:
         raise _http(exc) from exc
 
 
-async def _release_unsent(reservation: chat_limits.Reservation, exc: BaseException, sent: bool) -> None:
-    """Give a reservation back when the request certainly generated nothing: the upstream
-    answered with an HTTP status error, or building the request failed locally (ValueError or
-    TypeError before anything was sent). Connection errors and timeouts keep it, because the
-    request may have reached the API and been billed."""
-    local = not sent and isinstance(exc, (ValueError, TypeError))
-    if (isinstance(exc, anthropic.APIStatusError) and not sent) or local:
+async def _release_unsent(reservation: chat_limits.Reservation, exc: BaseException) -> None:
+    """Give a reservation back when the request certainly generated nothing: the provider says
+    the failure was not billable. Any other failure keeps it, because the request may have
+    reached the provider and been billed."""
+    if isinstance(exc, ProviderError) and not exc.billable:
         await run_in_threadpool(reservation.release)
 
 
-# --- the guard's client --------------------------------------------------------------------
+# --- the guard's provider ------------------------------------------------------------------
 
 
 class GuardClient:
-    """The client the guard calls, wrapped to see its request: whether it was attempted and the
-    usage the upstream reported."""
+    """The provider the guard calls, wrapped to see its request: the usage the provider reported
+    and the error it raised."""
 
-    def __init__(self, client: Any):
-        self._client = client
-        self.attempted = False
-        self.usage: Any = None
+    def __init__(self, provider: llm.Provider):
+        self._provider = provider
+        self.usage: Usage | None = None
         self.error: BaseException | None = None
 
-    def with_options(self, **options: Any) -> Any:
-        return _GuardRequests(self, self._client.with_options(**options))
-
-
-class _GuardRequests:
-    """`client.with_options(...)` of a `GuardClient`; its `messages.create` records into the owner."""
-
-    def __init__(self, owner: GuardClient, client: Any):
-        self._owner = owner
-        self._client = client
-        self.messages = self
-
-    async def create(self, **kwargs: Any) -> Any:
-        self._owner.attempted = True
+    async def complete(self, **request: Any) -> Completion:
         try:
-            response = await self._client.messages.create(**kwargs)
+            completion = await self._provider.complete(**request)
         except BaseException as exc:
-            self._owner.error = exc
+            self.error = exc
             raise
-        self._owner.usage = response.usage
-        return response
+        self.usage = completion.usage
+        return completion
 
 
 # --- the model request ---------------------------------------------------------------------
 
 
-def _request_kwargs(model: str, messages: list[dict[str, Any]]) -> dict[str, Any]:
-    system, definitions, _ = _assets()
-    kwargs: dict[str, Any] = {
-        "model": model,
-        "max_tokens": MAX_TOKENS,
-        "system": system,
-        "tools": definitions,
-        "messages": messages,
-        "output_config": {"effort": EFFORT},
-        "cache_control": {"type": "ephemeral"},
-    }
-    if model in FALLBACK_MODELS:
-        kwargs["betas"] = [FALLBACK_BETA]
-        kwargs["fallbacks"] = "default"
-    return kwargs
-
-
-def _fell_back(final: Any) -> bool:
-    """Whether a fallback model produced any of the reply."""
-    if any(getattr(block, "type", None) == "fallback" for block in final.content):
-        return True
-    iterations = getattr(final.usage, "iterations", None) or []
-    return any(getattr(entry, "type", None) == "fallback_message" for entry in iterations)
-
-
 async def stream_reply(
-    client: Any, model: str, messages: list[dict[str, Any]], on_text: Callable[[str], None],
-    on_start: Callable[[], None] = lambda: None,
-) -> Any:
-    """One streaming request of the assistant: `on_start()` once the stream is open and
-    `on_text(chunk)` for each piece of text. Returns the final message of the SDK."""
-    async with client.beta.messages.stream(**_request_kwargs(model, messages)) as stream:
-        on_start()
-        async for chunk in stream.text_stream:
-            on_text(chunk)
-        return await stream.get_final_message()
-
-
-def reply_dict(final: Any) -> dict:
-    """The final message as plain dicts, the blocks exactly as the API returned them."""
-    return {
-        "content": [block.to_dict(mode="json") for block in final.content],
-        "stop_reason": final.stop_reason,
-    }
-
-
-def reply_cost(final: Any, price_in: Decimal, price_out: Decimal, model: str | None = None) -> int:
-    """Micro-USD of the final message.
-
-    A message that reports `usage.iterations` is settled entry by entry: every entry except a
-    compaction is billed, a declined attempt included. The entry of a fallback model's attempt
-    (`fallback_message`, or a `message` of a model other than `model`) is priced at
-    FALLBACK_PRICE_FACTOR times the price of the assistant model. Without iterations the
-    message's usage settles as a whole, at that factor when a fallback model produced any of
-    the reply."""
-    entries = [e for e in getattr(final.usage, "iterations", None) or []
-               if getattr(e, "type", None) != "compaction"]
-    if not entries:
-        factor = FALLBACK_PRICE_FACTOR if _fell_back(final) else Decimal(1)
-        return usage_cost(final.usage, price_in, price_out, factor)
-    total = 0
-    for entry in entries:
-        served_by = getattr(entry, "model", None)
-        dearer = getattr(entry, "type", None) == "fallback_message" or (
-            model is not None and served_by is not None and served_by != model)
-        total += usage_cost(entry, price_in, price_out, FALLBACK_PRICE_FACTOR if dearer else Decimal(1))
-    return total
+    provider: llm.Provider, model: str, messages: list[dict[str, Any]], on_text: Callable[[str], None],
+) -> Reply:
+    """One streaming request of the assistant: its prompt and tools over `messages`, with
+    `on_text(chunk)` for each piece of text."""
+    system, definitions, _ = _assets()
+    return await provider.stream_reply(
+        model=model, system=system, tools=definitions, messages=messages, max_tokens=MAX_TOKENS,
+        effort=EFFORT, on_text=on_text)
 
 
 class _AssistantOff(Exception):
@@ -347,7 +241,7 @@ class _AssistantOff(Exception):
 
 
 class _SentLog:
-    """The `assistant_sent` activity row of one HTTP request that reaches Anthropic.
+    """The `assistant_sent` activity row of one HTTP request that reaches the model provider.
 
     `sent` holds the categories of the data the request has carried or is about to carry.
     `sync` writes the row, or rewrites its description when `sent` grew, in a transaction of
@@ -374,16 +268,16 @@ class _SentLog:
 
 
 class _Sender:
-    """`loop.Send` over the Messages API: one streaming request per call.
+    """`loop.Send` over the model provider: one streaming request per call.
 
     Each request first checks with `allowed` that the assistant is still on, records in the
     activity log the data it carries, then reserves its worst case; the first request uses
     `first`, the reservation the route made before the stream began. The reply comes back as
-    plain dicts, the blocks exactly as the API returned them."""
+    plain dicts, the blocks exactly as the provider returned them."""
 
-    def __init__(self, client: Any, user_key: str, first: chat_limits.Reservation | None,
+    def __init__(self, provider: llm.Provider, user_key: str, first: chat_limits.Reservation | None,
                  allowed: Callable[[], bool], sent_log: _SentLog):
-        self._client = client
+        self._provider = provider
         self._user_key = user_key
         self._first = first
         self._allowed = allowed
@@ -406,19 +300,13 @@ class _Sender:
         if reservation is None:
             reservation = await run_in_threadpool(
                 chat_limits.reserve, self._user_key, model_worst_case(messages))
-        started = False
-
-        def mark_started() -> None:
-            nonlocal started
-            started = True
-
         try:
-            final = await stream_reply(self._client, model, messages, on_text, mark_started)
+            reply = await stream_reply(self._provider, model, messages, on_text)
         except BaseException as exc:
-            await _release_unsent(reservation, exc, started)
+            await _release_unsent(reservation, exc)
             raise
-        await run_in_threadpool(reservation.settle, reply_cost(final, price_in, price_out, model))
-        return reply_dict(final)
+        await run_in_threadpool(reservation.settle, reply.usage.cost(price_in, price_out))
+        return {"content": reply.content, "stop_reason": reply.stop_reason}
 
 
 # --- the book the tools read ---------------------------------------------------------------
@@ -595,9 +483,12 @@ def _sibling_categories(assistant: dict, siblings: list[dict]) -> set[str]:
 
 
 def _sent_description(sent: set[str]) -> str:
-    """The activity description of a request that carried the data labelled `sent`."""
+    """The activity description of a request that carried the data labelled `sent`, named after
+    the configured provider."""
+    provider = config.llm_provider()
+    recipient = provider.label if provider else config.llm_provider_name()
     context = [label for label in categories.CONTEXT_CATEGORIES if label in sent]
-    return "Sent to Anthropic: " + ", ".join([*context, *sorted(sent - set(context))])
+    return f"Sent to {recipient}: " + ", ".join([*context, *sorted(sent - set(context))])
 
 
 # --- the turn ------------------------------------------------------------------------------
@@ -615,14 +506,8 @@ def _public_failure(exc: BaseException) -> str:
         return exc.message
     if isinstance(exc, _AssistantOff):
         return ASSISTANT_OFF
-    if isinstance(exc, anthropic.APIStatusError):
-        if exc.status_code == 429:
-            return BUSY
-        if exc.status_code == 529 or exc.type == "overloaded_error":
-            return OVERLOADED
-        return UPSTREAM_FAILED
-    if isinstance(exc, anthropic.APIError):
-        return UPSTREAM_FAILED
+    if isinstance(exc, ProviderError):
+        return PROVIDER_FAILURES.get(exc.reason, TURN_FAILED)
     return TURN_FAILED
 
 
@@ -659,13 +544,13 @@ def _launch(work: Callable[[Emit], Awaitable[None]]) -> StreamingResponse:
     )
 
 
-async def _close(client: Any) -> None:
-    if client is None:
+async def _close(provider: llm.Provider | None) -> None:
+    if provider is None:
         return
     try:
-        await client.close()
+        await provider.close()
     except Exception:
-        log.debug("the upstream client did not close cleanly", exc_info=True)
+        log.debug("the model provider did not close cleanly", exc_info=True)
 
 
 @dataclass
@@ -695,7 +580,7 @@ def _persist(session: _Session, outcome: _Outcome) -> uuid.UUID | None:
 
 
 async def _drive(
-    session: _Session, client: Any, first: chat_limits.Reservation | None, messages: list[dict],
+    session: _Session, provider: llm.Provider, first: chat_limits.Reservation | None, messages: list[dict],
     base: list[dict], sent_log: _SentLog, emit: Emit,
 ) -> None:
     """Run the turn that answers the last of `messages`, then save it and emit its end.
@@ -703,7 +588,7 @@ async def _drive(
     `base` is the history a refused or truncated turn keeps; a turn that fails keeps the stored
     history. `sent_log` holds the data the request already carries and writes its activity row
     before each upstream request."""
-    sender = _Sender(client, session.key, first, lambda: _consent_current(session.user), sent_log)
+    sender = _Sender(provider, session.key, first, lambda: _consent_current(session.user), sent_log)
     held: list[dict] = []
 
     def on_event(event: dict) -> None:
@@ -721,7 +606,7 @@ async def _drive(
         log.error("an assistant turn failed", exc_info=True)
         failure = _public_failure(exc)
     finally:
-        await _close(client)
+        await _close(provider)
 
     outcome = _Outcome(history=None)
     if result is not None:
@@ -744,11 +629,11 @@ async def _drive(
 # --- messages ------------------------------------------------------------------------------
 
 
-async def _declined(session: _Session, client: Any, message: str, *, scope: bool, emit: Emit) -> None:
+async def _declined(session: _Session, provider: llm.Provider | None, message: str, *, scope: bool, emit: Emit) -> None:
     """End a stream with a message the guard declined; `scope` says it was declined for its
     scope, which the activity record states."""
     emit({"type": "conversation", "id": str(session.conversation_id)})
-    await _close(client)
+    await _close(provider)
     await run_in_threadpool(_persist_without_turn, session, DECLINED_ACTIVITY if scope else None)
     emit({"type": "declined", "message": message})
 
@@ -761,9 +646,9 @@ def _persist_without_turn(session: _Session, declined: str | None) -> None:
             store.log("message_declined", declined)
 
 
-async def _failed(session: _Session, client: Any, message: str, *, emit: Emit) -> None:
+async def _failed(session: _Session, provider: llm.Provider, message: str, *, emit: Emit) -> None:
     emit({"type": "conversation", "id": str(session.conversation_id)})
-    await _close(client)
+    await _close(provider)
     await run_in_threadpool(_persist_without_turn, session, None)
     emit({"type": "error", "message": message})
 
@@ -800,8 +685,8 @@ async def post_message(request: Request, user: auth.User = Depends(me.guard)):
         return _launch(lambda emit: _declined(session, None, notice, scope=False, emit=emit))
 
     previous = previous_reply(session.history)
-    client = upstream()
-    watched = GuardClient(client)
+    provider = upstream()
+    watched = GuardClient(provider)
     sent_log = _SentLog(user, {categories.MESSAGE_CATEGORY} | ({categories.REPLY_CATEGORY} if previous else set()))
     refusal: message_guard.Refused | None = None
     try:
@@ -816,40 +701,40 @@ async def post_message(request: Request, user: auth.User = Depends(me.guard)):
         except message_guard.Refused as refused:
             refusal = refused
         except BaseException as exc:
-            await _release_unsent(reservation, exc, False)
+            await _release_unsent(reservation, exc)
             raise
         price_in, price_out = config.guard_price_input(), config.guard_price_output()
         if watched.usage is not None and price_in is not None and price_out is not None:
-            await run_in_threadpool(reservation.settle, usage_cost(watched.usage, price_in, price_out))
+            await run_in_threadpool(reservation.settle, watched.usage.cost(price_in, price_out))
         elif watched.error is None:
             await run_in_threadpool(reservation.release)
         else:
-            await _release_unsent(reservation, watched.error, False)
+            await _release_unsent(reservation, watched.error)
     except BaseException:
-        await _close(client)
+        await _close(provider)
         raise
 
     if refusal is not None:
         if refusal.reason == "unavailable":
             log.error("the message guard is unavailable", exc_info=refusal)
-            return _launch(lambda emit: _failed(session, client, refusal.message, emit=emit))
+            return _launch(lambda emit: _failed(session, provider, refusal.message, emit=emit))
         try:
             await run_in_threadpool(chat_limits.count_declined, session.key)
         except chat_limits.Limited as exc:
-            await _close(client)
+            await _close(provider)
             raise _http(exc) from exc
-        return _launch(lambda emit: _declined(session, client, refusal.message, scope=True, emit=emit))
+        return _launch(lambda emit: _declined(session, provider, refusal.message, scope=True, emit=emit))
 
     messages = loop.open_question(session.history, cleaned)
     try:
         await run_in_threadpool(chat_limits.count_question, session.key, session.sandbox)
     except chat_limits.Limited as exc:
-        await _close(client)
+        await _close(provider)
         raise _http(exc) from exc
     try:
         first = await _reserve(session.key, model_worst_case(messages))
     except HTTPException:
-        await _close(client)
+        await _close(provider)
         raise
 
     if session.history:
@@ -857,7 +742,7 @@ async def post_message(request: Request, user: auth.User = Depends(me.guard)):
 
     async def work(emit: Emit) -> None:
         emit({"type": "conversation", "id": str(session.conversation_id)})
-        await _drive(session, client, first, messages, session.history, sent_log, emit)
+        await _drive(session, provider, first, messages, session.history, sent_log, emit)
 
     return _launch(work)
 
@@ -956,13 +841,13 @@ async def _decide(user: auth.User, proposal_id: Any, accept: bool) -> StreamingR
     probe = [*before, {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": proposal.tool_use_id, "content": proposal_answer("conflict")}, *siblings]}]
     first = await _reserve(session.key, model_worst_case(probe))
-    client = upstream()
+    provider = upstream()
     try:
         status, journal, version, history = await run_in_threadpool(
             _settle, session, proposal, before, siblings, accept)
     except BaseException:
         await run_in_threadpool(first.release)
-        await _close(client)
+        await _close(provider)
         raise
     session.journal, session.version = journal, version
     sent = {categories.DECISION_CATEGORY, categories.HISTORY_CATEGORY} | _sibling_categories(assistant, siblings)
@@ -970,7 +855,7 @@ async def _decide(user: auth.User, proposal_id: Any, accept: bool) -> StreamingR
 
     async def work(emit: Emit) -> None:
         emit({"type": "decision", "status": "declined" if status == "discarded" else status})
-        await _drive(session, client, first, history, history, sent_log, emit)
+        await _drive(session, provider, first, history, history, sent_log, emit)
 
     return _launch(work)
 

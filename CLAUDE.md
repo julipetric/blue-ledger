@@ -44,6 +44,9 @@ generalized code.
   - Nothing reaches Anthropic for a person whose assistant is off or whose consent is
     outdated. A new kind of data sent to the model gets a consent category and a new
     `CONSENT_VERSION` (`backend/agent/categories.py`).
+  - Only `backend/llm/anthropic_api.py` imports the provider's SDK; everything else uses the
+    port (`backend/llm/port.py`). A change of provider follows `docs/architecture.md` and needs
+    a new consent text, `CONSENT_PROVIDER` and `CONSENT_VERSION`.
   - The assistant only proposes; entries are written from the Record route, and the card
     is built by the engine (`vault.describe`), never from the model's words.
   - Every limit (guard, quotas, spend cap, missing configuration) fails closed.

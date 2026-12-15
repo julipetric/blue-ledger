@@ -3,6 +3,11 @@
 `CONSENT_VERSION` identifies the text of the consent screen. The assistant can be turned on
 only with the current version, so a changed text is agreed to again.
 
+`CONSENT_PROVIDER` is the model provider the consent text names (a key of
+`config.LLM_PROVIDERS`). The assistant is available only while the configured provider is that
+one, so a setting alone cannot send data to a company the person never agreed to; naming
+another provider takes new consent text and a new CONSENT_VERSION.
+
 `CATEGORIES` maps each kind of tool result to the label of the data category it belongs to.
 A key is a tool name, except `get_view`, which has one key per view (`get_view:<view>`). The
 labels name kinds of data, never values; they are the only description of tool results that
@@ -19,6 +24,7 @@ as the answer to that proposal. `CONTEXT_CATEGORIES` labels them.
 from __future__ import annotations
 
 CONSENT_VERSION = 1
+CONSENT_PROVIDER = "anthropic"
 
 VIEWS = ("allocation", "drift", "goals", "targets", "holdings", "totals")
 

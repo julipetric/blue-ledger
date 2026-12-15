@@ -1,11 +1,12 @@
-"""One question to the model: the Messages API history, the request loop and the tool round
-trips, run to the end of a single turn.
+"""One question to the model: the history in the model provider port's message format
+(backend/llm/port.py), the request loop and the tool round trips, run to the end of a single
+turn.
 
-The collaborators are injected, so the loop runs the same against the real API and against a
+The collaborators are injected, so the loop runs the same against any provider and against a
 scripted fake:
 
 - `send(messages, on_text)` performs one streaming request over the history and returns the
-  final message as plain dicts, `{"content": [blocks exactly as the API returned them],
+  final message as plain dicts, `{"content": [blocks exactly as the provider returned them],
   "stop_reason": str}`. `on_text(str)` receives text as it streams.
 - `book` is the `tools.BookPort` the tools read.
 - `on_event(dict)` receives what the browser shows: `{"type": "text", "text"}`,
@@ -13,10 +14,10 @@ scripted fake:
   "id", "summary", "entry"}` and finally `{"type": "done", "status"}`. Labels name categories, never values.
 
 The history is append-only while a turn succeeds: assistant `content` is stored exactly as
-received, so thinking blocks and their signatures go back to the API untouched. A turn that
-does not finish (refusal, truncation) yields the history as it was before the question, so
-the roles always alternate and every `tool_use` has its `tool_result`. `run_turn` never
-modifies the list it is given.
+received, so the blocks that belong to the provider (signed reasoning, for one) go back to it
+untouched. A turn that does not finish (refusal, truncation) yields the history as it was before
+the question, so the roles always alternate and every `tool_use` has its `tool_result`.
+`run_turn` never modifies the list it is given.
 
 A `propose_transaction` call that passes the validation gate ends the turn with status
 `proposal`. Its `tool_use` stays unanswered in the returned history: the caller answers it
@@ -81,8 +82,8 @@ def open_question(history: list[dict], text: str) -> list[dict]:
 
 
 def _is_empty_reply(content: list) -> bool:
-    """True for a reply with no blocks or only text blocks without visible text: the Messages
-    API rejects such an assistant message, so keeping it would fail every later request."""
+    """True for a reply with no blocks or only text blocks without visible text: providers
+    reject such an assistant message, so keeping it would fail every later request."""
     return all(
         isinstance(b, dict) and b.get("type") == "text"
         and (not isinstance(b.get("text"), str) or not b["text"].strip())
