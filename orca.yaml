@@ -1,0 +1,3 @@
+# Orca runs this setup in every new worktree.
+scripts:
+  setup: node scripts/setup-worktree.mjs
